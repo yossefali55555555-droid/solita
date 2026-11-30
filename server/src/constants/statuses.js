@@ -102,6 +102,9 @@ export const EXPENSE_CATEGORIES = Object.freeze([
   'other',
 ]);
 
+/** How a cash difference is closed: paid later, taken off a later settlement, or forgiven. */
+export const RESOLUTION_KINDS = Object.freeze(['settled', 'deducted', 'waived']);
+
 export const REMITTANCE_STATUSES = Object.freeze([
   'declared', // courier declared cash handed over, awaiting admin receipt
   'received', // admin recorded the actual handed-over amount

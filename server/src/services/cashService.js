@@ -5,6 +5,7 @@ import { conflict, notFound, unprocessable } from '../utils/errors.js';
 import { sumMinor } from '../utils/money.js';
 import { recordEvent, userActor } from './auditService.js';
 import { notify } from './notificationService.js';
+import { RESOLUTION_KINDS } from '../constants/statuses.js';
 
 /**
  * Cash-on-delivery reconciliation.
@@ -19,6 +20,9 @@ import { notify } from './notificationService.js';
  * An order can belong to at most one non-cancelled remittance; this is
  * enforced with a conditional claim on order.cod.remittance.
  */
+
+/** A difference counts until someone settles, deducts or waives it. */
+const UNRESOLVED_DIFFERENCE = { $sum: { $cond: [{ $ifNull: ['$resolution.kind', false] }, 0, { $ifNull: ['$difference', 0] }] } };
 
 const ELIGIBLE = (courierId) => ({
   ...NOT_TEST,
@@ -42,7 +46,7 @@ async function loadCourier(courierId) {
   return courier;
 }
 
-async function createRemittance({ courierId, orderIds, actor, declaredAmount = null, handedOverAmount = null, notes }) {
+async function createRemittance({ courierId, orderIds, actor, declaredAmount = null, handedOverAmount = null, notes, confirmDifference = false }) {
   await loadCourier(courierId);
   const ids = [...new Set(orderIds.map(String))];
   const orders = await Order.find({ ...ELIGIBLE(courierId), _id: { $in: ids } }).lean();
@@ -50,6 +54,14 @@ async function createRemittance({ courierId, orderIds, actor, declaredAmount = n
     throw unprocessable('بعض الطلبات المختارة غير مؤهلة أو مضافة لتسوية أخرى بالفعل', 'ORDERS_NOT_ELIGIBLE');
   }
   const expectedAmount = sumMinor(orders.map((o) => o.cod.expectedAmount));
+  // A courier who types a different amount than expected must say it is on purpose (a slip of a zero is the usual cause).
+  if (declaredAmount !== null && declaredAmount !== expectedAmount && !confirmDifference) {
+    throw unprocessable(
+      'المبلغ الذي كتبته يختلف عن المتوقع. راجع المبلغ، وإن كان صحيحًا فأكّد الإرسال.',
+      'DECLARED_AMOUNT_DIFFERS',
+      { expectedAmount, declaredAmount },
+    );
+  }
   const now = new Date();
   const received = handedOverAmount !== null;
 
@@ -57,6 +69,7 @@ async function createRemittance({ courierId, orderIds, actor, declaredAmount = n
     courier: courierId,
     orders: ids,
     expectedAmount,
+    orderAmounts: ids.map((id) => orders.find((o) => String(o._id) === id)?.cod?.expectedAmount ?? 0),
     declaredAmount,
     handedOverAmount,
     difference: received ? handedOverAmount - expectedAmount : null,
@@ -94,8 +107,8 @@ async function createRemittance({ courierId, orderIds, actor, declaredAmount = n
   return remittance.toObject();
 }
 
-export function courierDeclareRemittance(courier, { orderIds, declaredAmount, notes }) {
-  return createRemittance({ courierId: courier._id, orderIds, actor: courier, declaredAmount, notes });
+export function courierDeclareRemittance(courier, { orderIds, declaredAmount, notes, confirmDifference }) {
+  return createRemittance({ courierId: courier._id, orderIds, actor: courier, declaredAmount, notes, confirmDifference });
 }
 
 export function adminCreateRemittance(admin, { courierId, orderIds, handedOverAmount, notes }) {
@@ -166,6 +179,10 @@ export async function verifyRemittance(admin, id, { verifiedAmount, notes }) {
       difference: verifiedAmount - r.expectedAmount,
       verifiedBy: admin._id,
       reconciledAt: new Date(),
+      'resolution.kind': null,
+      'resolution.note': null,
+      'resolution.by': null,
+      'resolution.at': null,
       ...(notes ? { notes } : {}),
     }),
     { admin, type: 'remittance_verified', reason: notes },
@@ -191,11 +208,42 @@ export async function reopenRemittance(admin, id, { reason }) {
       verifiedAmount: null,
       verifiedBy: null,
       reconciledAt: null,
+      'resolution.kind': null,
+      'resolution.note': null,
+      'resolution.by': null,
+      'resolution.at': null,
       difference: (r.handedOverAmount ?? 0) - r.expectedAmount,
     }),
     { admin, type: 'remittance_reopened', reason },
   );
   await notify(after.courier, 'remittance_reopened', 'أعادت الإدارة فتح مراجعة إحدى تسويات النقدية، وستصلك النتيجة بعد المراجعة');
+  return after;
+}
+
+const RESOLUTION_MESSAGES = {
+  settled: 'سُدّد الفرق الذي ظهر في تسوية النقدية',
+  deducted: 'سيُخصم الفرق الذي ظهر في تسوية النقدية من تسوية قادمة',
+  waived: 'تم التسامح في الفرق الذي ظهر في تسوية النقدية',
+};
+
+/**
+ * Close the difference found in the final review: paid later (settled), taken off a coming settlement
+ * (deducted) or forgiven (waived). The status stays «discrepancy» so the review can still be redone;
+ * a resolved difference leaves the unresolved totals. A note is required.
+ */
+export async function resolveDifference(admin, id, { kind, note }) {
+  if (!RESOLUTION_KINDS.includes(kind)) throw unprocessable('اختر طريقة حسم الفرق', 'INVALID_RESOLUTION');
+  const after = await transition(
+    id,
+    ['discrepancy'],
+    (r) => {
+      if (!r.difference) throw unprocessable('لا يوجد فرق في هذه التسوية', 'NO_DIFFERENCE');
+      if (r.resolution?.kind) throw unprocessable('تم حسم هذا الفرق من قبل. أعد فتح المراجعة لتغييره', 'ALREADY_RESOLVED');
+      return { 'resolution.kind': kind, 'resolution.note': note, 'resolution.by': admin._id, 'resolution.at': new Date() };
+    },
+    { admin, type: 'remittance_resolved', reason: `${kind}: ${note}` },
+  );
+  await notify(after.courier, 'remittance_resolved', RESOLUTION_MESSAGES[kind]);
   return after;
 }
 
@@ -243,10 +291,33 @@ export async function getRemittance(id, { courierId } = {}) {
   const remittance = await CashRemittance.findOne(query)
     .populate('courier', 'name phone')
     .populate('createdBy receivedBy verifiedBy cancelledBy', 'name role')
-    .populate('orders', 'easyOrdersId easyOrdersShortId customer.name totalAmount cod.expectedAmount cod.declaredAmount deliveredAt')
+    .populate('orders', 'easyOrdersId easyOrdersShortId customer.name totalAmount cod.expectedAmount cod.declaredAmount deliveredAt deliveryStatus')
     .lean();
   if (!remittance) throw notFound('سجل التسوية غير موجود');
-  return remittance;
+  // The administrator is warned about orders that changed after the settlement was made. The courier does not see this.
+  return courierId ? remittance : { ...remittance, warnings: changedOrderWarnings(remittance) };
+}
+
+/**
+ * Orders inside a settlement whose amount changed, or that are no longer «delivered» (returned, failed...),
+ * since the settlement froze its expected amount. Older settlements have no per-order amounts, so for them
+ * only the total can be compared.
+ */
+export function changedOrderWarnings(remittance) {
+  const amounts = remittance.orderAmounts || [];
+  const changed = [];
+  remittance.orders.forEach((o, i) => {
+    if (!o || o.deliveryStatus === undefined) return;
+    const was = amounts.length === remittance.orders.length ? amounts[i] : null;
+    const now = o.cod?.expectedAmount ?? 0;
+    const notDelivered = o.deliveryStatus !== 'delivered';
+    if (notDelivered || (was !== null && was !== now)) {
+      changed.push({ order: o._id, label: o.easyOrdersShortId || o.easyOrdersId, was, now, deliveryStatus: o.deliveryStatus });
+    }
+  });
+  const totalNow = remittance.orders.reduce((sum, o) => sum + (o?.cod?.expectedAmount ?? 0), 0);
+  const totalDiffers = totalNow !== remittance.expectedAmount;
+  return { changed, totalNow, totalDiffers, any: changed.length > 0 || totalDiffers };
 }
 
 /** Per-courier cash position. */
@@ -270,6 +341,7 @@ export async function courierCashSummary(courierId) {
           handedOver: { $sum: { $ifNull: ['$handedOverAmount', 0] } },
           verified: { $sum: { $ifNull: ['$verifiedAmount', 0] } },
           difference: { $sum: { $ifNull: ['$difference', 0] } },
+          unresolvedDifference: UNRESOLVED_DIFFERENCE,
           count: { $sum: 1 },
         },
       },
@@ -287,7 +359,7 @@ export async function courierCashSummary(courierId) {
     awaitingVerification,
     handedOver: pick('received', 'handedOver') + pick('reconciled', 'handedOver') + pick('discrepancy', 'handedOver'),
     verified: pick('reconciled', 'verified') + pick('discrepancy', 'verified'),
-    discrepancy: pick('discrepancy', 'difference'),
+    discrepancy: pick('discrepancy', 'unresolvedDifference'), // differences nobody has settled yet
     outstanding: (unremitted[0]?.expected || 0) + awaitingVerification,
   };
 }
@@ -376,6 +448,7 @@ export async function cashOverview() {
           handedOver: { $sum: { $ifNull: ['$handedOverAmount', 0] } },
           verified: { $sum: { $ifNull: ['$verifiedAmount', 0] } },
           difference: { $sum: { $ifNull: ['$difference', 0] } },
+          unresolvedDifference: UNRESOLVED_DIFFERENCE,
         },
       },
     ]),
@@ -397,7 +470,8 @@ export async function cashOverview() {
     declared: sumOf('declared', ['declared', 'received', 'reconciled', 'discrepancy']),
     handedOver: sumOf('handedOver', ['received', 'reconciled', 'discrepancy']),
     verified: sumOf('verified', ['reconciled', 'discrepancy']),
-    discrepancy: sumOf('difference', ['discrepancy']),
+    discrepancy: sumOf('unresolvedDifference', ['discrepancy']), // differences nobody has settled yet
+    resolvedDiscrepancy: sumOf('difference', ['discrepancy']) - sumOf('unresolvedDifference', ['discrepancy']),
     awaitingVerification,
     outstanding: (unremitted[0]?.total || 0) + awaitingVerification,
     perCourier,

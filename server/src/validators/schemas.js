@@ -184,6 +184,7 @@ export const scanBody = z.strictObject({ code: parcelCodeInput });
 export const courierDeclareRemittanceBody = z.strictObject({
   orderIds: z.array(objectId).min(1, 'اختر طلباً واحداً على الأقل').max(200),
   declaredAmount: moneyInput,
+  confirmDifference: z.boolean().optional(),
   notes: trimmed(2000).optional(),
 });
 
@@ -202,6 +203,11 @@ export const receiveRemittanceBody = z.strictObject({
 export const verifyRemittanceBody = z.strictObject({
   verifiedAmount: moneyInput,
   notes: trimmed(2000).optional(),
+});
+
+export const resolveRemittanceBody = z.strictObject({
+  kind: z.enum(['settled', 'deducted', 'waived']),
+  note: trimmed(500).min(3, 'اكتب ملاحظة عن كيفية حسم الفرق'),
 });
 
 export const reopenRemittanceBody = z.strictObject({

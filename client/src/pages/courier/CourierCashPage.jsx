@@ -13,6 +13,7 @@ export function CourierCashPage() {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [formError, setFormError] = useState('');
+  const [differs, setDiffers] = useState(false); // the server said the amount differs from the expected one
 
   const [declare, declaring] = useAction(async () => {
     setFormError('');
@@ -21,11 +22,14 @@ export function CourierCashPage() {
       await api.post('/courier/cash/remittances', {
         orderIds: data.eligibleOrders.map((o) => o._id),
         declaredAmount: amount,
+        ...(differs ? { confirmDifference: true } : {}),
       });
       toast.success('تم تسجيل تسليم النقدية. بانتظار تأكيد الإدارة.');
       setOpen(false);
+      setDiffers(false);
       reload({ silent: true });
     } catch (err) {
+      setDiffers(err.code === 'DECLARED_AMOUNT_DIFFERS');
       setFormError(err.message);
     }
   });
@@ -44,7 +48,7 @@ export function CourierCashPage() {
           <p className="muted small">بالإضافة إلى {formatMoney(summary.inTransitExpected)} لطلبات قيد التوصيل أو المراجعة.</p>
         )}
         {eligibleOrders.length > 0 && (
-          <Button size="lg" className="btn--block" onClick={() => { setAmount(minorToInput(summary.unremittedExpected)); setFormError(''); setOpen(true); }}>
+          <Button size="lg" className="btn--block" onClick={() => { setAmount(minorToInput(summary.unremittedExpected)); setFormError(''); setDiffers(false); setOpen(true); }}>
             تسليم النقدية للإدارة
           </Button>
         )}
@@ -82,7 +86,7 @@ export function CourierCashPage() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setOpen(false)} disabled={declaring}>إلغاء</Button>
-            <Button loading={declaring} onClick={declare}>تأكيد</Button>
+            <Button loading={declaring} onClick={declare}>{differs ? 'المبلغ صحيح، أكّد الإرسال' : 'تأكيد'}</Button>
           </>
         }
       >
@@ -95,7 +99,7 @@ export function CourierCashPage() {
         <Field label="المبلغ الذي ستسلمه (ج.م)" required hint={`المتوقع: ${formatMoney(summary.unremittedExpected)}`}>
           {(id) => (
             <input id={id} className="input input--lg" dir="ltr" inputMode="decimal" value={amount}
-              onChange={(e) => setAmount(toAsciiDigits(e.target.value).replace(/[^\d.]/g, ''))} />
+              onChange={(e) => { setDiffers(false); setFormError(''); setAmount(toAsciiDigits(e.target.value).replace(/[^\d.]/g, '')); }} />
           )}
         </Field>
         <p className="muted small">ستقوم الإدارة بعدّ المبلغ وتأكيده.</p>

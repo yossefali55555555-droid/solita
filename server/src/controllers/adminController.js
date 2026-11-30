@@ -275,6 +275,10 @@ export async function verifyRemittance(req, res) {
   res.json({ remittance: await cash.verifyRemittance(req.user, req.valid.params.id, req.valid.body) });
 }
 
+export async function resolveRemittanceDifference(req, res) {
+  res.json({ remittance: await cash.resolveDifference(req.user, req.valid.params.id, req.valid.body) });
+}
+
 export async function reopenRemittance(req, res) {
   res.json({ remittance: await cash.reopenRemittance(req.user, req.valid.params.id, req.valid.body) });
 }

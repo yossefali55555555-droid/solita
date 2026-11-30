@@ -11,7 +11,7 @@ import { usePermissions } from '../../features/auth/permissions.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { refreshNavCounts } from '../../features/nav/sections.js';
 import { api } from '../../services/api.js';
-import { REMITTANCE_STATUS_LABELS } from '../../utils/labels.js';
+import { DELIVERY_STATUS_LABELS, REMITTANCE_STATUS_LABELS, RESOLUTION_LABELS } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, isValidMoneyInput, minorToInput, toAsciiDigits, orderNumber } from '../../utils/format.js';
 
 function MoneyInput({ id, value, onChange }) {
@@ -141,6 +141,8 @@ function RemittanceModal({ remittanceId, onClose, onChanged }) {
   );
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
+  const [kind, setKind] = useState('settled');
+  const [note, setNote] = useState('');
   const [formError, setFormError] = useState('');
   const r = data?.remittance;
 
@@ -151,6 +153,7 @@ function RemittanceModal({ remittanceId, onClose, onChanged }) {
       toast.success(message);
       setAmount('');
       setReason('');
+      setNote('');
       reload({ silent: true });
       events.reload({ silent: true });
       onChanged();
@@ -176,13 +179,33 @@ function RemittanceModal({ remittanceId, onClose, onChanged }) {
               ['المبلغ المعلن من المندوب', formatMoney(r.declaredAmount)],
               ['المبلغ المستلم فعلياً', formatMoney(r.handedOverAmount)],
               ['المبلغ المتحقق منه', formatMoney(r.verifiedAmount)],
+              r.status === 'declared' && r.declaredAmount !== null && r.declaredAmount !== r.expectedAmount && [
+                'الفرق المعلن',
+                <span className="text-danger">{formatMoney(r.declaredAmount - r.expectedAmount)} (المندوب كتب مبلغًا مختلفًا عن المتوقع)</span>,
+              ],
               ['الفرق', r.difference === null ? '—' : <span className={r.difference ? 'text-danger' : ''}>{formatMoney(r.difference)}</span>],
+              r.resolution?.kind && ['حسم الفرق', `${RESOLUTION_LABELS[r.resolution.kind]} — ${r.resolution.note || ''}`],
               ['أنشأه', `${r.createdBy?.name || ''} — ${formatDateTime(r.createdAt)}`],
               r.receivedBy && ['استلمه', `${r.receivedBy.name} — ${formatDateTime(r.receivedAt)}`],
               r.verifiedBy && ['تحقق منه', `${r.verifiedBy.name} — ${formatDateTime(r.reconciledAt)}`],
               r.notes && ['ملاحظات', r.notes],
             ]}
           />
+          {r.warnings?.any && (
+            <div className="alert alert--warning" role="note">
+              <strong>تغيّرت بيانات طلبات داخل هذه التسوية بعد إنشائها.</strong>
+              <ul className="simple-list small">
+                {r.warnings.changed.map((c) => (
+                  <li key={c.order}>
+                    <span className="mono">{c.label}</span>
+                    {c.deliveryStatus !== 'delivered' && ` — حالته الآن: ${DELIVERY_STATUS_LABELS[c.deliveryStatus] || c.deliveryStatus}`}
+                    {c.was !== null && c.was !== c.now && ` — كان ${formatMoney(c.was)} وأصبح ${formatMoney(c.now)}`}
+                  </li>
+                ))}
+              </ul>
+              {r.warnings.totalDiffers && <p className="small">مجموع الطلبات الآن {formatMoney(r.warnings.totalNow)} والمتوقع في التسوية {formatMoney(r.expectedAmount)}. راجع قبل التحقق.</p>}
+            </div>
+          )}
           <h3 className="section-title">الطلبات ({r.orders.length})</h3>
           <ul className="simple-list">
             {r.orders.map((o) => (
@@ -212,6 +235,21 @@ function RemittanceModal({ remittanceId, onClose, onChanged }) {
           )}
           {canEdit && r.status === 'received' && !perms.isAdmin && (
             <p className="muted small">المراجعة النهائية للتسوية من صلاحية المشرف فقط.</p>
+          )}
+          {canClose && r.status === 'discrepancy' && r.difference !== 0 && !r.resolution?.kind && (
+            <div className="inline-form">
+              <Field label="حسم الفرق" hint="لا تتغيّر حالة التسوية، لكن الفرق يخرج من «فروق لم تُحسم».">
+                {(id) => (
+                  <select id={id} className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
+                    {Object.entries(RESOLUTION_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                )}
+              </Field>
+              <Field label="ملاحظة (مطلوبة)">
+                {(id) => <input id={id} className="input" value={note} onChange={(e) => setNote(e.target.value)} />}
+              </Field>
+              <Button loading={running} onClick={() => run('resolve', { kind, note }, 'تم حسم الفرق')}>حسم الفرق</Button>
+            </div>
           )}
           {canClose && ['reconciled', 'discrepancy'].includes(r.status) && (
             <div className="inline-form">
@@ -328,7 +366,7 @@ export function CashPage() {
             <StatCard label="المعلن من المندوبين" value={formatMoney(o.declared)} tone="info" />
             <StatCard label="المستلم فعلياً" value={formatMoney(o.handedOver)} tone="info" />
             <StatCard label="المتحقق منه" value={formatMoney(o.verified)} tone="success" />
-            <StatCard label="الفروقات" value={formatMoney(o.discrepancy)} tone={o.discrepancy ? 'danger' : 'neutral'} />
+            <StatCard label="فروق لم تُحسم" value={formatMoney(o.discrepancy)} tone={o.discrepancy ? 'danger' : 'neutral'} />
             <StatCard label="المتبقي دون تسوية" value={formatMoney(o.outstanding)} tone="warning" />
           </div>
         </>
