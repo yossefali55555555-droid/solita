@@ -1589,3 +1589,6 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
 .ticket-images__gone { padding: 6px 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--muted); font-size: 0.88rem; }
 .meter { height: 12px; border-radius: 999px; background: var(--neutral-bg); overflow: hidden; }
 .meter__bar { height: 100%; background: var(--brand); }
+.picker-zone { display: grid; gap: 8px; border: 2px dashed transparent; border-radius: var(--radius); padding: 2px; }
+.picker-zone.is-over { border-color: var(--focus); background: var(--info-bg); }
+.picker__hint { font-size: 0.85rem; }
