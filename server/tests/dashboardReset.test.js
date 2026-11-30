@@ -78,11 +78,13 @@ describe('cash reset', () => {
     const courierApi = await loginAs(courier);
     const order = await createAssignedOrder(courier, admin, {}, 'delivered');
     await Order.updateOne({ _id: order._id }, { $set: { deliveredAt: new Date(Date.now() - 60_000) } });
-    await api.post('/api/admin/cash/remittances', {
+    const settlement = await api.post('/api/admin/cash/remittances', {
       courierId: String(courier._id),
       orderIds: [String(order._id)],
       handedOverAmount: 1050,
     });
+    // A finished (reviewed) settlement is zeroed by the reset; one still waiting is kept (see cash.test.js).
+    await api.post(`/api/admin/cash/remittances/${settlement.body.remittance._id}/verify`, { verifiedAmount: 1050 });
 
     const before = (await api.get('/api/admin/cash/overview')).body;
     expect(before.expectedDelivered).toBe(105000);

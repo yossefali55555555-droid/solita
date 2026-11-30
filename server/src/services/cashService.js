@@ -178,6 +178,27 @@ export async function verifyRemittance(admin, id, { verifiedAmount, notes }) {
   return after;
 }
 
+/**
+ * Take a reviewed settlement (reconciled or with a difference) back to «received» so the administrator can
+ * review it again. Nothing is deleted: the earlier review stays in the event log. A reason is required.
+ */
+export async function reopenRemittance(admin, id, { reason }) {
+  const after = await transition(
+    id,
+    ['reconciled', 'discrepancy'],
+    (r) => ({
+      status: 'received',
+      verifiedAmount: null,
+      verifiedBy: null,
+      reconciledAt: null,
+      difference: (r.handedOverAmount ?? 0) - r.expectedAmount,
+    }),
+    { admin, type: 'remittance_reopened', reason },
+  );
+  await notify(after.courier, 'remittance_reopened', 'أعادت الإدارة فتح مراجعة إحدى تسويات النقدية، وستصلك النتيجة بعد المراجعة');
+  return after;
+}
+
 export async function cancelRemittance(admin, id, { reason }) {
   const after = await transition(
     id,
@@ -201,7 +222,7 @@ export async function listRemittances({ status, courier, beforeReset }, { skip, 
   if (courier) query.courier = courier;
   if (beforeReset !== 'true') {
     const resetAt = await getCashResetAt();
-    if (resetAt) query.createdAt = { $gt: resetAt };
+    if (resetAt) query.$or = afterResetOrLive(resetAt);
   }
   const [items, total] = await Promise.all([
     CashRemittance.find(query)
@@ -275,6 +296,12 @@ export async function courierCashSummary(courierId) {
 
 const CASH_KEY = 'cash';
 
+/**
+ * After a cash reset the lists hide what happened before it, except settlements that are still waiting on
+ * someone (declared or received): their orders are locked in them and the money is not settled yet.
+ */
+export const afterResetOrLive = (resetAt) => [{ createdAt: { $gt: resetAt } }, { status: { $in: ['declared', 'received'] } }];
+
 export async function getCashResetAt() {
   const setting = await AppSetting.findOne({ key: CASH_KEY }).lean();
   return setting?.resetAt || null;
@@ -329,7 +356,7 @@ export async function undoCashReset(admin) {
 export async function cashOverview() {
   const resetAt = await getCashResetAt();
   const deliveredAfter = resetAt ? { deliveredAt: { $gt: resetAt } } : {};
-  const createdAfter = resetAt ? { createdAt: { $gt: resetAt } } : {};
+  const createdAfter = resetAt ? { $or: afterResetOrLive(resetAt) } : {};
   const [expected, unremitted, remittances, perCourier] = await Promise.all([
     Order.aggregate([
       { $match: { ...NOT_TEST, deliveryStatus: 'delivered', 'cod.isCod': true, ...deliveredAfter } },

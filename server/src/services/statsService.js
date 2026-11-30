@@ -1,7 +1,7 @@
 import { CashRemittance, DeliveryReview, MissedOrder, Order, StorefrontCart, SyncOperation, WebhookEvent } from '../models/index.js';
 import { NOT_TEST } from '../models/Order.js';
 import { getConfig } from '../config/env.js';
-import { cashOverview, getCashResetAt } from './cashService.js';
+import { afterResetOrLive, cashOverview, getCashResetAt } from './cashService.js';
 import { printQueueCounts } from './labelService.js';
 import { PENDING_RETURNS } from './returnService.js';
 import { cairoDayStart } from './storefrontService.js';
@@ -62,7 +62,8 @@ export async function getOverview(viewer = FULL_VIEWER) {
  */
 async function countDeclaredRemittances() {
   const resetAt = await getCashResetAt();
-  return CashRemittance.countDocuments({ status: 'declared', ...(resetAt ? { createdAt: { $gt: resetAt } } : {}) });
+  // A declaration made before a reset is still waiting for the administrator, so it counts.
+  return CashRemittance.countDocuments({ status: 'declared', ...(resetAt ? { $or: afterResetOrLive(resetAt) } : {}) });
 }
 
 export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = {}) {

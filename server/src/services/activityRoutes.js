@@ -177,6 +177,7 @@ on('POST /cash/remittances', {
 });
 on('POST /cash/remittances/:id/receive', { action: 'cash.remittance_received', load: loadRemittance, describe: ({ body, pre: p, req }) => ({ sentence: `استلام تسوية المندوب ${q(p?.courier?.name || '؟')} بمبلغ ${egp(body.handedOverAmount)}`, targets: [{ type: 'remittance', id: req.params.id, label: `تسوية ${p?.courier?.name || ''}` }], after: { amount: body.handedOverAmount } }) });
 on('POST /cash/remittances/:id/verify', { action: 'cash.remittance_verified', load: loadRemittance, describe: ({ body, pre: p, req }) => ({ sentence: `تحقق من تسوية المندوب ${q(p?.courier?.name || '؟')} بمبلغ ${egp(body.verifiedAmount)}`, targets: [{ type: 'remittance', id: req.params.id, label: `تسوية ${p?.courier?.name || ''}` }], after: { amount: body.verifiedAmount } }) });
+on('POST /cash/remittances/:id/reopen', { action: 'cash.remittance_reopened', severity: 'danger', load: loadRemittance, describe: ({ body, pre: p, req }) => ({ sentence: withReason(`إعادة فتح تسوية المندوب ${q(p?.courier?.name || '؟')} للمراجعة`, body.reason), targets: [{ type: 'remittance', id: req.params.id, label: `تسوية ${p?.courier?.name || ''}` }] }) });
 on('POST /cash/remittances/:id/cancel', { action: 'cash.remittance_cancelled', load: loadRemittance, describe: ({ body, pre: p, req }) => ({ sentence: withReason(`إلغاء تسوية المندوب ${q(p?.courier?.name || '؟')}`, body.reason), targets: [{ type: 'remittance', id: req.params.id, label: `تسوية ${p?.courier?.name || ''}` }] }) });
 
 // ---------------------------------------------------------------- finance

@@ -110,6 +110,7 @@ export const EVENT_LABELS = {
   remittance_received: 'استلام النقدية',
   remittance_verified: 'التحقق من النقدية',
   remittance_cancelled: 'إلغاء التسوية',
+  remittance_reopened: 'إعادة فتح التسوية للمراجعة',
   courier_created: 'إنشاء حساب المندوب',
   courier_updated: 'تعديل بيانات المندوب',
   courier_activated: 'تفعيل الحساب',

@@ -78,9 +78,9 @@ describe('route permission metadata (default deny)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('maps all 92 admin routes: requirePermission everywhere, adminOnly only for init-db', () => {
-    // main's 89 (85 original + export + size-guide x2 + nav-counts) + WhatsApp texts read and click log (2, phase 5) + Meta Ads export (1).
-    expect(staffRoutes).toHaveLength(92);
+  it('maps all 93 admin routes: requirePermission everywhere, adminOnly only for init-db', () => {
+    // main's 89 (85 original + export + size-guide x2 + nav-counts) + WhatsApp texts read and click log (2, phase 5) + Meta Ads export (1) + reopen a reviewed cash settlement (1).
+    expect(staffRoutes).toHaveLength(93);
     for (const r of staffRoutes) {
       expect(r.meta?.unmapped, `${r.method} ${r.path}`).toBeFalsy();
       expect(r.meta?.adminOnly === true, `${r.method} ${r.path}`).toBe(r.path === '/system/init-db');
@@ -171,6 +171,13 @@ describe('phase 2: every route x (none / view / edit / edit + grants)', () => {
       const { plan } = r.meta;
       const label = `${r.method} ${r.path}`;
       const hasGrants = Boolean(plan.dangerous) || plan.fields.length > 0;
+
+      // Closing a cash settlement stays with the administrator: a moderator is refused whatever they hold.
+      if (plan.adminOnlyAction) {
+        await set(grantsFor(plan, 'edit', true));
+        expect(forbidden(await send(api, r, {})), `${label} admin-only action`).toBe(true);
+        continue;
+      }
 
       // view only
       await set(grantsFor(plan, 'view', true));

@@ -204,6 +204,10 @@ export const verifyRemittanceBody = z.strictObject({
   notes: trimmed(2000).optional(),
 });
 
+export const reopenRemittanceBody = z.strictObject({
+  reason: trimmed(500).min(3, 'اكتب سبب إعادة فتح التسوية'),
+});
+
 export const cancelRemittanceBody = z.strictObject({
   reason: trimmed(1000).min(3, 'سبب الإلغاء مطلوب'),
 });
