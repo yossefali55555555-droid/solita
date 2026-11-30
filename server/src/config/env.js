@@ -60,6 +60,19 @@ const envSchema = z.object({
   GMAIL_SMTP_APP_PASSWORD: optionalString,
   // Ticket images (phase 6): the owner creates a private Vercel Blob store and Vercel adds this token. Unset = text-only tickets.
   BLOB_READ_WRITE_TOKEN: optionalString,
+  // Customer status emails (phase 1a feature 1): off (default) | test (every mail goes to the test inbox only) | live.
+  // An unknown value means off: a typo must never take the whole API down.
+  CUSTOMER_EMAILS_MODE: z
+    .string()
+    .optional()
+    .transform((v) => {
+      const mode = String(v || '').trim().toLowerCase();
+      return ['test', 'live'].includes(mode) ? mode : 'off';
+    }),
+  // Test inbox for CUSTOMER_EMAILS_MODE=test. Unset = the administrator's verified alert email.
+  CUSTOMER_EMAILS_TEST_TO: optionalString,
+  // Orders that arrive with this coupon are marked as test orders on import. Unset = no automatic marking.
+  TEST_COUPON_CODE: optionalString,
 });
 
 /** 32-byte key from base64 / base64url / hex, or null when it is not one. */
@@ -179,6 +192,11 @@ export function loadConfig(env = process.env, { forceMock } = {}) {
       configured: Boolean(e.GMAIL_SMTP_USER && e.GMAIL_SMTP_APP_PASSWORD),
     }),
     blob: Object.freeze({ configured: Boolean(e.BLOB_READ_WRITE_TOKEN) }),
+    customerEmails: Object.freeze({
+      mode: e.CUSTOMER_EMAILS_MODE,
+      testTo: e.CUSTOMER_EMAILS_TEST_TO && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.CUSTOMER_EMAILS_TEST_TO) ? e.CUSTOMER_EMAILS_TEST_TO : undefined,
+    }),
+    testCouponCode: e.TEST_COUPON_CODE ? e.TEST_COUPON_CODE.toLowerCase() : undefined,
     easyOrders: Object.freeze({
       apiKey: e.EASYORDERS_API_KEY,
       baseUrl: e.EASYORDERS_API_BASE_URL.replace(/\/+$/, ''),

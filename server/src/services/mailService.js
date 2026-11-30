@@ -42,12 +42,14 @@ function getTransport() {
 }
 
 /** Returns { ok: true } or { ok: false, reason }. Never throws. */
-export async function sendMail({ to, subject, text }) {
+export async function sendMail({ to, subject, text, html }) {
   if (!to) return { ok: false, reason: 'NO_RECIPIENT' };
   if (!mailConfigured()) return { ok: false, reason: 'MAIL_NOT_CONFIGURED' };
   try {
     const from = override ? 'test@solita.local' : getConfig().mail.user;
-    await getTransport().sendMail({ from: `Solita <${from}>`, to, subject, text });
+    // A subject is a header line: line breaks are never allowed into it.
+    const safeSubject = String(subject ?? '').replace(/[\r\n]+/g, ' ').slice(0, 200);
+    await getTransport().sendMail({ from: `Solita <${from}>`, to, subject: safeSubject, text, ...(html ? { html } : {}) });
     return { ok: true };
   } catch (err) {
     logger.warn('Email sending failed', { error: err.message, code: err.code });

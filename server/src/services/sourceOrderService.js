@@ -6,6 +6,8 @@ import { notify } from './notificationService.js';
 import { flagReprintIfChanged } from './labelService.js';
 import { convertCartsForOrder } from './storefrontService.js';
 import { flagCouponMisuse } from './couponService.js';
+import { queueCustomerEmail } from './customerEmailService.js';
+import { getConfig } from '../config/env.js';
 
 /**
  * EasyOrders → Solita: apply source data to orders.
@@ -135,6 +137,7 @@ export async function upsertOrderFromSource(n, { via = 'webhook', isDemo = false
       next: { sourceStatus: n.sourceStatus, totalAmount: order.totalAmount },
       metadata: { via },
     });
+    await markTestCouponOrder(order);
   } else {
     // Polling re-reads open orders every few minutes; only a real change is worth an event
     // (an event per read filled the log with thousands of identical entries).
@@ -162,6 +165,24 @@ export async function upsertOrderFromSource(n, { via = 'webhook', isDemo = false
   if (order.couponCode) await flagCouponMisuse(order);
 
   return { order: await Order.findById(order._id), outcome: created ? 'created' : 'updated' };
+}
+
+/**
+ * An order placed with the owner's test coupon (TEST_COUPON_CODE) is a test
+ * order from the start: ignored by numbers, couriers and customer emails.
+ * Only on import, so an administrator who unmarks it keeps the last word.
+ */
+async function markTestCouponOrder(order) {
+  const code = getConfig().testCouponCode;
+  if (!code || order.isTest || String(order.couponCode || '').toLowerCase() !== code) return;
+  const res = await Order.updateOne(
+    { _id: order._id, isTest: { $ne: true } },
+    { $set: { isTest: true, testMarkedAt: new Date(), testMarkedBy: null } },
+  );
+  if (res.modifiedCount) {
+    order.isTest = true;
+    await recordEvent({ order: order._id, type: 'order_marked_test', actor: EASYORDERS_ACTOR, next: { isTest: true }, metadata: { via: 'test_coupon' } });
+  }
 }
 
 async function refreshCodExpectation(order) {
@@ -242,6 +263,12 @@ export async function applySourceStatusChange(
     next: { sourceStatus: newStatus },
     metadata: { via, needsVerification, ...(set.sourceConflict ? { conflict: set.sourceConflict.message } : {}) },
   });
+
+  // Customer status email for a real change of an order we already knew (never on import).
+  // Not for a status that arrived out of order and is not verified yet, nor for one that conflicts with our workflow.
+  if (!created && previousStatus !== null && previousStatus !== newStatus && !needsVerification && !set.sourceConflict) {
+    await queueCustomerEmail(order, newStatus);
+  }
 
   if (cancelled) {
     await recordEvent({

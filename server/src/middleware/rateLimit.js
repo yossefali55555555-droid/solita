@@ -146,3 +146,16 @@ export function publicConfigRateLimiter({ limit = 120 } = {}) {
     passOnStoreError: true,
   });
 }
+
+/** Tracking-page cancellation: per IP (a customer presses the button once or twice). */
+export function publicOrderCancelRateLimiter({ limit = 10 } = {}) {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    store: new MongoRateLimitStore('public-order-cancel'),
+    message: tooMany('Too many requests'),
+    passOnStoreError: false,
+  });
+}

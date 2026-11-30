@@ -8,6 +8,7 @@ import { assertCanSearch, FULL_VIEWER } from './visibilityService.js';
 import { recordEvent, userActor } from './auditService.js';
 import { notify } from './notificationService.js';
 import { enqueueStatusSync, processOperation } from './syncService.js';
+import { listCustomerEmails } from './customerEmailService.js';
 import { parcelsAfterAssignment } from './labelService.js';
 import { attachCoupons } from './couponService.js';
 import { attachCustomerHistory } from './customerRiskService.js';
@@ -16,7 +17,8 @@ import { addOrderNote, EasyOrdersError } from '../integrations/easyorders/client
 const ASSIGNABLE = ['new', 'assigned', 'out_for_delivery', 'failed'];
 const COURIER_FIELDS = 'name phone isActive';
 // Customer contact fields a viewer without the phone grant never loads (projection layer).
-const HIDE_CUSTOMER_PHONES = '-customer.phone -customer.alternativePhone';
+// The customer's email follows the phone permission (same kind of contact data).
+const HIDE_CUSTOMER_PHONES = '-customer.phone -customer.alternativePhone -customer.email';
 
 /** attachCoupons / attachCustomerHistory need the normalized phone; drop it right after. */
 function dropNormalizedPhone(orders, viewer) {
@@ -100,7 +102,8 @@ export async function getOrderForAdmin(orderId, viewer = FULL_VIEWER) {
       .lean(),
     SyncOperation.find({ order: orderId }).sort({ createdAt: -1 }).limit(50).lean(),
   ]);
-  return { order, reviews, syncOperations };
+  const customerEmails = await listCustomerEmails(orderId);
+  return { order, reviews, syncOperations, customerEmails };
 }
 
 // ---------------------------------------------------------------- assignment
@@ -197,6 +200,9 @@ export async function adminChangeStatus(admin, orderId, body) {
         $set: {
           deliveryStatus: 'cancelled',
           cancellation: { reason: body.reason, by: admin._id, at: now, source: 'admin' },
+          ...(order.cancelRequest?.at && !order.cancelRequest?.resolvedAt
+            ? { 'cancelRequest.resolvedAt': now, 'cancelRequest.resolvedBy': admin._id, 'cancelRequest.resolution': 'cancelled' }
+            : {}),
         },
       },
       { returnDocument: 'after' },

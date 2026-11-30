@@ -192,3 +192,20 @@ export const couponDatesBody = z
     expiresAt: couponDate.optional(),
   })
   .refine((b) => b.sentAt !== undefined || b.expiresAt !== undefined, 'حدد تاريخًا واحدًا على الأقل');
+
+// Tracking-page cancellation (POST /api/public/order-cancel). The two body shapes are the ones the live
+// site already sends; `sid` and `s` are accepted for compatibility and never trusted (the server re-reads the order).
+const orderUuid = z
+  .string()
+  .trim()
+  .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, 'رقم الطلب غير صحيح')
+  .transform((v) => v.toLowerCase());
+export const orderCancelBody = z.union([
+  z.strictObject({ act: z.literal('cancelOrder'), id: orderUuid }),
+  z.strictObject({
+    api: z.literal('cancelRequest'),
+    id: orderUuid,
+    sid: z.union([z.string().max(20), z.number().int().nonnegative()]).optional(),
+    s: z.string().max(40).optional(),
+  }),
+]);

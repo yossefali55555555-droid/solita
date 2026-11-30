@@ -122,7 +122,16 @@ const orderSchema = new mongoose.Schema(
       reason: { type: String, maxlength: 1000 },
       by: { type: ObjectId, ref: 'User' },
       at: { type: Date },
-      source: { type: String, enum: ['admin', 'easyorders'] },
+      source: { type: String, enum: ['admin', 'easyorders', 'customer'] },
+    },
+    // The customer asked to cancel from the tracking page and the order could not be cancelled at once
+    // (paid online, already with a courier, …). The administrator decides; resolvedAt closes the request.
+    cancelRequest: {
+      at: { type: Date },
+      sourceStatus: { type: String, maxlength: 60 },
+      resolvedAt: { type: Date },
+      resolvedBy: { type: ObjectId, ref: 'User' },
+      resolution: { type: String, enum: ['cancelled', 'dismissed'] },
     },
     // Set when an administrator confirms a failed delivery as a return.
     returnInfo: {

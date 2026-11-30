@@ -131,6 +131,7 @@ on('PATCH /orders/:id/status', {
     after: { status: body.status },
   }),
 });
+on('POST /orders/:id/cancel-request/dismiss', { action: 'order.cancel_request_dismissed', load: loadOrder, describe: ({ pre: p, req }) => ({ sentence: `إغلاق طلب إلغاء العميل للطلب ${num(p)} دون إلغائه`, targets: [orderT(p, req)] }) });
 on('POST /orders/:id/conflict/acknowledge', { action: 'order.conflict_acknowledged', load: loadOrder, describe: ({ pre: p, req }) => ({ sentence: `اعتماد تغيير البيانات الواصل من EasyOrders للطلب ${num(p)}`, targets: [orderT(p, req)] }) });
 
 // ---------------------------------------------------------------- delivery reviews, returns, labels

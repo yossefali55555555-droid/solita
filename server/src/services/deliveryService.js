@@ -23,7 +23,14 @@ const NO_IN_DELIVERY_PUSH = ['in_delivery', 'delivered', 'canceled', 'refunded',
 const COURIER_ORDER_FIELDS = [
   'easyOrdersId',
   'easyOrdersShortId',
-  'customer',
+  // Listed one by one so the customer's email (and future fields) never reach the courier.
+  'customer.name',
+  'customer.phone',
+  'customer.alternativePhone',
+  'customer.government',
+  'customer.area',
+  'customer.address',
+  'customer.notes',
   'items',
   'subtotal',
   'shippingFee',
@@ -292,7 +299,7 @@ export async function getReview(reviewId, viewer = FULL_VIEWER) {
   if (!review) throw notFound('تقرير التسليم غير موجود');
   const [order, history] = await Promise.all([
     Order.findById(review.order)
-      .select(viewer.phone ? '-__v' : '-customer.phone -customer.phoneNormalized -customer.alternativePhone')
+      .select(viewer.phone ? '-__v' : '-customer.phone -customer.phoneNormalized -customer.alternativePhone -customer.email')
       .populate('assignedTo', 'name phone')
       .lean(),
     DeliveryReview.find({ order: review.order })

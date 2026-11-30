@@ -1,0 +1,244 @@
+import { CustomerEmail, Order } from '../models/index.js';
+import { CUSTOMER_EMAIL_RETENTION_DAYS } from '../models/CustomerEmail.js';
+import { getConfig } from '../config/env.js';
+import { isDuplicateKeyError } from '../utils/errors.js';
+import { logger } from '../utils/logger.js';
+import { SYSTEM_ACTOR, recordEvent } from './auditService.js';
+import { adminAlertEmail } from './alertService.js';
+import { bumpCounter, readCounter } from './counterService.js';
+import { sendMail } from './mailService.js';
+
+/**
+ * Customer status emails (phase 1a feature 1; the Apps Script "order-emails"
+ * project is the specification, rewritten here).
+ *
+ * Flow: a real EasyOrders status change (poll, webhook or our own confirmed
+ * push) queues one CustomerEmail per order + status (unique key = no second
+ * email for the same status). The background job sends the queue.
+ *
+ * Safety:
+ *  - CUSTOMER_EMAILS_MODE=off (default) queues nothing; test sends every
+ *    email to the test inbox only, with "[تجربة]" in the subject; live sends
+ *    to the customer.
+ *  - Live mode never emails test orders (isTest) or demo orders.
+ *  - Hourly and daily caps (the owner's Gmail limits), a per-run limit, and
+ *    a claim before sending: an email is sent at most once, never twice.
+ *  - Nothing personal is logged or stored here; the address and name are
+ *    read from the order when sending, and every value in the HTML is escaped.
+ */
+
+export const SEND_FOR = Object.freeze([
+  'confirmed',
+  'paid',
+  'paid_failed',
+  'processing',
+  'in_delivery',
+  'delivered',
+  'canceled',
+  'returning_from_delivery',
+  'request_refund',
+  'refund_in_progress',
+  'refunded',
+]);
+
+const MSG = Object.freeze({
+  confirmed: { subject: 'تم تأكيد طلبكم رقم {no}', head: 'تم تأكيد طلبكم', body: 'يسعدنا إخباركم بأن طلبكم قد تم تأكيده، وسنبدأ بتجهيزه قريباً.' },
+  processing: { subject: 'طلبكم رقم {no} قيد التجهيز', head: 'طلبكم قيد التجهيز', body: 'يجري الآن تجهيز طلبكم بعناية، وسنُعلمكم فور خروجه للتسليم.' },
+  in_delivery: { subject: 'طلبكم رقم {no} خرج للتسليم', head: 'طلبكم في الطريق إليكم', body: 'خرج طلبكم مع المندوب، وسيتواصل معكم قبل الوصول. يُرجى إبقاء هاتفكم قريباً.' },
+  delivered: { subject: 'تم تسليم طلبكم رقم {no}', head: 'تم تسليم طلبكم', body: 'نأمل أن ينال المنتج إعجابكم. ولكم علينا ضمان 45 يوماً، ونسعد بتواصلكم في أي وقت.' },
+  canceled: { subject: 'تم إلغاء طلبكم رقم {no}', head: 'تم إلغاء طلبكم', body: 'نُحيطكم علماً بأنه قد تم إلغاء الطلب. وإن كان الإلغاء غير متوقع فنرجو التواصل معنا لنساعدكم.' },
+  paid: { subject: 'تم استلام دفعتكم لطلبكم رقم {no}', head: 'تم استلام الدفع', body: 'وصلتنا دفعتكم بنجاح، وسنتابع تجهيز طلبكم.' },
+  paid_failed: { subject: 'تعذّر إتمام الدفع لطلبكم رقم {no}', head: 'لم تكتمل عملية الدفع', body: 'تعذّرت عملية الدفع لطلبكم. يُرجى المحاولة مرة أخرى أو التواصل معنا لنساعدكم في إتمام الطلب.' },
+  returning_from_delivery: { subject: 'تعذّر تسليم طلبكم رقم {no}', head: 'عاد الطلب من الشحن', body: 'لم يكتمل تسليم الطلب وعاد إلينا من الشحن. سنتواصل معكم لترتيب الخطوة التالية.' },
+  request_refund: { subject: 'وصلنا طلب الإرجاع لطلبكم رقم {no}', head: 'وصلنا طلب الإرجاع', body: 'استلمنا طلب إرجاع طلبكم، وسنتواصل معكم لترتيب استلامه منكم.' },
+  refund_in_progress: { subject: 'جارٍ إرجاع طلبكم رقم {no}', head: 'جارٍ الإرجاع', body: 'المندوب في طريقه بالطلب إلينا، وسنتواصل معكم عند وصوله.' },
+  refunded: { subject: 'تم إرجاع طلبكم رقم {no}', head: 'تم الإرجاع', body: 'وصل الطلب إلينا وتمّت معالجة الإرجاع. يسعدنا تواصلكم إن احتجتم لأي مساعدة.' },
+});
+
+// WhatsApp support handle after wa.me/ (same as the Apps Script version).
+const WHATSAPP = '@solita.917';
+
+export const CUSTOMER_EMAIL_LIMITS = Object.freeze({ perHour: 40, perDay: 300, perRun: 10, maxAttempts: 3 });
+// A status email that could not go out within a day is no longer news.
+const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+// A claim older than this belongs to a run that died.
+const SENDING_LEASE_MS = 2 * 60_000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const EMAIL_RE = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]{2,}$/;
+
+export function customerEmailMode() {
+  return getConfig().customerEmails.mode;
+}
+
+export function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function orderNumber(order) {
+  return order.easyOrdersShortId ? String(order.easyOrdersShortId) : String(order.easyOrdersId).slice(0, 8).toUpperCase();
+}
+
+function trackLink(order) {
+  const origin = getConfig().storefrontOrigins[0] || 'https://solita.myeasyorders.com';
+  return `${origin}/track/${encodeURIComponent(order.easyOrdersId)}`;
+}
+
+/** Pure: the email for one order and status. Every order value placed in the HTML is escaped. */
+export function buildCustomerEmail(order, status, { test = false } = {}) {
+  const m = MSG[status];
+  if (!m) return null;
+  const no = orderNumber(order);
+  const link = trackLink(order);
+  const name = String(order.customer?.name || '').trim().slice(0, 80);
+  const subject = `${test ? '[تجربة] ' : ''}${m.subject.replace('{no}', no)}`;
+  const hello = name ? `مرحباً ${name}،` : 'مرحباً،';
+  const wa = WHATSAPP
+    ? `<p style="margin:14px 0 0"><a href="https://wa.me/${escapeHtml(WHATSAPP)}" style="display:inline-block;border:1px solid #4A5140;color:#4A5140;text-decoration:none;padding:10px 24px;border-radius:50px;font-size:14px;font-weight:700">تواصل معنا عبر واتساب</a></p>`
+    : '';
+  const html =
+    '<div dir="rtl" style="background:#F5F1E8;padding:24px 12px;font-family:Tahoma,Arial,sans-serif;color:#1C1C1A">' +
+    '<div style="max-width:480px;margin:0 auto;background:#fff;border:1px solid #B7AA96;border-radius:14px;padding:26px 22px;line-height:1.9;text-align:right">' +
+    '<div style="font-size:20px;font-weight:700;letter-spacing:.5px;margin-bottom:14px">Solita</div>' +
+    `<p style="margin:0 0 4px;font-size:15px">${escapeHtml(hello)}</p>` +
+    `<h2 style="margin:6px 0 8px;font-size:18px">${m.head}</h2>` +
+    `<p style="margin:0 0 6px;font-size:15px">${m.body}</p>` +
+    `<p style="margin:0 0 18px;font-size:14px;color:#4A5140">رقم الطلب: ${escapeHtml(no)}</p>` +
+    `<a href="${escapeHtml(link)}" style="display:inline-block;background:#4A5140;color:#F5F1E8;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">تابع طلبك</a>` +
+    wa +
+    '<p style="margin:22px 0 0;font-size:12px;color:#8a7f6c">شكراً لثقتكم بسوليتا.</p>' +
+    '</div></div>';
+  const text = `${hello}\n${m.head}\n${m.body}\nرقم الطلب: ${no}\nتابع طلبك: ${link}\n\nشكراً لثقتكم بسوليتا.`;
+  return { subject, text, html };
+}
+
+/**
+ * Queue the email for a status the order just reached. Idempotent (unique
+ * order + status) and never throws: a failure here must not break the sync
+ * path that called it.
+ */
+export async function queueCustomerEmail(order, newStatus) {
+  try {
+    if (customerEmailMode() === 'off') return null;
+    if (!order || !SEND_FOR.includes(newStatus)) return null;
+    const now = new Date();
+    return await CustomerEmail.create({
+      order: order._id,
+      status: newStatus,
+      dedupeKey: `${order._id}:${newStatus}`,
+      expiresAt: new Date(now.getTime() + CUSTOMER_EMAIL_RETENTION_DAYS * DAY_MS),
+    });
+  } catch (err) {
+    if (isDuplicateKeyError(err)) return null;
+    logger.warn('Customer email could not be queued', { error: err.message });
+    return null;
+  }
+}
+
+async function finish(job, set) {
+  await CustomerEmail.updateOne({ _id: job._id, state: 'sending' }, { $set: { lockedUntil: null, ...set } });
+}
+
+async function capReached() {
+  const [hour, day] = await Promise.all([readCounter('custmail:hour', HOUR_MS), readCounter('custmail:day', DAY_MS)]);
+  return hour >= CUSTOMER_EMAIL_LIMITS.perHour || day >= CUSTOMER_EMAIL_LIMITS.perDay;
+}
+
+async function sendOne(job, mode) {
+  const order = await Order.findById(job.order).select('easyOrdersId easyOrdersShortId customer.name customer.email isTest isDemo').lean();
+  if (!order) return finish(job, { state: 'skipped', reason: 'order_missing' });
+  if (order.isDemo) return finish(job, { state: 'skipped', reason: 'demo_order' });
+  if (mode === 'live' && order.isTest) return finish(job, { state: 'skipped', reason: 'test_order' });
+
+  const customerEmail = String(order.customer?.email || '').trim();
+  if (!EMAIL_RE.test(customerEmail)) return finish(job, { state: 'skipped', reason: 'no_email' });
+  // Without a unique index (db:init not run yet) a second queue entry could exist: never send it twice.
+  const twin = await CustomerEmail.exists({ dedupeKey: job.dedupeKey, _id: { $ne: job._id }, state: { $in: ['sending', 'sent', 'unknown'] } });
+  if (twin) return finish(job, { state: 'skipped', reason: 'duplicate' });
+
+  const to = mode === 'live' ? customerEmail : getConfig().customerEmails.testTo || (await adminAlertEmail());
+  if (!to) return finish(job, { state: 'skipped', reason: 'no_test_inbox' });
+
+  const mail = buildCustomerEmail(order, job.status, { test: mode !== 'live' });
+  if (!mail) return finish(job, { state: 'skipped', reason: 'no_template' });
+
+  await bumpCounter('custmail:hour', HOUR_MS);
+  await bumpCounter('custmail:day', DAY_MS);
+  const result = await sendMail({ to, ...mail });
+  if (result.ok) {
+    await finish(job, { state: 'sent', mode, sentAt: new Date(), reason: null });
+    await recordEvent({
+      order: order._id,
+      type: 'customer_email_sent',
+      actor: SYSTEM_ACTOR,
+      next: { sourceStatus: job.status },
+      metadata: { mode },
+    });
+    return null;
+  }
+  const attempts = job.attempts;
+  if (result.reason === 'MAIL_NOT_CONFIGURED' || attempts >= CUSTOMER_EMAIL_LIMITS.maxAttempts) {
+    return finish(job, { state: 'failed', reason: String(result.reason).toLowerCase().slice(0, 60) });
+  }
+  return finish(job, {
+    state: 'pending',
+    reason: String(result.reason).toLowerCase().slice(0, 60),
+    nextAttemptAt: new Date(Date.now() + 5 * 60_000 * attempts),
+  });
+}
+
+/**
+ * Background stage: send what is due. Returns counts only (no addresses).
+ */
+export async function sendDueCustomerEmails({ timeBudgetMs = 8_000 } = {}) {
+  const mode = customerEmailMode();
+  const result = { mode, sent: 0, skipped: 0, failed: 0, expired: 0, deferred: 0 };
+  if (mode === 'off') return result;
+  const started = Date.now();
+  const now = new Date();
+
+  // A claim whose run died: never resend (the email may already have gone).
+  await CustomerEmail.updateMany(
+    { state: 'sending', lockedUntil: { $lte: now } },
+    { $set: { state: 'unknown', lockedUntil: null, reason: 'run_died' } },
+  );
+  const expired = await CustomerEmail.updateMany(
+    { state: 'pending', createdAt: { $lte: new Date(now.getTime() - STALE_AFTER_MS) } },
+    { $set: { state: 'expired', reason: 'too_old' } },
+  );
+  result.expired = expired.modifiedCount || 0;
+
+  for (let i = 0; i < CUSTOMER_EMAIL_LIMITS.perRun; i += 1) {
+    if (Date.now() - started > timeBudgetMs) break;
+    if (await capReached()) {
+      result.deferred = await CustomerEmail.countDocuments({ state: 'pending' });
+      break;
+    }
+    const job = await CustomerEmail.findOneAndUpdate(
+      { state: 'pending', nextAttemptAt: { $lte: new Date() } },
+      { $set: { state: 'sending', lockedUntil: new Date(Date.now() + SENDING_LEASE_MS) }, $inc: { attempts: 1 } },
+      { sort: { createdAt: 1 }, returnDocument: 'after' },
+    ).lean();
+    if (!job) break;
+    try {
+      await sendOne(job, mode);
+    } catch (err) {
+      logger.warn('Customer email failed', { error: err.message });
+      await finish(job, { state: 'failed', reason: 'error' });
+    }
+    const after = await CustomerEmail.findById(job._id).select('state').lean();
+    if (after?.state === 'sent') result.sent += 1;
+    else if (after?.state === 'skipped') result.skipped += 1;
+    else if (after?.state === 'failed') result.failed += 1;
+  }
+  return result;
+}
+
+/** For the order page: what was emailed for this order (no addresses). */
+export async function listCustomerEmails(orderId) {
+  return CustomerEmail.find({ order: orderId })
+    .sort({ createdAt: -1 })
+    .limit(30)
+    .select('status state mode reason sentAt createdAt')
+    .lean();
+}

@@ -29,6 +29,7 @@ import { AccountInvite } from './AccountInvite.js';
 import { Ticket } from './Ticket.js';
 import { TicketMessage } from './TicketMessage.js';
 import { TicketImage } from './TicketImage.js';
+import { CustomerEmail } from './CustomerEmail.js';
 
 export {
   publicUser,
@@ -63,6 +64,7 @@ export {
   Ticket,
   TicketMessage,
   TicketImage,
+  CustomerEmail,
 };
 
 export const allModels = [
@@ -97,4 +99,5 @@ export const allModels = [
   Ticket,
   TicketMessage,
   TicketImage,
+  CustomerEmail,
 ];

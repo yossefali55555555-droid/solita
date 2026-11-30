@@ -15,6 +15,7 @@ import { normalizePhone } from '../../utils/phone.js';
  * Missing or partial fields never throw; they fall back to empty values.
  */
 
+const EMAIL_RE = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]{2,}$/;
 const str = (v, max = 1000) => (v === null || v === undefined ? '' : String(v).trim().slice(0, max));
 const optStr = (v, max) => {
   const s = str(v, max);
@@ -147,6 +148,11 @@ export function normalizeEasyOrdersOrder(payload) {
   }
   if (has(payload, 'government')) customer.government = str(payload.government, 120);
   if (has(payload, 'address')) customer.address = str(payload.address, 1000);
+  // Only a plausible address is kept (used for the customer's status emails); anything else is stored empty.
+  if (has(payload, 'email')) {
+    const email = str(payload.email, 200).toLowerCase();
+    customer.email = EMAIL_RE.test(email) ? email : '';
+  }
 
   return {
     easyOrdersId,
