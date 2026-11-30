@@ -1,6 +1,7 @@
 import { getConfig } from '../config/env.js';
 import { User } from '../models/index.js';
 import { adminAlertEmail } from './alertService.js';
+import { bumpCounter } from './counterService.js';
 import { sendMail } from './mailService.js';
 import { logger } from '../utils/logger.js';
 
@@ -13,6 +14,10 @@ import { logger } from '../utils/logger.js';
  */
 
 const MAIL_WAIT_MS = 4000;
+// One person cannot turn the owner's mailbox (or Gmail's daily limit) into a target: after 10 ticket
+// mails from the same sender in an hour the mails stop, the in-app counter still works.
+const MAILS_PER_SENDER_HOUR = 10;
+const HOUR_MS = 60 * 60 * 1000;
 
 function ticketLink(ticket) {
   const origin = getConfig().clientOrigins[0];
@@ -45,6 +50,7 @@ export async function emailAssigned(ticket, sender, recipient) {
   try {
     const to = await ticketEmailOf(recipient);
     if (!to) return { ok: false, reason: 'NO_EMAIL' }; // no address: the in-app counter is the notice
+    if ((await bumpCounter(`ticketmail:${sender._id}`, HOUR_MS)) > MAILS_PER_SENDER_HOUR) return { ok: false, reason: 'THROTTLED' };
     return await send(to, `تذكرة رقم ${ticket.number} من ${sender.name}`, [
       `وصلتك تذكرة جديدة رقم ${ticket.number} من ${sender.name}.`,
       ticketLink(ticket) && `افتحها من هنا: ${ticketLink(ticket)}`,

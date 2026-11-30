@@ -23,7 +23,10 @@ import { actionsFor, loadTicketFor } from './ticketAccess.js';
  *  - if Blob is missing, full or failing, tickets keep working as text.
  */
 
-const MAX_PENDING_PER_USER = 6; // uploaded, not yet attached to a message
+const MAX_PENDING_PER_USER = 6; // uploaded, not yet attached to a message, on one ticket
+// Across all tickets: pending pictures are only swept once a day, so without this a person could park
+// 6 pictures on each of his 50 open tickets and fill the free store with files that no message carries.
+const MAX_PENDING_TOTAL = 10;
 const MAX_IMAGES_PER_TICKET = 40;
 const SAFETY_BYTES = BLOB_FREE_BYTES * 0.97; // stop a little before the free limit
 
@@ -52,12 +55,13 @@ export async function uploadImage(actor, ticketId, buffer) {
   if (buffer.length > MAX_IMAGE_BYTES) throw badRequest('الصورة كبيرة جدًا');
   const kind = sniffImage(buffer);
   if (!kind) throw badRequest('الملف ليس صورة مدعومة (WebP أو JPEG أو PNG)');
-  const [pending, total, used] = await Promise.all([
+  const [pending, pendingAll, total, used] = await Promise.all([
     TicketImage.countDocuments({ ticket: ticket._id, uploader: actor._id, message: null }),
+    TicketImage.countDocuments({ uploader: actor._id, message: null }),
     TicketImage.countDocuments({ ticket: ticket._id }),
     usedBytes(),
   ]);
-  if (pending >= MAX_PENDING_PER_USER) throw unprocessable('أرسل الرسالة الحالية أولًا قبل رفع المزيد من الصور');
+  if (pending >= MAX_PENDING_PER_USER || pendingAll >= MAX_PENDING_TOTAL) throw unprocessable('أرسل الرسالة الحالية أولًا قبل رفع المزيد من الصور');
   if (total >= MAX_IMAGES_PER_TICKET) throw unprocessable('وصلت التذكرة إلى الحد الأقصى من الصور');
   if (used + buffer.length > SAFETY_BYTES) throw serviceUnavailable(IMAGES_UNAVAILABLE, 'IMAGES_UNAVAILABLE'); // the free store is nearly full
   const pathname = `tickets/${ticket._id}/${crypto.randomUUID()}.${kind.ext}`;
@@ -105,7 +109,13 @@ export async function streamImage(actor, ticketId, imageId, res) {
     'Content-Disposition': 'inline',
     'Cross-Origin-Resource-Policy': 'same-origin',
   });
-  Readable.fromWeb(file.stream).pipe(res);
+  const body = Readable.fromWeb(file.stream);
+  // A broken download must end this one request, never crash the function.
+  body.on('error', (err) => {
+    logger.warn('Ticket picture stream failed', { error: err.message });
+    res.destroy();
+  });
+  body.pipe(res);
 }
 
 // ---------------------------------------------------------------- delete
