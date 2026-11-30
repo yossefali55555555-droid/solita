@@ -4,7 +4,9 @@ import { Button, Card, Field, Modal, PageHeader, Pagination } from '../../compon
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
+import { ImagePicker } from '../../features/tickets/ImagePicker.jsx';
 import { StatusBadge, TicketFlags } from '../../features/tickets/ticketUi.jsx';
+import { uploadPicked } from '../../features/tickets/uploadPicked.js';
 import { useAsync, useDebouncedValue } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDateTime } from '../../utils/format.js';
@@ -143,6 +145,7 @@ function NewTicketModal({ prefill, onClose }) {
   const navigate = useNavigate();
   const people = useAsync(() => api.get('/tickets/recipients'), []);
   const [form, setForm] = useState({ title: '', text: '', assigneeId: '', priority: 'normal', withLink: Boolean(prefill.ref) });
+  const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
@@ -155,6 +158,16 @@ function NewTicketModal({ prefill, onClose }) {
       if (form.withLink && prefill.ref) body.link = { type: prefill.type, ref: prefill.ref };
       const res = await api.post('/tickets', body);
       toast.success('تم فتح التذكرة');
+      // The ticket exists now, so the pictures can go up and ride in the first message after the details.
+      // If the picture store is unavailable the ticket stays as it is, and the person is told.
+      if (picked.length) {
+        try {
+          const imageIds = await uploadPicked(res.ticket.id, picked);
+          await api.post(`/tickets/${res.ticket.id}/messages`, { text: '', imageIds });
+        } catch (err) {
+          toast.error(err.code === 'IMAGES_UNAVAILABLE' ? 'فُتحت التذكرة، لكن الصور غير متاحة حاليًا ولم تُرفق' : `فُتحت التذكرة، لكن تعذر رفع الصور: ${err.message}`);
+        }
+      }
       onClose();
       navigate(`/admin/tickets/${res.ticket.id}`);
     } catch (err) {
@@ -187,9 +200,11 @@ function NewTicketModal({ prefill, onClose }) {
       <Field label="العنوان" required>
         {(id) => <input id={id} className="input" maxLength={120} value={form.title} onChange={set('title')} />}
       </Field>
-      <Field label="التفاصيل" required hint="لا تكتب رقم هاتف العميل داخل التذكرة، اربطها بالطلب بدلًا من ذلك">
-        {(id) => <textarea id={id} className="input" rows={5} maxLength={2000} value={form.text} onChange={set('text')} />}
-      </Field>
+      <ImagePicker files={picked} onChange={setPicked} disabled={busy}>
+        <Field label="التفاصيل" required hint="لا تكتب رقم هاتف العميل داخل التذكرة، اربطها بالطلب بدلًا من ذلك">
+          {(id) => <textarea id={id} className="input" rows={5} maxLength={2000} value={form.text} onChange={set('text')} />}
+        </Field>
+      </ImagePicker>
       <Field label="الأولوية">
         {(id) => (
           <select id={id} className="input" value={form.priority} onChange={set('priority')}>

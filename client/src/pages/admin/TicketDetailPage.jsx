@@ -129,8 +129,16 @@ export function TicketDetailPage() {
         </ul>
         {act.comment ? (
           <div className="ticket-composer">
-            <textarea className="input" rows={3} maxLength={2000} placeholder="اكتب ردك هنا" aria-label="رد" value={text} onChange={(e) => setText(e.target.value)} />
-            {imagesEnabled ? <ImagePicker files={picked} onChange={setPicked} disabled={busy} /> : <p className="muted">الصور غير متاحة حاليًا، يمكنك إرسال النص فقط.</p>}
+            {imagesEnabled ? (
+              <ImagePicker files={picked} onChange={setPicked} disabled={busy}>
+                <textarea className="input" rows={3} maxLength={2000} placeholder="اكتب ردك هنا" aria-label="رد" value={text} onChange={(e) => setText(e.target.value)} />
+              </ImagePicker>
+            ) : (
+              <>
+                <textarea className="input" rows={3} maxLength={2000} placeholder="اكتب ردك هنا" aria-label="رد" value={text} onChange={(e) => setText(e.target.value)} />
+                <p className="muted">الصور غير متاحة حاليًا، يمكنك إرسال النص فقط.</p>
+              </>
+            )}
             <Button onClick={send} loading={busy} disabled={!text.trim() && !picked.length}>إرسال</Button>
           </div>
         ) : (
@@ -229,8 +237,13 @@ function TextDialog({ open, title, label, confirm, optional = false, tone = 'pri
         </>
       }
     >
-      <Field label={label}>{(id) => <textarea id={id} className="input" rows={4} maxLength={2000} value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
-      {pictures && <ImagePicker files={files} onChange={setFiles} disabled={busy} />}
+      {pictures ? (
+        <ImagePicker files={files} onChange={setFiles} disabled={busy}>
+          <Field label={label}>{(id) => <textarea id={id} className="input" rows={4} maxLength={2000} value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
+        </ImagePicker>
+      ) : (
+        <Field label={label}>{(id) => <textarea id={id} className="input" rows={4} maxLength={2000} value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
+      )}
     </Modal>
   );
 }

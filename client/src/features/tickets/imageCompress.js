@@ -40,3 +40,8 @@ export async function compressToWebp(file) {
   }
   throw new Error('الصورة كبيرة جدًا حتى بعد التصغير');
 }
+
+/** The image files in a clipboard or drag-and-drop payload (anything else is ignored). */
+export function imagesFrom(transfer) {
+  return [...(transfer?.files || [])].filter((f) => f?.type?.startsWith('image/'));
+}

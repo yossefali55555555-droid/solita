@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SIDE, fitWithin } from './imageCompress.js';
+import { MAX_SIDE, fitWithin, imagesFrom } from './imageCompress.js';
 
 describe('fitWithin', () => {
   it('scales the longest side down to 1280 and keeps the ratio', () => {
@@ -13,5 +13,15 @@ describe('fitWithin', () => {
   });
   it('never returns a zero side', () => {
     expect(fitWithin(100000, 10)).toEqual({ width: 1280, height: 1 });
+  });
+});
+
+describe('imagesFrom', () => {
+  const file = (type) => ({ type, name: 'x' });
+  it('keeps only the image files of a paste or a drop', () => {
+    expect(imagesFrom({ files: [file('image/png'), file('text/plain'), file('image/jpeg')] })).toHaveLength(2);
+    expect(imagesFrom({ files: [] })).toEqual([]);
+    expect(imagesFrom(null)).toEqual([]);
+    expect(imagesFrom({})).toEqual([]);
   });
 });
