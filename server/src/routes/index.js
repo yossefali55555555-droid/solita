@@ -124,6 +124,7 @@ export function buildRouter() {
   a.get('/cash/remittances/:id/events', requirePermission('cash', 'view'), id, admin.remittanceEvents);
   a.post('/cash/remittances/:id/receive', requirePermission('cash', 'edit'), validate({ params: idParams, body: s.receiveRemittanceBody }), admin.receiveRemittance);
   a.post('/cash/remittances/:id/verify', requirePermission('cash', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: s.verifyRemittanceBody }), admin.verifyRemittance);
+  a.post('/cash/remittances/:id/resolve', requirePermission('cash', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: s.resolveRemittanceBody }), admin.resolveRemittanceDifference);
   a.post('/cash/remittances/:id/reopen', requirePermission('cash', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: s.reopenRemittanceBody }), admin.reopenRemittance);
   a.post('/cash/remittances/:id/cancel', requirePermission('cash', 'edit'), validate({ params: idParams, body: s.cancelRemittanceBody }), admin.cancelRemittance);
 

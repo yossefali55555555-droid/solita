@@ -75,6 +75,12 @@ export const REMITTANCE_STATUS_LABELS = {
   cancelled: 'ملغاة',
 };
 
+export const RESOLUTION_LABELS = {
+  settled: 'سُدّد',
+  deducted: 'يُخصم من تسوية قادمة',
+  waived: 'تم التسامح فيه',
+};
+
 export const PAYMENT_STATUS_LABELS = {
   unpaid: 'غير مدفوع',
   paid: 'مدفوع',
@@ -111,6 +117,7 @@ export const EVENT_LABELS = {
   remittance_verified: 'التحقق من النقدية',
   remittance_cancelled: 'إلغاء التسوية',
   remittance_reopened: 'إعادة فتح التسوية للمراجعة',
+  remittance_resolved: 'حسم فرق التسوية',
   courier_created: 'إنشاء حساب المندوب',
   courier_updated: 'تعديل بيانات المندوب',
   courier_activated: 'تفعيل الحساب',

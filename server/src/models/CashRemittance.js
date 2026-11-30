@@ -29,6 +29,15 @@ const cashRemittanceSchema = new mongoose.Schema(
     reconciledAt: { type: Date, default: null },
     cancelledBy: { type: ObjectId, ref: 'User', default: null },
     cancelledAt: { type: Date, default: null },
+    // How a difference found in the final review was closed. Cleared when the review is redone or reopened.
+    resolution: {
+      kind: { type: String, enum: ['settled', 'deducted', 'waived'], default: null },
+      note: { type: String, maxlength: 500 },
+      by: { type: ObjectId, ref: 'User', default: null },
+      at: { type: Date, default: null },
+    },
+    // Each order's expected amount when the settlement was made (same order as `orders`), to spot later changes.
+    orderAmounts: [{ type: Number }],
     notes: { type: String, maxlength: 2000 },
   },
   { timestamps: true },
