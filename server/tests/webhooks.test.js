@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DeliveryReview, Order, SyncOperation, WebhookEvent } from '../src/models/index.js';
+import { DeliveryReview, Order, OrderEvent, SyncOperation, WebhookEvent } from '../src/models/index.js';
 import { processPendingWebhooks } from '../src/services/webhookService.js';
 import { resetConfig } from '../src/config/env.js';
 import {
@@ -170,6 +170,74 @@ describe('EasyOrders webhooks', () => {
     expect(stored.deliveryStatus).toBe('out_for_delivery');
     expect(stored.sourceStatus).toBe('delivered');
     expect(stored.sourceConflict.active).toBe(true);
+  });
+
+  it('applies a status that really changed back within the dedupe window (not a redelivery)', async () => {
+    await postWebhook('orders', orderPayload({ id: 'flip-1', status: 'confirmed' }));
+    const first = await postWebhook('status', statusPayload('flip-1', 'confirmed', 'pending'));
+    expect(first.body.outcome).toBe('status_applied');
+    await postWebhook('status', statusPayload('flip-1', 'pending', 'confirmed'));
+    // Byte-identical to the first status payload, but the order is no longer "pending": a real change.
+    const again = await postWebhook('status', statusPayload('flip-1', 'confirmed', 'pending'));
+    expect(again.body.outcome).toBe('status_applied');
+    expect((await Order.findOne({ easyOrdersId: 'flip-1' })).sourceStatus).toBe('pending');
+    // A plain redelivery right after is still a duplicate.
+    const redelivered = await postWebhook('status', statusPayload('flip-1', 'confirmed', 'pending'));
+    expect(redelivered.body.duplicate).toBe(true);
+  });
+
+  it('takes over a webhook whose processing run died (left in "processing")', async () => {
+    await postWebhook('orders', orderPayload({ id: 'stuck-1', status: 'confirmed' }));
+    const body = statusPayload('stuck-1', 'confirmed', 'processing');
+    const { sha256, canonicalJson } = await import('../src/utils/sanitize.js');
+    const stuck = await WebhookEvent.create({
+      eventType: 'order-status-update',
+      externalOrderId: 'stuck-1',
+      payloadHash: sha256(canonicalJson(body)),
+      dedupeKey: `order-status-update:${sha256(canonicalJson(body))}`,
+      status: 'processing',
+      attempts: 1,
+      payload: body,
+    });
+    // Still fresh: a redelivery is a duplicate and the background run leaves it alone.
+    expect((await postWebhook('status', body)).body.duplicate).toBe(true);
+    expect((await processPendingWebhooks()).processed).toBe(0);
+
+    await WebhookEvent.collection.updateOne({ _id: stuck._id }, { $set: { updatedAt: new Date(Date.now() - 10 * 60_000) } });
+    const result = await processPendingWebhooks();
+    expect(result.succeeded).toBe(1);
+    expect((await WebhookEvent.findById(stuck._id)).status).toBe('processed');
+    expect((await Order.findOne({ easyOrdersId: 'stuck-1' })).sourceStatus).toBe('processing');
+  });
+
+  it('treats a webhook for a status we are still pushing as an echo (no false conflict)', async () => {
+    const admin = await createUser('admin');
+    const courier = await createUser('courier');
+    const order = await createAssignedOrder(courier, admin, { id: 'inflight-1' }, 'out_for_delivery');
+    await SyncOperation.create({
+      order: order._id,
+      easyOrdersId: 'inflight-1',
+      targetStatus: 'delivered',
+      trigger: 'test',
+      idempotencyKey: 'inflight-1-delivered',
+      state: 'in_progress',
+      lockedUntil: new Date(Date.now() + 60_000),
+    });
+    const res = await postWebhook('status', statusPayload('inflight-1', 'confirmed', 'delivered'));
+    expect(res.body.outcome).toBe('echo_applied');
+    expect((await Order.findById(order._id)).sourceConflict?.active ?? false).toBe(false);
+  });
+
+  it('logs a source update only when a field really changed', async () => {
+    await postWebhook('orders', orderPayload({ id: 'noise-1', updated_at: '2026-10-02T10:00:00Z' }));
+    await postWebhook('orders', orderPayload({ id: 'noise-1', updated_at: '2026-10-02T10:00:00Z', session_probe: 1 }));
+    const order = await Order.findOne({ easyOrdersId: 'noise-1' });
+    expect(await OrderEvent.countDocuments({ order: order._id, type: 'source_updated' })).toBe(0);
+
+    await postWebhook('orders', orderPayload({ id: 'noise-1', updated_at: '2026-10-03T10:00:00Z', address: 'عنوان جديد' }));
+    const events = await OrderEvent.find({ order: order._id, type: 'source_updated' }).lean();
+    expect(events).toHaveLength(1);
+    expect(events[0].metadata.fields.sort()).toEqual(['customer.address', 'sourceUpdatedAt']);
   });
 
   it('accepts both payload shapes on either endpoint and ignores unrecognised payloads', async () => {

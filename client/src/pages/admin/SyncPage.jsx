@@ -90,7 +90,11 @@ export function SyncPage() {
   const [processDue, processing] = useAction(async () => {
     try {
       const res = await api.post('/admin/sync/process-due');
-      toast.success(`تمت معالجة ${res.operations.processed} عملية و${res.webhooks.processed} حدث`);
+      // A stage that failed on the server comes back as { error: true } (the other stages still ran).
+      const failed = [res.poll, res.webhooks, res.operations].some((r) => r?.error);
+      const message = `تمت معالجة ${res.operations?.processed ?? 0} عملية و${res.webhooks?.processed ?? 0} حدث`;
+      if (failed) toast.error(`${message}، وتعذّر جزء من المعالجة. راجع السجل وحاول مرة أخرى.`);
+      else toast.success(message);
       reload({ silent: true });
     } catch (err) {
       toast.error(err.message);

@@ -107,6 +107,25 @@ describe('EasyOrders pull sync (polling)', () => {
     expect(fresh.deliveryStatus).toBe('cancelled');
   });
 
+  it('re-reading an unchanged open order adds no event, and test orders are not re-read', async () => {
+    enableEasyOrdersApi();
+    const { OrderEvent } = await import('../src/models/index.js');
+    const order = await createOrder({ id: 'uuid-8', short_id: 8, status: 'pending' });
+    const test = await createOrder({ id: 'uuid-9', short_id: 9, status: 'pending' });
+    await Order.updateOne({ _id: test._id }, { $set: { isTest: true } });
+    const { calls } = fakeStore([
+      orderPayload({ id: 'uuid-8', short_id: 8, status: 'pending' }),
+      orderPayload({ id: 'uuid-9', short_id: 9, status: 'pending' }),
+    ]);
+    const before = await OrderEvent.countDocuments({});
+    await pollEasyOrders();
+    await pollEasyOrders();
+    expect(await OrderEvent.countDocuments({ order: order._id, type: 'source_updated' })).toBe(0);
+    expect(await OrderEvent.countDocuments({})).toBe(before);
+    expect(calls.some((c) => c.url.endsWith('/orders/uuid-8'))).toBe(true);
+    expect(calls.some((c) => c.url.endsWith('/orders/uuid-9'))).toBe(false);
+  });
+
   it('stops on rate limiting and keeps the cursor at the last imported order', async () => {
     enableEasyOrdersApi();
     await createOrder({ id: 'uuid-10', short_id: 10 });

@@ -1,4 +1,4 @@
-import { Order, WebhookEvent } from '../models/index.js';
+import { Order, SyncOperation, WebhookEvent } from '../models/index.js';
 import { EasyOrdersError, getOrder, isEasyOrdersConfigured } from '../integrations/easyorders/client.js';
 import {
   extractExternalOrderId,
@@ -27,6 +27,23 @@ const MAX_WEBHOOK_ATTEMPTS = 10;
 // A byte-identical status payload received again after this window is
 // treated as a new event (e.g. a status that really changed back and forth).
 const STATUS_DEDUPE_WINDOW_MS = 6 * 60 * 60 * 1000;
+// An event left in "processing" this long belongs to a run that died (function
+// timeout, crash) and is taken over by the next run or redelivery.
+const PROCESSING_STALE_MS = 5 * 60_000;
+
+const staleProcessing = () => ({ status: 'processing', updatedAt: { $lte: new Date(Date.now() - PROCESSING_STALE_MS) } });
+
+/**
+ * A byte-identical status payload inside the dedupe window is normally a
+ * provider redelivery. It is a real new change when the order no longer has
+ * that status (e.g. confirmed → pending → confirmed again within hours).
+ */
+async function isRepeatedStatusChange(body, externalOrderId) {
+  const newStatus = typeof body?.new_status === 'string' ? body.new_status.trim().slice(0, 60) : '';
+  if (!newStatus) return false;
+  const order = await Order.findOne({ easyOrdersId: externalOrderId }).select('sourceStatus').lean();
+  return Boolean(order && order.sourceStatus !== newStatus);
+}
 
 export class RetryableWebhookError extends Error {
   constructor(message, options) {
@@ -81,7 +98,12 @@ export async function receiveWebhook(body) {
     if (!isDuplicateKeyError(err)) throw err;
     const existing = await WebhookEvent.findOne({ provider: 'easyorders', dedupeKey: baseKey });
     const stale = existing && Date.now() - existing.receivedAt.getTime() > STATUS_DEDUPE_WINDOW_MS;
-    if (eventType === 'order-status-update' && stale) {
+    const repeated =
+      eventType === 'order-status-update' &&
+      existing?.status === 'processed' &&
+      !stale &&
+      (await isRepeatedStatusChange(body, externalOrderId));
+    if (eventType === 'order-status-update' && (stale || repeated)) {
       event = await WebhookEvent.create({
         eventType,
         externalOrderId,
@@ -91,10 +113,10 @@ export async function receiveWebhook(body) {
         attempts: 1,
         payload: body,
       });
-    } else if (existing && ['failed', 'pending_retry'].includes(existing.status)) {
-      // Provider redelivered an event we could not process: try again now.
+    } else if (existing && ['failed', 'pending_retry', 'processing'].includes(existing.status)) {
+      // Provider redelivered an event we could not process (or whose run died): try again now.
       const claimed = await WebhookEvent.findOneAndUpdate(
-        { _id: existing._id, status: { $in: ['failed', 'pending_retry'] } },
+        { _id: existing._id, $or: [{ status: { $in: ['failed', 'pending_retry'] } }, staleProcessing()] },
         { $set: { status: 'processing' }, $inc: { attempts: 1 } },
         { returnDocument: 'after' },
       );
@@ -185,10 +207,20 @@ async function processStatusEvent(body) {
   // Echo of a change Solita itself pushed (sourceStatus is set on confirmed push).
   if (order.sourceStatus === newStatus) return 'no_change';
 
+  // Echo of our own push: either confirmed in the last 15 minutes, or still in
+  // flight (EasyOrders can send the webhook before our PATCH call returns, or
+  // after a timeout that left the push waiting for reconciliation).
   const pushedRecently =
-    order.sync?.lastPushedStatus === newStatus &&
-    order.sync?.lastPushedAt &&
-    Date.now() - order.sync.lastPushedAt.getTime() < 15 * 60_000;
+    (order.sync?.lastPushedStatus === newStatus &&
+      order.sync?.lastPushedAt &&
+      Date.now() - order.sync.lastPushedAt.getTime() < 15 * 60_000) ||
+    Boolean(
+      await SyncOperation.exists({
+        order: order._id,
+        targetStatus: newStatus,
+        state: { $in: ['pending', 'in_progress', 'retry_scheduled', 'needs_reconciliation'] },
+      }),
+    );
 
   const outOfSequence = Boolean(oldStatus && order.sourceStatus && oldStatus !== order.sourceStatus);
   if (outOfSequence) {
@@ -216,15 +248,14 @@ async function processStatusEvent(body) {
 export async function processPendingWebhooks({ limit = 20, timeBudgetMs = 15_000 } = {}) {
   const started = Date.now();
   const results = { processed: 0, succeeded: 0, deferred: 0 };
-  const due = await WebhookEvent.find({ status: 'pending_retry', nextAttemptAt: { $lte: new Date() } })
-    .sort({ receivedAt: 1 })
-    .limit(limit)
-    .select('_id')
-    .lean();
+  const dueFilter = () => ({
+    $or: [{ status: 'pending_retry', nextAttemptAt: { $lte: new Date() } }, staleProcessing()],
+  });
+  const due = await WebhookEvent.find(dueFilter()).sort({ receivedAt: 1 }).limit(limit).select('_id').lean();
   for (const { _id } of due) {
     if (Date.now() - started > timeBudgetMs) break;
     const event = await WebhookEvent.findOneAndUpdate(
-      { _id, status: 'pending_retry' },
+      { _id, ...dueFilter() },
       { $set: { status: 'processing' }, $inc: { attempts: 1 } },
       { returnDocument: 'after' },
     ).select('+payload');
