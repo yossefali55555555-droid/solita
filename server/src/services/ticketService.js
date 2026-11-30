@@ -12,6 +12,7 @@ import { badRequest, conflict, forbidden, isDuplicateKeyError, notFound, unproce
 import { isAdmin, hasSection } from './permissionService.js';
 import { decodeCustomerKey, encodeCustomerKey } from './visibilityService.js';
 import { recordActivitySafely } from './activityService.js';
+import { emailAssigned, emailSolution } from './ticketMail.js';
 
 /**
  * Tickets between staff (phase 6, SPEC (و)); the rules live here:
@@ -32,20 +33,14 @@ const oid = (v) => (v && mongoose.isValidObjectId(v) ? String(v) : null);
 const cut = (s, n = 60) => (String(s || '').length > n ? `${String(s).slice(0, n)}…` : String(s || ''));
 const q = (x) => `«${x}»`;
 
-// ---------------------------------------------------------------- hooks (email and images are wired by later parts)
+// ---------------------------------------------------------------- side effects (never change the ticket)
 
-const hooks = { onAssigned: null, onSolution: null, onClosed: null };
-/** Installed by ticketMail / ticketImageService so this file stays free of them. */
-export function setTicketHooks(next) {
-  Object.assign(hooks, next);
-}
-async function runHook(name, ...args) {
-  try {
-    await hooks[name]?.(...args);
-  } catch {
-    // A mail or image failure never changes the ticket.
-  }
-}
+/** Email and image clean-up run after the ticket is saved; a failure is only logged by them. */
+const after = {
+  assigned: (ticket, sender, recipient) => emailAssigned(ticket, sender, recipient).catch(() => null),
+  solution: (ticket, sender) => emailSolution(ticket, sender).catch(() => null),
+  closed: async () => null,
+};
 
 // ---------------------------------------------------------------- access
 
@@ -248,7 +243,7 @@ export async function createTicket(actor, { title, text, assigneeId, priority = 
     sentence: `فتح التذكرة رقم ${ticket.number} ${q(cut(title))} إلى ${assignee.name}${priority === 'urgent' ? ' (عاجل)' : ''}`,
     targets: [ticketTarget(ticket)],
   });
-  await runHook('onAssigned', ticket, actor, assignee);
+  await after.assigned(ticket, actor, assignee);
   return getTicketForResponse(actor, ticket._id);
 }
 
@@ -372,7 +367,7 @@ export async function submitSolution(actor, id, { text }) {
   markRead(ticket, actor, now);
   await ticket.save();
   await recordActivitySafely({ actor, action: 'ticket.solution_sent', sentence: `تقديم الحل للتذكرة رقم ${ticket.number}`, targets: [ticketTarget(ticket)] });
-  await runHook('onSolution', ticket, actor);
+  await after.solution(ticket, actor);
   return getTicket(actor, ticket._id);
 }
 
@@ -387,7 +382,7 @@ export async function requestClose(actor, id, { text = '' } = {}) {
   markRead(ticket, actor, now);
   await ticket.save();
   await recordActivitySafely({ actor, action: 'ticket.close_requested', sentence: `طلب إغلاق التذكرة رقم ${ticket.number}`, targets: [ticketTarget(ticket)] });
-  await runHook('onSolution', ticket, actor);
+  await after.solution(ticket, actor);
   return getTicket(actor, ticket._id);
 }
 
@@ -403,7 +398,7 @@ export async function closeTicket(actor, id, { note = '' } = {}) {
   markRead(ticket, actor, now);
   await ticket.save();
   await recordActivitySafely({ actor, action: 'ticket.closed', sentence: `إغلاق التذكرة رقم ${ticket.number}`, targets: [ticketTarget(ticket)] });
-  await runHook('onClosed', ticket, actor);
+  await after.closed(ticket, actor);
   return getTicket(actor, ticket._id);
 }
 
@@ -439,7 +434,7 @@ export async function reassignTicket(actor, id, { assigneeId }) {
   markRead(ticket, actor, now);
   await ticket.save();
   await recordActivitySafely({ actor, action: 'ticket.reassigned', sentence: `إعادة إسناد التذكرة رقم ${ticket.number} إلى ${assignee.name}`, targets: [ticketTarget(ticket)] });
-  await runHook('onAssigned', ticket, actor, assignee);
+  await after.assigned(ticket, actor, assignee);
   return getTicket(actor, ticket._id);
 }
 

@@ -69,7 +69,7 @@ function SecretModal({ secret, onClose }) {
 
 // ---------------------------------------------------------------- accounts
 
-const EMPTY_FORM = { name: '', phone: '', mode: 'password', password: '', templateName: '', permissions: EMPTY_PERMISSIONS };
+const EMPTY_FORM = { name: '', phone: '', email: '', mode: 'password', password: '', templateName: '', permissions: EMPTY_PERMISSIONS };
 
 function AccountsTab({ catalog }) {
   const toast = useToast();
@@ -96,6 +96,7 @@ function AccountsTab({ catalog }) {
       const res = await api.post('/admin/staff', {
         name: form.name,
         phone: toAsciiDigits(form.phone),
+        email: form.email.trim() || undefined,
         mode: form.mode,
         password: form.mode === 'password' && form.password ? form.password : undefined,
         templateName: form.templateName || undefined,
@@ -177,6 +178,9 @@ function AccountsTab({ catalog }) {
         </Field>
         <Field label="رقم الموبايل" required error={errors.phone} hint="يدخل به الموظف">
           {(id) => <input id={id} className="input" dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" value={form.phone} onChange={set('phone')} autoComplete="off" />}
+        </Field>
+        <Field label="البريد الإلكتروني (اختياري)" error={errors.email} hint="يصله إيميل عند فتح تذكرة له (رقم التذكرة واسم المرسل ولينك فقط). بدونه يكتفي بتنبيه داخل الموقع">
+          {(id) => <input id={id} className="input" dir="ltr" type="email" inputMode="email" value={form.email} onChange={set('email')} autoComplete="off" />}
         </Field>
         <fieldset className="radio-list">
           <legend>طريقة التفعيل</legend>

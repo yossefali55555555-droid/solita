@@ -12,10 +12,16 @@ export const permissionsInput = z.strictObject({
     .default([]),
 });
 
+// Optional email of a moderator, used only to tell him a ticket was opened for him (empty clears it). Not verified.
+const staffEmail = z
+  .union([z.literal(''), z.string().trim().toLowerCase().max(200).pipe(z.email('البريد الإلكتروني غير صالح'))])
+  .optional();
+
 export const createStaffBody = z
   .strictObject({
     name: trimmed(120).min(2, 'الاسم مطلوب'),
     phone: egyptianMobile,
+    email: staffEmail,
     mode: z.enum(['password', 'invite']).default('password'),
     password: password.optional(),
     templateName: trimmed(80).optional(),
@@ -27,6 +33,7 @@ export const updateStaffBody = z
   .strictObject({
     name: trimmed(120).min(2).optional(),
     phone: egyptianMobile.optional(),
+    email: staffEmail,
     permissions: permissionsInput.optional(),
     templateName: trimmed(80).optional(),
   })

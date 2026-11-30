@@ -47,6 +47,12 @@ async function inTransaction(fn) {
 
 const opt = (session) => (session ? { session } : {});
 
+/** A duplicate key on the phone or on the email: say which one. */
+function duplicateAccount(err) {
+  if (err?.keyPattern?.email || /email/.test(err?.message || '')) return conflict('هذا البريد مستخدم في حساب آخر', 'DUPLICATE_EMAIL');
+  return conflict('هذا الرقم مستخدم في حساب آخر', 'DUPLICATE_USER');
+}
+
 // ---------------------------------------------------------------- helpers
 
 const SECRET_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -84,6 +90,7 @@ function summary(user, extras = {}) {
     id: String(user._id),
     name: user.name,
     phone: user.phone,
+    email: user.email || null,
     status: user.status || 'active',
     statusLabel: ACCOUNT_STATUS_AR[user.status || 'active'],
     templateName: user.templateName || null,
@@ -127,7 +134,7 @@ export async function listSessions(userId) {
  *   invite:   status «invited» + a 48-hour single-use link, shown once
  * Permissions come from `templateName` (copied now) and/or an explicit set.
  */
-export async function createStaff(admin, { name, phone, mode, password, templateName, permissions }) {
+export async function createStaff(admin, { name, phone, email, mode, password, templateName, permissions }) {
   let perms = { sections: {}, dangerous: [], fields: [] };
   let label = null;
   if (templateName) {
@@ -153,6 +160,7 @@ export async function createStaff(admin, { name, phone, mode, password, template
           {
             name,
             phone,
+            email: email || undefined,
             passwordHash,
             role: 'moderator',
             isActive: !isInvite,
@@ -183,14 +191,14 @@ export async function createStaff(admin, { name, phone, mode, password, template
       };
     });
   } catch (err) {
-    if (isDuplicateKeyError(err)) throw conflict('هذا الرقم مستخدم في حساب آخر', 'DUPLICATE_USER');
+    if (isDuplicateKeyError(err)) throw duplicateAccount(err);
     throw err;
   }
 }
 
 // ---------------------------------------------------------------- edit
 
-export async function updateStaff(admin, id, { name, phone, permissions, templateName }) {
+export async function updateStaff(admin, id, { name, phone, email, permissions, templateName }) {
   return inTransaction(async (session) => {
     const user = await moderatorOrThrow(id, { session });
     const lines = [];
@@ -205,6 +213,10 @@ export async function updateStaff(admin, id, { name, phone, permissions, templat
     if (phone !== undefined && phone !== user.phone) {
       lines.push('رقم الهاتف'); // the number itself is never written to the log
       user.phone = phone;
+    }
+    if (email !== undefined && (email || null) !== (user.email || null)) {
+      lines.push(email ? 'البريد الإلكتروني' : 'حذف البريد الإلكتروني'); // the address itself stays out of the log
+      user.email = email || undefined;
     }
     let permissionLines = [];
     if (permissions !== undefined) {
@@ -221,7 +233,7 @@ export async function updateStaff(admin, id, { name, phone, permissions, templat
     try {
       await user.save(opt(session));
     } catch (err) {
-      if (isDuplicateKeyError(err)) throw conflict('هذا الرقم مستخدم في حساب آخر', 'DUPLICATE_USER');
+      if (isDuplicateKeyError(err)) throw duplicateAccount(err);
       throw err;
     }
     const parts = [];
