@@ -29,6 +29,9 @@ export const OVERDUE_MS = 48 * 60 * 60 * 1000;
 /** Unread counter only looks at tickets touched within this window. */
 export const UNREAD_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** A closed ticket (text only) is deleted this long after it was closed: about six months. */
+export const CLOSED_RETENTION_DAYS = 183;
+
 export const MAX_TITLE = 120;
 export const MAX_TEXT = 2000;
 export const MAX_MESSAGES_PER_TICKET = 200;

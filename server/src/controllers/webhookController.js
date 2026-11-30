@@ -1,5 +1,6 @@
 import { sendDailyDigest } from '../services/alertService.js';
 import { sweepImages } from '../services/ticketImageService.js';
+import { purgeOldClosedTickets } from '../services/ticketRetention.js';
 import { getConfig } from '../config/env.js';
 import { receiveWebhook } from '../services/webhookService.js';
 import { processBackgroundWork } from '../jobs/processBackgroundWork.js';
@@ -76,5 +77,7 @@ export async function cronDigest(req, res) {
   const digest = await sendDailyDigest();
   // The same daily run also sweeps ticket pictures (closed tickets, older than 30 days, never attached); a failure never hides the digest.
   const images = await sweepImages().catch((err) => ({ error: err.message }));
-  res.json({ ...digest, images });
+  // Then closed tickets older than six months go (after their pictures, so no file is left without a record).
+  const purged = await purgeOldClosedTickets().catch((err) => ({ error: err.message }));
+  res.json({ ...digest, images, purged });
 }
