@@ -58,6 +58,8 @@ const envSchema = z.object({
   // Alert emails via Gmail SMTP with an app password (owner sets both in Vercel).
   GMAIL_SMTP_USER: optionalString,
   GMAIL_SMTP_APP_PASSWORD: optionalString,
+  // Ticket images (phase 6): the owner creates a private Vercel Blob store and Vercel adds this token. Unset = text-only tickets.
+  BLOB_READ_WRITE_TOKEN: optionalString,
 });
 
 /** 32-byte key from base64 / base64url / hex, or null when it is not one. */
@@ -176,6 +178,7 @@ export function loadConfig(env = process.env, { forceMock } = {}) {
       pass: e.GMAIL_SMTP_APP_PASSWORD ? e.GMAIL_SMTP_APP_PASSWORD.replace(/\s+/g, '') : undefined,
       configured: Boolean(e.GMAIL_SMTP_USER && e.GMAIL_SMTP_APP_PASSWORD),
     }),
+    blob: Object.freeze({ configured: Boolean(e.BLOB_READ_WRITE_TOKEN) }),
     easyOrders: Object.freeze({
       apiKey: e.EASYORDERS_API_KEY,
       baseUrl: e.EASYORDERS_API_BASE_URL.replace(/\/+$/, ''),

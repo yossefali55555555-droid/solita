@@ -56,7 +56,7 @@ export function onUnauthorized(fn) {
   return () => listeners.delete(fn);
 }
 
-export async function apiRequest(method, path, { body, query, retryCsrf = true, retryStepUp = true } = {}) {
+export async function apiRequest(method, path, { body, query, raw, retryCsrf = true, retryStepUp = true } = {}) {
   const url = new URL(`${BASE_URL}/api${path}`, window.location.origin);
   if (query) {
     for (const [k, v] of Object.entries(query)) {
@@ -66,7 +66,7 @@ export async function apiRequest(method, path, { body, query, retryCsrf = true, 
   const headers = { Accept: 'application/json' };
   const unsafe = !['GET', 'HEAD'].includes(method);
   if (unsafe) {
-    headers['Content-Type'] = 'application/json';
+    headers['Content-Type'] = raw ? raw.type : 'application/json'; // raw = a file (a ticket picture) sent as it is
     headers['X-CSRF-Token'] = await ensureCsrf();
   }
 
@@ -76,7 +76,7 @@ export async function apiRequest(method, path, { body, query, retryCsrf = true, 
       method,
       headers,
       credentials: 'include',
-      body: unsafe ? JSON.stringify(body ?? {}) : undefined,
+      body: unsafe ? (raw || JSON.stringify(body ?? {})) : undefined,
     });
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR', 'تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.');
@@ -92,11 +92,11 @@ export async function apiRequest(method, path, { body, query, retryCsrf = true, 
       .then((r) => r.json())
       .then((d) => setCsrfToken(d.csrfToken))
       .catch(() => {});
-    return apiRequest(method, path, { body, query, retryCsrf: false });
+    return apiRequest(method, path, { body, query, raw, retryCsrf: false });
   }
   if (res.status === 403 && error.code === 'STEP_UP_REQUIRED' && retryStepUp && stepUpHandler) {
     const confirmed = await stepUpHandler(error.details || {}).catch(() => false);
-    if (confirmed) return apiRequest(method, path, { body, query, retryCsrf, retryStepUp: false });
+    if (confirmed) return apiRequest(method, path, { body, query, raw, retryCsrf, retryStepUp: false });
   }
   const signInStep = path.startsWith('/auth/login') || path.startsWith('/auth/2fa/') || path.startsWith('/auth/step-up');
   if (res.status === 401 && !signInStep) listeners.forEach((fn) => fn());
@@ -137,4 +137,6 @@ export const api = {
   get: (path, query) => apiRequest('GET', path, { query }),
   post: (path, body) => apiRequest('POST', path, { body }),
   patch: (path, body) => apiRequest('PATCH', path, { body }),
+  /** POST a file (Blob) as the raw body. */
+  upload: (path, file) => apiRequest('POST', path, { raw: file }),
 };

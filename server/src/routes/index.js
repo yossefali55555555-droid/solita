@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { requireAuth, requirePasswordUpToDate, requireRecentReauth, requireRole } from '../middleware/auth.js';
 import { loginRateLimiter, mfaRateLimiter, webhookRateLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
@@ -219,9 +219,17 @@ export function buildRouter() {
   const t = ticketRouter();
   t.use(requireRole(...STAFF_ROLES), requirePasswordUpToDate);
   t.get('/recipients', ticketAccess(), ticketCtl.recipients);
+  // Administrator only: the picture storage page (before /:id so the word is not read as an id).
+  t.get('/storage', adminOnly(), ticketCtl.storage);
+  t.post('/storage/delete-closed', adminOnly(), ticketCtl.storageDeleteClosed);
+  t.post('/storage/delete-older', adminOnly(), validate({ body: tk.deleteOlderBody }), ticketCtl.storageDeleteOlder);
   t.get('/', ticketAccess(), validate({ query: tk.listTicketsQuery }), ticketCtl.list);
   t.post('/', ticketAccess(), validate({ body: tk.createTicketBody }), ticketCtl.create);
   t.get('/:id', ticketAccess(), id, ticketCtl.get);
+  // A picture is sent as the raw image (the browser has already turned it into WebP <= 1280px), one request per picture.
+  t.post('/:id/images', ticketAccess(), validate({ params: idParams }), express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '420kb' }), ticketCtl.uploadImage);
+  t.get('/:id/images/:imageId', ticketAccess(), validate({ params: tk.imageParams }), ticketCtl.showImage);
+  t.post('/:id/images/delete', ticketAccess(), validate({ params: idParams }), ticketCtl.deleteImages);
   t.post('/:id/messages', ticketAccess(), validate({ params: idParams, body: tk.messageBody }), ticketCtl.message);
   t.post('/:id/solution', ticketAccess(), validate({ params: idParams, body: tk.solutionBody }), ticketCtl.solution);
   t.post('/:id/close-request', ticketAccess(), validate({ params: idParams, body: tk.closeRequestBody }), ticketCtl.closeRequest);

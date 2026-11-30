@@ -8,8 +8,10 @@ import {
   UNREAD_WINDOW_MS,
 } from '../constants/tickets.js';
 import { Order, Ticket, TicketMessage, User } from '../models/index.js';
-import { badRequest, conflict, forbidden, isDuplicateKeyError, notFound, unprocessable } from '../utils/errors.js';
+import { badRequest, conflict, forbidden, isDuplicateKeyError, unprocessable } from '../utils/errors.js';
 import { isAdmin, hasSection } from './permissionService.js';
+import { ACTIVE_STATUSES, actionsFor, isParticipant, loadTicketFor as loadTicket, oid, same } from './ticketAccess.js';
+import { attachImages, deleteTicketImages, imageStates, imagesEnabled, takePending } from './ticketImageService.js';
 import { decodeCustomerKey, encodeCustomerKey } from './visibilityService.js';
 import { recordActivitySafely } from './activityService.js';
 import { emailAssigned, emailSolution } from './ticketMail.js';
@@ -25,11 +27,6 @@ import { emailAssigned, emailSolution } from './ticketMail.js';
  *  - Every change writes one line to StaffActivity (never the message text).
  */
 
-const ACTIVE_STATUSES = ['open', 'in_progress', 'awaiting_review', 'reopened'];
-const WORKING_STATUSES = ['open', 'in_progress', 'reopened'];
-
-const same = (a, b) => String(a) === String(b);
-const oid = (v) => (v && mongoose.isValidObjectId(v) ? String(v) : null);
 const cut = (s, n = 60) => (String(s || '').length > n ? `${String(s).slice(0, n)}…` : String(s || ''));
 const q = (x) => `«${x}»`;
 
@@ -39,40 +36,8 @@ const q = (x) => `«${x}»`;
 const after = {
   assigned: (ticket, sender, recipient) => emailAssigned(ticket, sender, recipient).catch(() => null),
   solution: (ticket, sender) => emailSolution(ticket, sender).catch(() => null),
-  closed: async () => null,
+  closed: (ticket, actor) => deleteTicketImages(ticket, actor).catch(() => null),
 };
-
-// ---------------------------------------------------------------- access
-
-const isParticipant = (ticket, user) => (ticket.participants || []).some((p) => same(p, user._id)) || same(ticket.creator, user._id) || same(ticket.assignee, user._id);
-export const canSeeTicket = (user, ticket) => isAdmin(user) || isParticipant(ticket, user);
-
-async function loadTicket(actor, id) {
-  const v = oid(id);
-  if (!v) throw notFound('التذكرة غير موجودة');
-  const ticket = await Ticket.findById(v);
-  if (!ticket || !canSeeTicket(actor, ticket)) throw notFound('التذكرة غير موجودة');
-  return ticket;
-}
-
-/** Everything a viewer may do with this ticket right now (the screen shows exactly these buttons). */
-export function actionsFor(user, ticket) {
-  const admin = isAdmin(user);
-  const closed = ticket.status === 'closed';
-  const isCreator = same(ticket.creator, user._id);
-  const isAssignee = same(ticket.assignee, user._id);
-  const working = WORKING_STATUSES.includes(ticket.status);
-  return {
-    comment: !closed && (admin || isCreator || isAssignee),
-    solve: !admin && isAssignee && working,
-    requestClose: !admin && isCreator && working,
-    close: admin && !closed,
-    reject: admin && ticket.status === 'awaiting_review',
-    reassign: admin && !closed,
-    reopen: admin && closed,
-    deleteImages: admin,
-  };
-}
 
 // ---------------------------------------------------------------- shaping
 
@@ -202,6 +167,8 @@ function markRead(ticket, user, now = new Date()) {
   ticket.reads.set(String(user._id), now);
 }
 
+const picturesNote = (images) => (images.length ? ` (مع ${images.length} صور)` : '');
+
 function assertRoom(ticket) {
   if ((ticket.messageCount || 0) >= MAX_MESSAGES_PER_TICKET) throw unprocessable('وصلت التذكرة إلى الحد الأقصى من الرسائل');
 }
@@ -300,17 +267,22 @@ async function getTicketForResponse(actor, id) {
 export async function getTicket(actor, id) {
   const ticket = await loadTicket(actor, id);
   const now = new Date();
-  const [messages] = await Promise.all([TicketMessage.find({ ticket: ticket._id }).sort({ createdAt: 1 }).limit(MAX_MESSAGES_PER_TICKET + 5).lean()]);
+  const [messages, pictures] = await Promise.all([
+    TicketMessage.find({ ticket: ticket._id }).sort({ createdAt: 1 }).limit(MAX_MESSAGES_PER_TICKET + 5).lean(),
+    imageStates(ticket._id, now),
+  ]);
   const shaped = await getTicketForResponse(actor, ticket._id);
   await Ticket.updateOne({ _id: ticket._id }, { $set: { [`reads.${String(actor._id)}`]: now } });
   return {
     ticket: shaped,
+    imagesEnabled: imagesEnabled(),
     messages: messages.map((m) => ({
       id: String(m._id),
       kind: m.kind,
       text: m.text,
       author: { id: m.author ? String(m.author) : null, name: m.authorName || 'النظام', role: m.authorRole || 'system' },
-      images: (m.images || []).map(String),
+      // A picture that was deleted (ticket closed, 30 days, by hand) shows as «available: false».
+      images: (m.images || []).map((id) => pictures.get(String(id)) || { id: String(id), bytes: 0, available: false }),
       createdAt: m.createdAt,
       mine: m.author ? same(m.author, actor._id) : false,
     })),
@@ -340,45 +312,51 @@ function textRequired(text, message = 'اكتب نص الرسالة') {
 }
 
 /** A reply in the chat (participants and the administrator). The assignee's first reply moves the ticket to «قيد التنفيذ». */
-export async function postMessage(actor, id, { text }) {
+export async function postMessage(actor, id, { text = '', imageIds = [] }) {
   const ticket = await loadTicket(actor, id);
   if (!actionsFor(actor, ticket).comment) throw unprocessable('التذكرة مغلقة، لا يمكن الرد عليها');
-  textRequired(text);
+  const images = await takePending(actor, ticket, imageIds);
+  if (!images.length) textRequired(text);
   assertRoom(ticket);
   const now = new Date();
   if (isAdmin(actor) && !isParticipant(ticket, actor)) ticket.participants.push(actor._id);
   if (same(ticket.assignee, actor._id) && ['open', 'reopened'].includes(ticket.status)) ticket.status = 'in_progress';
-  await addMessage(ticket, actor, { text }, now);
+  const message = await addMessage(ticket, actor, { text, images }, now);
+  await attachImages(images, message._id);
   markRead(ticket, actor, now);
   await ticket.save();
-  await recordActivitySafely({ actor, action: 'ticket.replied', sentence: `رد على التذكرة رقم ${ticket.number}`, targets: [ticketTarget(ticket)] });
+  await recordActivitySafely({ actor, action: 'ticket.replied', sentence: `رد على التذكرة رقم ${ticket.number}${picturesNote(images)}`, targets: [ticketTarget(ticket)] });
   return getTicket(actor, ticket._id);
 }
 
 /** «تم تقديم الحل»: the assignee only. The ticket waits for the administrator. */
-export async function submitSolution(actor, id, { text }) {
+export async function submitSolution(actor, id, { text = '', imageIds = [] }) {
   const ticket = await loadTicket(actor, id);
   if (!actionsFor(actor, ticket).solve) throw forbidden('تقديم الحل للمسند إليه فقط وأثناء العمل على التذكرة');
   textRequired(text, 'اكتب الحل');
+  const images = await takePending(actor, ticket, imageIds);
   assertRoom(ticket);
   const now = new Date();
   ticket.status = 'awaiting_review';
-  await addMessage(ticket, actor, { kind: 'solution', text }, now);
+  const message = await addMessage(ticket, actor, { kind: 'solution', text, images }, now);
+  await attachImages(images, message._id);
   markRead(ticket, actor, now);
   await ticket.save();
-  await recordActivitySafely({ actor, action: 'ticket.solution_sent', sentence: `تقديم الحل للتذكرة رقم ${ticket.number}`, targets: [ticketTarget(ticket)] });
+  await recordActivitySafely({ actor, action: 'ticket.solution_sent', sentence: `تقديم الحل للتذكرة رقم ${ticket.number}${picturesNote(images)}`, targets: [ticketTarget(ticket)] });
   await after.solution(ticket, actor);
   return getTicket(actor, ticket._id);
 }
 
 /** The creator cannot close: he asks, and the request waits for the administrator like a solution. */
-export async function requestClose(actor, id, { text = '' } = {}) {
+export async function requestClose(actor, id, { text = '', imageIds = [] } = {}) {
   const ticket = await loadTicket(actor, id);
   if (!actionsFor(actor, ticket).requestClose) throw forbidden('طلب الإغلاق لمنشئ التذكرة فقط وأثناء العمل عليها');
+  const images = await takePending(actor, ticket, imageIds);
   assertRoom(ticket);
   const now = new Date();
   ticket.status = 'awaiting_review';
-  await addMessage(ticket, actor, { kind: 'close_request', text: text || 'طلب إغلاق التذكرة' }, now);
+  const message = await addMessage(ticket, actor, { kind: 'close_request', text: text || 'طلب إغلاق التذكرة', images }, now);
+  await attachImages(images, message._id);
   markRead(ticket, actor, now);
   await ticket.save();
   await recordActivitySafely({ actor, action: 'ticket.close_requested', sentence: `طلب إغلاق التذكرة رقم ${ticket.number}`, targets: [ticketTarget(ticket)] });
@@ -466,4 +444,9 @@ export const TICKET_ACTIVITY = Object.freeze({
   'POST /:id/reject': 'ticket.rejected',
   'POST /:id/reassign': 'ticket.reassigned',
   'POST /:id/reopen': 'ticket.reopened',
+  // Pictures are written to the log together with the message that carries them.
+  'POST /:id/images': 'ticket.replied',
+  'POST /:id/images/delete': 'ticket.images_deleted',
+  'POST /storage/delete-closed': 'ticket.images_deleted',
+  'POST /storage/delete-older': 'ticket.images_deleted',
 });

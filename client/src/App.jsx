@@ -36,6 +36,7 @@ import { StaffDetailPage } from './pages/admin/StaffDetailPage.jsx';
 import { ActivityPage } from './pages/admin/ActivityPage.jsx';
 import { TicketsPage } from './pages/admin/TicketsPage.jsx';
 import { TicketDetailPage } from './pages/admin/TicketDetailPage.jsx';
+import { TicketStoragePage } from './pages/admin/TicketStoragePage.jsx';
 import { InvitePage } from './pages/InvitePage.jsx';
 import { StepUpPrompt } from './features/auth/StepUpPrompt.jsx';
 import { CourierOrdersPage } from './pages/courier/CourierOrdersPage.jsx';
@@ -105,6 +106,7 @@ export function App() {
         <Route path="site-settings" element={guard('siteSettings', <SiteSettingsPage />)} />
         <Route path="size-guide" element={guard('siteSettings', <SizeGuidePage />)} />
         <Route path="tickets" element={<TicketsPage />} />
+        <Route path="tickets/storage" element={<TicketStoragePage />} />
         <Route path="tickets/:id" element={<TicketDetailPage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="staff" element={<StaffPage />} />

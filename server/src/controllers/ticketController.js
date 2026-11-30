@@ -1,4 +1,5 @@
 import * as tickets from '../services/ticketService.js';
+import * as images from '../services/ticketImageService.js';
 
 /** Thin handlers: every rule lives in services/ticketService.js. */
 export async function recipients(req, res) {
@@ -33,4 +34,22 @@ export async function reassign(req, res) {
 }
 export async function reopen(req, res) {
   res.json(await tickets.reopenTicket(req.user, req.valid.params.id, req.valid.body));
+}
+export async function uploadImage(req, res) {
+  res.status(201).json(await images.uploadImage(req.user, req.valid.params.id, Buffer.isBuffer(req.body) ? req.body : null));
+}
+export async function showImage(req, res) {
+  await images.streamImage(req.user, req.valid.params.id, req.valid.params.imageId, res);
+}
+export async function deleteImages(req, res) {
+  res.json(await images.deleteImagesByHand(req.user, req.valid.params.id));
+}
+export async function storage(_req, res) {
+  res.json(await images.storageSummary());
+}
+export async function storageDeleteClosed(req, res) {
+  res.json(await images.deleteClosedImages(req.user));
+}
+export async function storageDeleteOlder(req, res) {
+  res.json(await images.deleteOlderImages(req.user, req.valid.body.days));
 }

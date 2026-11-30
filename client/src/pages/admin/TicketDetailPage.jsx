@@ -3,12 +3,31 @@ import { Link, useParams } from 'react-router-dom';
 import { Badge, Button, Card, ConfirmDialog, Field, Modal, PageHeader } from '../../components/ui.jsx';
 import { ErrorState, LoadingState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { ImagePicker } from '../../features/tickets/ImagePicker.jsx';
 import { StatusBadge, TicketFlags } from '../../features/tickets/ticketUi.jsx';
+import { uploadPicked } from '../../features/tickets/uploadPicked.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDateTime } from '../../utils/format.js';
 
 const KIND_LABEL = { solution: 'تم تقديم الحل', close_request: 'طلب إغلاق', rejection: 'رفض الحل', system: 'النظام' };
+
+function MessageImages({ ticketId, images }) {
+  if (!images?.length) return null;
+  return (
+    <div className="ticket-images">
+      {images.map((img) =>
+        img.available ? (
+          <a key={img.id} href={`/api/tickets/${ticketId}/images/${img.id}`} target="_blank" rel="noreferrer">
+            <img src={`/api/tickets/${ticketId}/images/${img.id}`} alt="صورة مرفقة" loading="lazy" />
+          </a>
+        ) : (
+          <span key={img.id} className="ticket-images__gone">الصورة محذوفة</span>
+        ),
+      )}
+    </div>
+  );
+}
 
 /** One ticket: the chat and the buttons the server says this person may use. */
 export function TicketDetailPage() {
@@ -16,13 +35,15 @@ export function TicketDetailPage() {
   const toast = useToast();
   const { data, error, loading, reload } = useAsync(() => api.get(`/tickets/${id}`), [id]);
   const [text, setText] = useState('');
+  const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState(null); // 'solve' | 'requestClose' | 'close' | 'reject' | 'reassign' | 'reopen'
+  const [dialog, setDialog] = useState(null); // 'solve' | 'requestClose' | 'close' | 'reject' | 'reassign' | 'reopen' | 'deleteImages'
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  const { ticket, messages } = data;
+  const { ticket, messages, imagesEnabled } = data;
   const act = ticket.actions;
+  const hasPictures = messages.some((m) => m.images.some((i) => i.available));
 
   const run = async (path, body, done) => {
     setBusy(true);
@@ -40,9 +61,29 @@ export function TicketDetailPage() {
     }
   };
 
+  // Pictures are shrunk and uploaded first, then the message carries their ids. If the picture store
+  // is unavailable the person is told and the text can still be sent without them.
+  const withPictures = async (files, path, body, done) => {
+    let imageIds = [];
+    if (files.length) {
+      setBusy(true);
+      try {
+        imageIds = await uploadPicked(id, files);
+      } catch (err) {
+        setBusy(false);
+        toast.error(err.code === 'IMAGES_UNAVAILABLE' ? 'الصور غير متاحة حاليًا. أزل الصور وأرسل النص فقط' : err.message);
+        return false;
+      }
+    }
+    return run(path, { ...body, imageIds }, done);
+  };
+
   const send = async () => {
-    if (!text.trim()) return;
-    if (await run('messages', { text })) setText('');
+    if (!text.trim() && !picked.length) return;
+    if (await withPictures(picked, 'messages', { text })) {
+      setText('');
+      setPicked([]);
+    }
   };
 
   return (
@@ -68,6 +109,7 @@ export function TicketDetailPage() {
           {act.reject && <Button variant="danger" onClick={() => setDialog('reject')}>رفض الحل</Button>}
           {act.reassign && <Button variant="secondary" onClick={() => setDialog('reassign')}>إعادة إسناد</Button>}
           {act.reopen && <Button variant="secondary" onClick={() => setDialog('reopen')}>إعادة فتح</Button>}
+          {act.deleteImages && hasPictures && <Button variant="secondary" onClick={() => setDialog('deleteImages')}>حذف الصور</Button>}
         </div>
       </Card>
 
@@ -81,13 +123,15 @@ export function TicketDetailPage() {
                 <span className="muted">{formatDateTime(m.createdAt)}</span>
               </div>
               {m.text && <p className="ticket-msg__text">{m.text}</p>}
+              <MessageImages ticketId={ticket.id} images={m.images} />
             </li>
           ))}
         </ul>
         {act.comment ? (
           <div className="ticket-composer">
             <textarea className="input" rows={3} maxLength={2000} placeholder="اكتب ردك هنا" aria-label="رد" value={text} onChange={(e) => setText(e.target.value)} />
-            <Button onClick={send} loading={busy} disabled={!text.trim()}>إرسال</Button>
+            {imagesEnabled ? <ImagePicker files={picked} onChange={setPicked} disabled={busy} /> : <p className="muted">الصور غير متاحة حاليًا، يمكنك إرسال النص فقط.</p>}
+            <Button onClick={send} loading={busy} disabled={!text.trim() && !picked.length}>إرسال</Button>
           </div>
         ) : (
           <p className="muted ticket-closed-note">هذه التذكرة مغلقة ولا يمكن الرد عليها.</p>
@@ -99,9 +143,10 @@ export function TicketDetailPage() {
         title="تم تقديم الحل"
         label="اكتب الحل الذي نفّذته"
         confirm="إرسال للمراجعة"
+        pictures={imagesEnabled}
         busy={busy}
         onClose={() => setDialog(null)}
-        onSubmit={(value) => run('solution', { text: value }, 'أُرسل الحل للمراجعة')}
+        onSubmit={(value, files) => withPictures(files, 'solution', { text: value }, 'أُرسل الحل للمراجعة')}
       />
       <TextDialog
         open={dialog === 'requestClose'}
@@ -141,13 +186,24 @@ export function TicketDetailPage() {
         onConfirm={() => run('reopen', {}, 'أُعيد فتح التذكرة')}
         onClose={() => setDialog(null)}
       />
+      <ConfirmDialog
+        open={dialog === 'deleteImages'}
+        title="حذف صور التذكرة"
+        message="ستُحذف كل صور هذه التذكرة نهائيًا ولا يمكن استرجاعها، وتبقى الرسائل النصية."
+        confirmLabel="حذف الصور"
+        tone="danger"
+        loading={busy}
+        onConfirm={() => run('images/delete', {}, 'حُذفت الصور')}
+        onClose={() => setDialog(null)}
+      />
       {dialog === 'reassign' && <ReassignDialog busy={busy} onClose={() => setDialog(null)} onSubmit={(assigneeId) => run('reassign', { assigneeId }, 'أُعيد إسناد التذكرة')} />}
     </>
   );
 }
 
-function TextDialog({ open, title, label, confirm, optional = false, tone = 'primary', busy, onClose, onSubmit }) {
+function TextDialog({ open, title, label, confirm, optional = false, tone = 'primary', pictures = false, busy, onClose, onSubmit }) {
   const [value, setValue] = useState('');
+  const [files, setFiles] = useState([]);
   return (
     <Modal
       open={open}
@@ -157,11 +213,24 @@ function TextDialog({ open, title, label, confirm, optional = false, tone = 'pri
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>إلغاء</Button>
-          <Button variant={tone} loading={busy} disabled={!optional && !value.trim()} onClick={async () => (await onSubmit(value)) && setValue('')}>{confirm}</Button>
+          <Button
+            variant={tone}
+            loading={busy}
+            disabled={!optional && !value.trim()}
+            onClick={async () => {
+              if (await onSubmit(value, files)) {
+                setValue('');
+                setFiles([]);
+              }
+            }}
+          >
+            {confirm}
+          </Button>
         </>
       }
     >
       <Field label={label}>{(id) => <textarea id={id} className="input" rows={4} maxLength={2000} value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
+      {pictures && <ImagePicker files={files} onChange={setFiles} disabled={busy} />}
     </Modal>
   );
 }

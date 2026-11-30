@@ -59,6 +59,7 @@ export function TicketsPage() {
         actions={
           <>
             <Button variant="secondary" onClick={() => reload()}>تحديث</Button>
+            {admin && <Link className="btn btn--secondary" to="/admin/tickets/storage">مساحة الصور</Link>}
             <Button onClick={() => setParams({ new: '1' })}>تذكرة جديدة</Button>
           </>
         }

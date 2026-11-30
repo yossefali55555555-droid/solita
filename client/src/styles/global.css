@@ -1579,3 +1579,13 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
   .ticket-row__link { grid-template-columns: 1fr; }
   .ticket-row__flags { justify-content: flex-start; }
 }
+.picker { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.picker__thumb { position: relative; display: inline-block; }
+.picker__thumb img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); display: block; }
+.picker__thumb button { position: absolute; top: -6px; inset-inline-start: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--danger); color: #fff; cursor: pointer; line-height: 1; }
+.ticket-images { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.ticket-images a { display: block; }
+.ticket-images img { max-width: 220px; max-height: 180px; border-radius: var(--radius-sm); border: 1px solid var(--border); display: block; }
+.ticket-images__gone { padding: 6px 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); color: var(--muted); font-size: 0.88rem; }
+.meter { height: 12px; border-radius: 999px; background: var(--neutral-bg); overflow: hidden; }
+.meter__bar { height: 100%; background: var(--brand); }
