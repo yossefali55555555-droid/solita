@@ -5,7 +5,7 @@ import { AppError, badRequest, serviceUnavailable, unauthorized } from '../utils
 import { sha256 } from '../utils/sanitize.js';
 import { recordEvent, userActor } from './auditService.js';
 import { actorLabel, raiseAlert } from './alertService.js';
-import { bumpCounter, clearCounter } from './counterService.js';
+import { bumpCounter, clearCounter, readCounter } from './counterService.js';
 import { mailConfigured, sendMail } from './mailService.js';
 import { verifyPassword } from './passwordService.js';
 import {
@@ -33,6 +33,10 @@ import {
 
 export const PREAUTH_TTL_MS = 5 * 60 * 1000;
 export const PREAUTH_MAX_ATTEMPTS = 5;
+// Wrong codes per ACCOUNT across all pre-auth sessions. Each correct password opens a new pre-auth with
+// 5 fresh tries, so without this someone who knows the password could keep guessing from many addresses.
+export const MFA_FAILS_PER_ACCOUNT = 15;
+const MFA_FAIL_WINDOW_MS = 15 * 60 * 1000;
 const PENDING_SETUP_TTL_MS = 15 * 60 * 1000;
 const SETUP_MAX_ATTEMPTS = 5;
 export const STEP_UP_ALWAYS_MS = 60 * 1000;
@@ -151,6 +155,12 @@ export async function verifyPreAuth(preauthToken, code) {
     throw unauthorized('انتهت مهلة التحقق. سجّل الدخول من جديد.', 'MFA_SESSION_EXPIRED');
   }
 
+  const failKey = `mfafail:${user._id}`;
+  if ((await readCounter(failKey, MFA_FAIL_WINDOW_MS)) >= MFA_FAILS_PER_ACCOUNT) {
+    await PreAuth.deleteMany({ user: user._id });
+    throw new AppError(429, 'MFA_LOCKED', 'محاولات تحقق خاطئة كثيرة على هذا الحساب. انتظر 15 دقيقة ثم سجّل الدخول من جديد.');
+  }
+
   let usedRecovery = false;
   let recoveryLeft = null;
   let ok;
@@ -166,6 +176,14 @@ export async function verifyPreAuth(preauthToken, code) {
   }
 
   if (!ok) {
+    if ((await bumpCounter(failKey, MFA_FAIL_WINDOW_MS)) === MFA_FAILS_PER_ACCOUNT) {
+      await raiseAlert({
+        type: 'mfa_account_locked',
+        severity: 'security',
+        actor: user,
+        message: `${MFA_FAILS_PER_ACCOUNT} أكواد تحقق خاطئة على حساب ${actorLabel(user)} من جلسات دخول متعددة، فأُوقف التحقق 15 دقيقة. كلمة المرور معروفة لغيرك على الأرجح: غيّرها الآن.`,
+      });
+    }
     const updated = await PreAuth.findOneAndUpdate({ _id: pre._id }, { $inc: { attempts: 1 } }, { returnDocument: 'after' });
     const attempts = updated?.attempts ?? PREAUTH_MAX_ATTEMPTS;
     if (attempts >= PREAUTH_MAX_ATTEMPTS) {
