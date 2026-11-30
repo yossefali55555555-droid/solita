@@ -1,3 +1,4 @@
+import { queueCustomerEmail } from './customerEmailService.js';
 import { DeliveryReview, Order, SyncOperation } from '../models/index.js';
 import { EASYORDERS_STATUSES, SYNC_TERMINAL_STATES } from '../constants/statuses.js';
 import { EasyOrdersError, getOrder, updateOrderStatus } from '../integrations/easyorders/client.js';
@@ -105,6 +106,8 @@ async function markSucceeded(op, { reconciled = false } = {}) {
     },
   );
   await refreshOrderSyncSummary(op.order);
+  // EasyOrders confirmed our change: the customer hears about it like any other status change.
+  if (order && order.sourceStatus !== op.targetStatus) await queueCustomerEmail(order, op.targetStatus);
   if (op.review) {
     await DeliveryReview.updateOne(
       { _id: op.review },

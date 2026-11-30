@@ -100,6 +100,7 @@ export function buildRouter() {
   a.patch('/orders/:id/assignment', requirePermission('orders', 'edit'), validate({ params: idParams, body: s.assignmentBody }), admin.assignOrder);
   a.patch('/orders/:id/status', requirePermission('orders', 'edit', { dangerous: 'changeOrderStatus' }), validate({ params: idParams, body: s.adminStatusBody }), admin.changeOrderStatus);
   a.post('/orders/:id/conflict/acknowledge', requirePermission('orders', 'edit'), id, admin.acknowledgeConflict);
+  a.post('/orders/:id/cancel-request/dismiss', requirePermission('orders', 'edit', { dangerous: 'changeOrderStatus' }), id, admin.dismissCancelRequestCtl);
   a.get('/orders/:id/events', requirePermission('orders', 'view'), id, admin.orderEvents);
 
   a.get('/delivery-reviews', requirePermission('reviews', 'view'), validate({ query: s.listReviewsQuery }), admin.listReviews);

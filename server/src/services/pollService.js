@@ -1,5 +1,6 @@
 import { IntegrationState, Order } from '../models/index.js';
 import { NOT_TEST } from '../models/Order.js';
+import { getConfig } from '../config/env.js';
 import { EasyOrdersError, getOrder, getOrderByShortId, isEasyOrdersConfigured } from '../integrations/easyorders/client.js';
 import { normalizeEasyOrdersOrder } from '../integrations/easyorders/normalize.js';
 import { upsertOrderFromSource } from './sourceOrderService.js';
@@ -113,7 +114,8 @@ export async function pollEasyOrders(options = {}) {
       const open = await Order.find({
         isDemo: { $ne: true },
         // Admin-marked test orders are ignored everywhere; re-reading them only spends the EasyOrders budget.
-        ...NOT_TEST,
+        // Exception: while customer emails are in test mode, test orders are how the owner tries them end to end.
+        ...(getConfig().customerEmails.mode === 'test' ? {} : NOT_TEST),
         deliveryStatus: { $nin: FINAL_DELIVERY },
         sourceStatus: { $nin: FINAL_SOURCE },
       })

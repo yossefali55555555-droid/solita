@@ -1,3 +1,4 @@
+import { dismissCancelRequest } from '../services/customerCancelService.js';
 import { paginated, paginationParams } from '../utils/pagination.js';
 import { listOrderEvents, userActor } from '../services/auditService.js';
 import * as couriers from '../services/courierService.js';
@@ -164,6 +165,12 @@ export async function restoreClearedOrders(req, res) {
 
 export async function clearedOrdersCount(_req, res) {
   res.json({ count: await orders.countClearedOrders() });
+}
+
+export async function dismissCancelRequestCtl(req, res) {
+  const order = await dismissCancelRequest(req.user, req.valid.params.id);
+  if (!order) throw notFound('لا يوجد طلب إلغاء مفتوح لهذا الطلب');
+  res.json({ order });
 }
 
 export async function acknowledgeConflict(req, res) {

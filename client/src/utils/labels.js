@@ -129,6 +129,11 @@ export const EVENT_LABELS = {
   labels_need_reprint: 'البوليصة تحتاج إعادة طباعة',
   parcel_picked_up: 'مسح المندوب طرداً عند الاستلام',
   parcel_returned_to_warehouse: 'وصل طرد مرتجع للمخزن',
+  customer_email_sent: 'رسالة بريد للعميل بالحالة',
+  cancel_requested: 'العميل طلب إلغاء الطلب',
+  cancel_request_dismissed: 'إغلاق طلب الإلغاء دون إلغاء الطلب',
+  order_marked_test: 'تحديد الطلب كتجريبي',
+  order_unmarked_test: 'إلغاء علامة التجريبي',
 };
 
 export const label = (map, value) => (value ? map[value] || value : '—');

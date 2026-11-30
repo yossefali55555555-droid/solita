@@ -2,6 +2,7 @@ import { processDueOperations } from '../services/syncService.js';
 import { processPendingWebhooks } from '../services/webhookService.js';
 import { pollEasyOrders } from '../services/pollService.js';
 import { expireStaleCarts } from '../services/storefrontService.js';
+import { sendDueCustomerEmails } from '../services/customerEmailService.js';
 import { logger } from '../utils/logger.js';
 
 /** Run one stage; a failure is logged and reported, never stops the stages after it. */
@@ -32,5 +33,8 @@ export async function processBackgroundWork({ timeBudgetMs = 20_000 } = {}) {
   const remaining = Math.max(1000, timeBudgetMs - (Date.now() - started));
   const operations = await stage('operations', () => processDueOperations({ timeBudgetMs: remaining }));
   const storefront = await stage('storefront', () => expireStaleCarts());
-  return { poll, webhooks, operations, storefront, durationMs: Date.now() - started };
+  // Customer status emails last: they are queued by the stages above.
+  const emailBudget = Math.max(1000, timeBudgetMs - (Date.now() - started));
+  const customerEmails = await stage('customerEmails', () => sendDueCustomerEmails({ timeBudgetMs: emailBudget }));
+  return { poll, webhooks, operations, storefront, customerEmails, durationMs: Date.now() - started };
 }

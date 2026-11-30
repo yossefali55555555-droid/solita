@@ -3,10 +3,10 @@ import cors from 'cors';
 import { getConfig } from '../config/env.js';
 import { connectDb } from '../db/connect.js';
 import { notFoundHandler } from '../middleware/errorHandler.js';
-import { publicConfigRateLimiter, publicCouponCheckRateLimiter, publicEventsRateLimiter } from '../middleware/rateLimit.js';
+import { publicConfigRateLimiter, publicCouponCheckRateLimiter, publicEventsRateLimiter, publicOrderCancelRateLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { badRequest, forbidden } from '../utils/errors.js';
-import { couponCheckBody, eventsEnvelopeSchema, PUBLIC_BODY_LIMIT } from '../validators/storefront.js';
+import { couponCheckBody, eventsEnvelopeSchema, orderCancelBody, PUBLIC_BODY_LIMIT } from '../validators/storefront.js';
 import * as pub from '../controllers/publicController.js';
 import * as couponCtl from '../controllers/couponController.js';
 
@@ -77,6 +77,13 @@ export function buildPublicRouter() {
     publicCouponCheckRateLimiter(),
     validate({ body: couponCheckBody }),
     couponCtl.publicCouponCheck,
+  );
+  r.post(
+    '/order-cancel',
+    requireStorefrontOrigin,
+    publicOrderCancelRateLimiter(),
+    validate({ body: orderCancelBody }),
+    pub.postOrderCancel,
   );
   r.use(notFoundHandler);
   return r;

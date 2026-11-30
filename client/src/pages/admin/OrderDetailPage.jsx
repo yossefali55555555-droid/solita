@@ -26,6 +26,26 @@ import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButto
 import { trackingUrl } from '../../features/whatsapp/orderMessages.js';
 import { CustomerRecordCard, NotesCard, SessionCard } from '../../features/orders/OrderInsights.jsx';
 
+const CUSTOMER_EMAIL_STATE = {
+  pending: 'في الانتظار',
+  sending: 'جارٍ الإرسال',
+  sent: 'أُرسل',
+  skipped: 'لم يُرسل',
+  failed: 'فشل',
+  expired: 'انتهت مهلته',
+  unknown: 'غير معروف هل أُرسل',
+};
+const CUSTOMER_EMAIL_REASON = {
+  no_email: 'لا يوجد بريد للعميل',
+  test_order: 'طلب تجريبي',
+  demo_order: 'طلب عرض',
+  no_test_inbox: 'لا يوجد بريد تجربة',
+  mail_not_configured: 'البريد غير مُعدّ',
+  duplicate: 'مكرر',
+  too_old: 'مرّ عليه يوم',
+  run_died: 'توقف التشغيل أثناء الإرسال',
+};
+
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -202,6 +222,16 @@ export function OrderDetailPage() {
     }
   });
 
+  const [dismissRequest, dismissing] = useAction(async () => {
+    try {
+      await api.post(`/admin/orders/${id}/cancel-request/dismiss`);
+      toast.success('تم إغلاق طلب الإلغاء، والطلب مستمر');
+      refresh();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  });
+
   const [ackConflict] = useAction(async () => {
     try {
       await api.post(`/admin/orders/${id}/conflict/acknowledge`);
@@ -213,7 +243,7 @@ export function OrderDetailPage() {
 
   if (detail.loading && !detail.data) return <LoadingState />;
   if (detail.error) return <ErrorState error={detail.error} onRetry={detail.reload} />;
-  const { order, reviews, syncOperations } = detail.data;
+  const { order, reviews, syncOperations, customerEmails = [] } = detail.data;
   const c = order.customer || {};
 
   return (
@@ -255,6 +285,20 @@ export function OrderDetailPage() {
         <OrderSyncBadge state={order.sync?.state} />
       </div>
 
+      {order.cancelRequest?.at && !order.cancelRequest.resolvedAt && order.deliveryStatus !== 'cancelled' && (
+        <div className="alert alert--warning row-between" role="alert">
+          <span>
+            <strong>العميل طلب إلغاء الطلب</strong> من صفحة التتبع ({formatDateTime(order.cancelRequest.at)}
+            {order.cancelRequest.sourceStatus === 'paid' ? '، مدفوع إلكترونيًا: يحتاج استردادًا' : ''}). إن وافقت فألغِه من «إجراءات الطلب»، وإلا فأغلق طلب الإلغاء.
+          </span>
+          {perms.danger('changeOrderStatus') && (
+            <Button size="sm" variant="secondary" loading={dismissing} onClick={dismissRequest}>
+              إغلاق طلب الإلغاء
+            </Button>
+          )}
+        </div>
+      )}
+
       {order.sourceConflict?.active && (
         <div className="alert alert--warning" role="alert">
           <div>
@@ -269,6 +313,14 @@ export function OrderDetailPage() {
       )}
       {order.sourceStatusNeedsVerification && (
         <div className="alert alert--info">وصلت حالة EasyOrders بترتيب غير متوقع ولم يتم التحقق منها بعد عبر API.</div>
+      )}
+      {customerEmails.length > 0 && (
+        <div className="alert alert--info" role="status">
+          <strong>رسائل العميل بالبريد:</strong>{' '}
+          {customerEmails
+            .map((e) => `${label(SOURCE_STATUS_LABELS, e.status)}: ${CUSTOMER_EMAIL_STATE[e.state] || e.state}${e.mode === 'test' ? ' (تجربة)' : ''}${e.reason && e.state !== 'sent' ? ` (${CUSTOMER_EMAIL_REASON[e.reason] || e.reason})` : ''}`)
+            .join(' · ')}
+        </div>
       )}
       {order.sync?.state === 'failed' && order.sync.lastError && (
         <div className="alert alert--danger">آخر خطأ مزامنة: {order.sync.lastError}</div>
@@ -350,7 +402,7 @@ export function OrderDetailPage() {
           )}
           {order.cancellation?.reason && (
             <p className="muted">
-              سبب الإلغاء: {order.cancellation.reason} ({order.cancellation.source === 'easyorders' ? 'من EasyOrders' : order.cancellation.by?.name || 'مشرف'})
+              سبب الإلغاء: {order.cancellation.reason} ({order.cancellation.source === 'easyorders' ? 'من EasyOrders' : order.cancellation.source === 'customer' ? 'العميل من صفحة التتبع' : order.cancellation.by?.name || 'مشرف'})
             </p>
           )}
         </Card>
