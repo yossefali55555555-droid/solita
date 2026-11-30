@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { Card, DefinitionList, PageHeader, StatCard } from '../../components/ui.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
 import { DeliveryStatusBadge, SourceStatusBadge } from '../../components/StatusBadges.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
@@ -17,7 +18,7 @@ export function CustomerDetailPage() {
 
   return (
     <>
-      <PageHeader title={c.name || 'عميل'} subtitle={c.phone} back="/admin/customers" />
+      <PageHeader title={c.name || 'عميل'} subtitle={c.phone} back="/admin/customers" actions={String(key).startsWith('c_') ? <OpenTicketLink type="customer" refId={key} label={`عميل ${c.name || ''}`.trim()} /> : null} />
       <div className="stats-grid">
         <StatCard label="عدد الطلبات" value={formatNumber(c.ordersCount)} />
         <StatCard label="تم التسليم" value={formatNumber(c.delivered)} tone="success" />

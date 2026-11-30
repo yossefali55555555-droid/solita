@@ -84,7 +84,7 @@ export function AdminLayout() {
     window.addEventListener(NAV_COUNTS_STALE, again);
     return () => window.removeEventListener(NAV_COUNTS_STALE, again);
   }, [reloadCounts]);
-  const counts = navCounts.data?.counts || {};
+  const counts = { ...(navCounts.data?.counts || {}), tickets: user?.tickets?.unread || 0 };
 
   const alerts = user?.role === 'admin' ? user?.security?.unreadAlerts || 0 : 0;
   const unprotected = user?.role === 'admin' && user?.security && !user.security.mfaEnabled;
@@ -190,6 +190,7 @@ export function AdminLayout() {
             aria-expanded={openMenu === 'more'}
           >
             المزيد
+            <Count value={more.reduce((sum, s) => sum + sectionCount(s, counts), 0)} />
           </button>
         )}
       </nav>

@@ -13,9 +13,11 @@ import { pageStatsQuery, importMissedBody, listMissedQuery, updateMissedBody, bu
 import * as couponCtl from '../controllers/couponController.js';
 import { siteSettingsSchema } from '../validators/siteSettings.js';
 import { sizeGuideSchema } from '../validators/sizeGuide.js';
-import { adminOnly, requirePermission, staffRouter, tagRouter } from '../middleware/permissions.js';
+import { adminOnly, requirePermission, staffRouter, tagRouter, ticketAccess, ticketRouter } from '../middleware/permissions.js';
 import { STAFF_ROLES } from '../constants/statuses.js';
 import * as staffCtl from '../controllers/staffController.js';
+import * as ticketCtl from '../controllers/ticketController.js';
+import * as tk from '../validators/tickets.js';
 import * as st from '../validators/staff.js';
 import { courierActivityLog } from '../services/activityRoutes.js';
 
@@ -210,6 +212,24 @@ export function buildRouter() {
   adm.get('/activity/actors', adminOnly(), staffCtl.activityActors);
   adm.patch('/wa-templates', adminOnly(), validate({ body: st.waTemplatesBody }), staffCtl.updateWaTemplates);
   api.use('/admin', adm);
+
+  // ---------------- Tickets (phase 6): any active staff member; the rules are per ticket ----------------
+  // A moderator sees the tickets he created or was assigned; the administrator sees all.
+  // Own scope ("tickets"): checked by the route-permission and activity tests.
+  const t = ticketRouter();
+  t.use(requireRole(...STAFF_ROLES), requirePasswordUpToDate);
+  t.get('/recipients', ticketAccess(), ticketCtl.recipients);
+  t.get('/', ticketAccess(), validate({ query: tk.listTicketsQuery }), ticketCtl.list);
+  t.post('/', ticketAccess(), validate({ body: tk.createTicketBody }), ticketCtl.create);
+  t.get('/:id', ticketAccess(), id, ticketCtl.get);
+  t.post('/:id/messages', ticketAccess(), validate({ params: idParams, body: tk.messageBody }), ticketCtl.message);
+  t.post('/:id/solution', ticketAccess(), validate({ params: idParams, body: tk.solutionBody }), ticketCtl.solution);
+  t.post('/:id/close-request', ticketAccess(), validate({ params: idParams, body: tk.closeRequestBody }), ticketCtl.closeRequest);
+  t.post('/:id/close', ticketAccess(), validate({ params: idParams, body: tk.closeBody }), ticketCtl.close);
+  t.post('/:id/reject', ticketAccess(), validate({ params: idParams, body: tk.rejectBody }), ticketCtl.reject);
+  t.post('/:id/reassign', ticketAccess(), validate({ params: idParams, body: tk.reassignBody }), ticketCtl.reassign);
+  t.post('/:id/reopen', ticketAccess(), validate({ params: idParams, body: tk.reopenBody }), ticketCtl.reopen);
+  api.use('/tickets', t);
 
   // ---------------- Courier ----------------
   const c = tagRouter(Router(), 'courier');

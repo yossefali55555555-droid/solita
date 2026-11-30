@@ -171,6 +171,27 @@ export function requirePermission(section, level, opts = {}) {
   return mw;
 }
 
+/**
+ * Tickets (phase 6): open to every active staff member, no section needed.
+ * What a person may do with a given ticket (participant or administrator)
+ * is decided in services/ticketService.js; this only fixes the identity
+ * checks, the viewer and the guarded reply. A route in the tickets router
+ * cannot be registered without it, and the route-permission test checks it.
+ */
+export function ticketAccess() {
+  const meta = { adminOnly: false, ticket: true, plan: null };
+  const mw = function ticketPermission(req, res, next) {
+    const denied = staffGate(req);
+    if (denied) return next(denied);
+    req.permission = meta;
+    req.viewer = viewerFor(req.user, new Date());
+    if (!isAdmin(req.user)) guardResponse(res, req.viewer);
+    next();
+  };
+  mw[PERMISSION_META] = meta;
+  return mw;
+}
+
 export function hasPermissionMeta(fn) {
   return Boolean(fn && fn[PERMISSION_META]);
 }
@@ -201,6 +222,13 @@ export function staffRouter() {
   return router;
 }
 denyUnmapped[PERMISSION_META] = UNMAPPED;
+
+/** Router for /api/tickets: same default-deny rule as staffRouter, own scope for the tests. */
+export function ticketRouter() {
+  const router = staffRouter();
+  router[ROUTER_SCOPE] = 'tickets';
+  return router;
+}
 
 /** Tag a router so the route-permission test knows which area it belongs to. */
 export function tagRouter(router, scope) {

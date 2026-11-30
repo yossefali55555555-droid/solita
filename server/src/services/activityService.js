@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { ACTIVITY_GROUPS, RETENTION_DAYS, SENTENCE_VERSION, SEVERITIES } from '../constants/activity.js';
-import { Order, StaffActivity, User } from '../models/index.js';
+import { Order, StaffActivity, Ticket, User } from '../models/index.js';
 import { sanitizeMetadata } from '../utils/sanitize.js';
 import { logger } from '../utils/logger.js';
 import { deviceLabel } from '../utils/device.js';
@@ -129,16 +129,18 @@ const LINKS = {
   order: (id) => `/admin/orders/${id}`,
   courier: (id) => `/admin/couriers/${id}`,
   user: (id) => `/admin/staff/${id}`,
+  ticket: (id) => `/admin/tickets/${id}`,
 };
 
 /** Which of the linked items still exist (a deleted item shows as «محذوف»). */
 async function existingTargets(items) {
   const ids = (type) => [...new Set(items.flatMap((i) => i.targets.filter((t) => t.type === type && /^[a-f\d]{24}$/i.test(t.id || '')).map((t) => t.id)))];
-  const [orders, users] = await Promise.all([
+  const [orders, users, tickets] = await Promise.all([
     ids('order').length ? Order.find({ _id: { $in: ids('order') } }).select('_id').lean() : [],
     [...ids('courier'), ...ids('user')].length ? User.find({ _id: { $in: [...ids('courier'), ...ids('user')] } }).select('_id').lean() : [],
+    ids('ticket').length ? Ticket.find({ _id: { $in: ids('ticket') } }).select('_id').lean() : [],
   ]);
-  return { order: new Set(orders.map((o) => String(o._id))), user: new Set(users.map((u) => String(u._id))) };
+  return { order: new Set(orders.map((o) => String(o._id))), user: new Set(users.map((u) => String(u._id))), ticket: new Set(tickets.map((t) => String(t._id))) };
 }
 
 function shape(row, exist) {
@@ -154,7 +156,7 @@ function shape(row, exist) {
     after: row.after ?? null,
     targets: (row.targets || []).map((t) => {
       const make = LINKS[t.type];
-      const pool = t.type === 'order' ? exist.order : exist.user;
+      const pool = t.type === 'order' ? exist.order : t.type === 'ticket' ? exist.ticket : exist.user;
       const known = make && t.id && /^[a-f\d]{24}$/i.test(t.id);
       return {
         type: t.type,

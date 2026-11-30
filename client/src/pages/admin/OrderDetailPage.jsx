@@ -21,6 +21,7 @@ import { api } from '../../services/api.js';
 import { FAILURE_REASON_LABELS, PAYMENT_STATUS_LABELS, SOURCE_STATUS_LABELS, label } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
 import { PrintPortal } from '../../features/labels/LabelSheets.jsx';
+import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
 import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButtons.jsx';
 import { trackingUrl } from '../../features/whatsapp/orderMessages.js';
 import { CustomerRecordCard, NotesCard, SessionCard } from '../../features/orders/OrderInsights.jsx';
@@ -226,9 +227,12 @@ export function OrderDetailPage() {
         }
         subtitle={`تاريخ الطلب: ${formatDateTime(order.sourceCreatedAt || order.createdAt)}`}
         actions={
-          <Button variant="secondary" onClick={copyTracking}>
-            نسخ لينك صفحة التتبع
-          </Button>
+          <>
+            <OpenTicketLink type="order" refId={order._id} label={`طلب ${orderNumber(order)}`} />
+            <Button variant="secondary" onClick={copyTracking}>
+              نسخ لينك صفحة التتبع
+            </Button>
+          </>
         }
       />
 

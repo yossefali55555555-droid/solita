@@ -1,7 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, onUnauthorized, setCsrfToken } from '../../services/api.js';
 
 const AuthContext = createContext(null);
+
+/** Staff screens refresh the small counters (unread tickets) with /auth/me about every two minutes. */
+const POLL_MS = 120_000;
+const JITTER_MS = 30_000;
+const isStaffRole = (role) => role === 'admin' || role === 'moderator';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -43,6 +48,41 @@ export function AuthProvider({ children }) {
       unsubscribe();
     };
   }, []);
+
+  // Light poll: one /auth/me call every ~120 s (plus a random 0-30 s so devices drift apart), only while
+  // the tab is visible, and it stops by itself when the session ends (401 clears the user). A change is
+  // applied only when the data differs, so nothing re-renders for nothing.
+  const role = user?.role;
+  const pollTimer = useRef(null);
+  useEffect(() => {
+    if (!isStaffRole(role)) return undefined;
+    let stopped = false;
+    const schedule = () => {
+      pollTimer.current = setTimeout(tick, POLL_MS + Math.random() * JITTER_MS);
+    };
+    const tick = async () => {
+      if (stopped) return;
+      if (document.visibilityState !== 'visible') return schedule();
+      try {
+        const data = await api.get('/auth/me');
+        if (stopped) return;
+        setCsrfToken(data.csrfToken);
+        setUser((prev) => (JSON.stringify(prev) === JSON.stringify(data.user) ? prev : data.user));
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          stopped = true;
+          setUser(null);
+          return;
+        }
+      }
+      schedule();
+    };
+    schedule();
+    return () => {
+      stopped = true;
+      clearTimeout(pollTimer.current);
+    };
+  }, [role]);
 
   // Returns the user, or { mfaRequired: true } when the admin account has
   // 2FA on (then verifyMfa(code) completes the sign-in).

@@ -5,6 +5,7 @@ import { Badge, Button, Card, ConfirmDialog, DefinitionList, Field, Modal, PageH
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import { DeliveryStatusBadge, ReviewStatusBadge, SourceStatusBadge } from '../../components/StatusBadges.jsx';
 import { Timeline } from '../../components/Timeline.jsx';
+import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
@@ -82,13 +83,16 @@ export function CourierDetailPage() {
         title={courier.name}
         subtitle={courier.isActive ? 'حساب مفعل' : 'حساب موقوف'}
         actions={
-          canEdit && (<>
+          <>
+          <OpenTicketLink type="courier" refId={courier._id || courier.id} label={`مندوب ${courier.name}`} />
+          {canEdit && (<>
             <Button variant="secondary" onClick={() => { setErrors({}); setForm({ name: courier.name, phone: courier.phone, email: courier.email || '' }); setEditOpen(true); }}>تعديل</Button>
             {perms.danger('resetCourierPassword') && <Button variant="secondary" onClick={() => { setErrors({}); setPwOpen(true); }}>إعادة تعيين كلمة المرور</Button>}
             <Button variant={courier.isActive ? 'danger' : 'primary'} onClick={() => setToggleOpen(true)}>
               {courier.isActive ? 'إيقاف الحساب' : 'تفعيل الحساب'}
             </Button>
-          </>)
+          </>)}
+          </>
         }
       />
 

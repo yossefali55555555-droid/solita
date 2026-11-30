@@ -26,6 +26,9 @@ import { SecurityAlert } from './SecurityAlert.js';
 import { StaffActivity } from './StaffActivity.js';
 import { PermissionTemplate } from './PermissionTemplate.js';
 import { AccountInvite } from './AccountInvite.js';
+import { Ticket } from './Ticket.js';
+import { TicketMessage } from './TicketMessage.js';
+import { TicketImage } from './TicketImage.js';
 
 export {
   publicUser,
@@ -57,6 +60,9 @@ export {
   StaffActivity,
   PermissionTemplate,
   AccountInvite,
+  Ticket,
+  TicketMessage,
+  TicketImage,
 };
 
 export const allModels = [
@@ -88,4 +94,7 @@ export const allModels = [
   StaffActivity,
   PermissionTemplate,
   AccountInvite,
+  Ticket,
+  TicketMessage,
+  TicketImage,
 ];
