@@ -1,4 +1,5 @@
 import { IntegrationState, Order } from '../models/index.js';
+import { NOT_TEST } from '../models/Order.js';
 import { EasyOrdersError, getOrder, getOrderByShortId, isEasyOrdersConfigured } from '../integrations/easyorders/client.js';
 import { normalizeEasyOrdersOrder } from '../integrations/easyorders/normalize.js';
 import { upsertOrderFromSource } from './sourceOrderService.js';
@@ -111,6 +112,8 @@ export async function pollEasyOrders(options = {}) {
     if (!stopReason && refreshLimit > 0) {
       const open = await Order.find({
         isDemo: { $ne: true },
+        // Admin-marked test orders are ignored everywhere; re-reading them only spends the EasyOrders budget.
+        ...NOT_TEST,
         deliveryStatus: { $nin: FINAL_DELIVERY },
         sourceStatus: { $nin: FINAL_SOURCE },
       })

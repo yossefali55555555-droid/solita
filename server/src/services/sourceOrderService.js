@@ -48,6 +48,40 @@ function buildSourceSet(n, now) {
 }
 
 /**
+ * Comparable form of a stored or incoming value: dates as ISO strings, ids as
+ * strings, object keys sorted, and null / undefined / [] / {} all "empty", so
+ * a value Mongo stored after casting equals the same value from a payload.
+ */
+function comparable(value) {
+  if (value === undefined || value === null) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  if (Array.isArray(value)) return value.length ? value.map(comparable) : null;
+  if (typeof value === 'object') {
+    if (typeof value.toHexString === 'function') return value.toHexString();
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      const v = comparable(value[key]);
+      if (v !== null) out[key] = v;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+  return value;
+}
+
+function valueAt(doc, path) {
+  return path.split('.').reduce((acc, key) => (acc === null || acc === undefined ? undefined : acc[key]), doc);
+}
+
+/** Source fields whose value differs from what the order held before (bookkeeping fields excluded). */
+export function changedSourceFields(previous, set) {
+  return Object.keys(set).filter(
+    (key) =>
+      key !== 'lastSyncedFromSourceAt' &&
+      JSON.stringify(comparable(valueAt(previous, key))) !== JSON.stringify(comparable(set[key])),
+  );
+}
+
+/**
  * Upsert an order by easyOrdersId from normalized source data.
  * Out-of-order protection: when the payload carries updated_at, it is only
  * applied if it is not older than the stored sourceUpdatedAt.
@@ -102,13 +136,17 @@ export async function upsertOrderFromSource(n, { via = 'webhook', isDemo = false
       metadata: { via },
     });
   } else {
-    const changed = Object.keys(set).filter((k) => !['lastSyncedFromSourceAt'].includes(k));
-    await recordEvent({
-      order: order._id,
-      type: 'source_updated',
-      actor: EASYORDERS_ACTOR,
-      metadata: { via, fields: changed },
-    });
+    // Polling re-reads open orders every few minutes; only a real change is worth an event
+    // (an event per read filled the log with thousands of identical entries).
+    const changed = changedSourceFields(previous, set);
+    if (changed.length) {
+      await recordEvent({
+        order: order._id,
+        type: 'source_updated',
+        actor: EASYORDERS_ACTOR,
+        metadata: { via, fields: changed },
+      });
+    }
   }
 
   const previousStatus = created ? null : previous.sourceStatus;
