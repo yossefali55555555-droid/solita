@@ -6,7 +6,8 @@ import { changeOwnPassword, completeMfaLogin, login, logout, reissueSession } fr
 import * as mfa from '../services/mfaService.js';
 import { listAlerts, markAlertsRead, unreadAlertCount } from '../services/alertService.js';
 import { listNotifications, markAllRead } from '../services/notificationService.js';
-import { effectivePermissions } from '../services/permissionService.js';
+import { effectivePermissions, isStaff } from '../services/permissionService.js';
+import { unreadCount as unreadTickets } from '../services/ticketService.js';
 import { recordLogin } from '../services/activityService.js';
 
 /** The signed-in user + effective permissions (null for couriers). */
@@ -14,9 +15,14 @@ function sessionUser(user) {
   return { ...publicUser(user), templateName: user.templateName || null, permissions: effectivePermissions(user) };
 }
 
-/** Admin only: a short security summary for the banner and the menu badge. */
+/**
+ * The session user plus the small counters the layout shows: the unread tickets
+ * count (staff; one indexed query, so no extra request is ever needed) and, for
+ * the admin only, a short security summary for the banner and the menu badge.
+ */
 async function withSecurity(user) {
   const base = sessionUser(user);
+  if (isStaff(user)) base.tickets = { unread: await unreadTickets(user).catch(() => 0) };
   if (user.role !== 'admin') return base;
   const [sec, unreadAlerts] = await Promise.all([mfa.getSecurity(user._id), unreadAlertCount()]);
   return { ...base, security: { mfaEnabled: mfa.isMfaEnabled(sec), emailLinked: Boolean(sec?.emailVerifiedAt), unreadAlerts } };

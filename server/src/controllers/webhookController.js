@@ -1,4 +1,5 @@
 import { sendDailyDigest } from '../services/alertService.js';
+import { sweepImages } from '../services/ticketImageService.js';
 import { getConfig } from '../config/env.js';
 import { receiveWebhook } from '../services/webhookService.js';
 import { processBackgroundWork } from '../jobs/processBackgroundWork.js';
@@ -72,5 +73,8 @@ export async function cronProcess(req, res) {
 /** Daily alert digest for the administrator (SPEC (ح)); sends nothing when nothing is new. */
 export async function cronDigest(req, res) {
   if (!cronAuthorized(req, res)) return;
-  res.json(await sendDailyDigest());
+  const digest = await sendDailyDigest();
+  // The same daily run also sweeps ticket pictures (closed tickets, older than 30 days, never attached); a failure never hides the digest.
+  const images = await sweepImages().catch((err) => ({ error: err.message }));
+  res.json({ ...digest, images });
 }

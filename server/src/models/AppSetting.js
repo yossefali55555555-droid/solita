@@ -16,6 +16,8 @@ const appSettingSchema = new mongoose.Schema(
     key: { type: String, required: true, maxlength: 100 },
     resetAt: { type: Date, default: null },
     resetBy: { type: ObjectId, ref: 'User', default: null },
+    // key "ticket_digest": the Cairo day (YYYY-MM-DD) of the last end-of-day ticket email, so a retried cron never sends it twice.
+    lastDigestDate: { type: String, default: null },
   },
   { timestamps: true },
 );

@@ -26,15 +26,15 @@ describe('admin navigation', () => {
 
   it('shows a moderator only what the permissions open', () => {
     const nav = visibleNav(moderator({ orders: 'view', warehouse: 'edit' }));
-    expect(keys(nav)).toEqual(['orders']);
+    expect(keys(nav)).toEqual(['orders', 'tickets']); // tickets are open to every staff member
     expect(nav[0].tabs.map((t) => t.label)).toEqual(['كل الطلبات', 'الطباعة', 'المرتجعات']);
   });
 
   it('opens the first allowed tab and hides empty sections', () => {
     const nav = visibleNav(moderator({ storefront: 'view' }));
-    expect(keys(nav)).toEqual(['orders', 'site']);
+    expect(keys(nav)).toEqual(['orders', 'site', 'tickets']);
     expect(nav[0].to).toBe('/admin/abandoned-carts');
-    expect(visibleNav(moderator({}))).toEqual([]);
+    expect(keys(visibleNav(moderator({})))).toEqual(['tickets']); // a moderator with no section still has the tickets
   });
 
   it('knows where a detail page belongs', () => {
@@ -48,7 +48,7 @@ describe('admin navigation', () => {
   it('keeps four sections on the phone bar and the rest under more', () => {
     const { bar, more } = phoneNav(visibleNav(admin));
     expect(keys(bar)).toEqual(['home', 'orders', 'couriers', 'money']);
-    expect(keys(more)).toEqual(['customers', 'site', 'system']);
+    expect(keys(more)).toEqual(['customers', 'site', 'tickets', 'system']);
   });
 
   it('counts «لم تكتمل» from its pages and the print tab by itself', () => {

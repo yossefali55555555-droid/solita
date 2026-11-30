@@ -51,6 +51,8 @@ export async function client() {
     setToken: (t) => {
       token = t;
     },
+    /** The current CSRF token, for raw (non-JSON) requests made through api.agent. */
+    csrf: () => token,
   };
   return api;
 }

@@ -194,7 +194,7 @@ describe('phase 2: every route x (none / view / edit / edit + grants)', () => {
       const fullRes = await send(api, r, {});
       expect(forbidden(fullRes), `${label} with edit + grants`).toBe(false);
     }
-  });
+  }, 120_000); // it calls every route 3 times; the default 30 s is too tight when the whole suite runs in parallel
 
   it('a section at the wrong place does not help (orders edit cannot reach cash, and the reverse)', async () => {
     const moderator = await createUser('moderator', { permissions: { sections: { orders: 'edit' }, dangerous: [], fields: [] } });

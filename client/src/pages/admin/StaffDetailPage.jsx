@@ -31,7 +31,7 @@ export function StaffDetailPage() {
 function Detail({ id, account, catalog, refresh }) {
   const toast = useToast();
   const [perms, setPerms] = useState(() => toEditor(account));
-  const [profile, setProfile] = useState({ name: account.name, phone: account.phone });
+  const [profile, setProfile] = useState({ name: account.name, phone: account.phone, email: account.email || '' });
   const [secret, setSecret] = useState(null);
   const [confirm, setConfirm] = useState(null); // 'password' | 'sessions' | 'disable'
   const [grantOpen, setGrantOpen] = useState(false);
@@ -42,7 +42,7 @@ function Detail({ id, account, catalog, refresh }) {
   if (seen !== account) {
     setSeen(account);
     setPerms(toEditor(account));
-    setProfile({ name: account.name, phone: account.phone });
+    setProfile({ name: account.name, phone: account.phone, email: account.email || '' });
   }
 
   const fail = (err) => toast.error(err.message);
@@ -66,7 +66,7 @@ function Detail({ id, account, catalog, refresh }) {
 
   const [saveProfile, savingProfile] = useAction(async () => {
     try {
-      await api.patch(`/admin/staff/${id}`, { name: profile.name, phone: toAsciiDigits(profile.phone) });
+      await api.patch(`/admin/staff/${id}`, { name: profile.name, phone: toAsciiDigits(profile.phone), email: profile.email.trim() });
       toast.success('تم حفظ البيانات');
       refresh();
     } catch (err) {
@@ -170,7 +170,8 @@ function Detail({ id, account, catalog, refresh }) {
           />
           <Field label="الاسم">{(fid) => <input id={fid} className="input" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} />}</Field>
           <Field label="رقم الموبايل">{(fid) => <input id={fid} className="input" dir="ltr" value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} />}</Field>
-          <Button variant="secondary" loading={savingProfile} disabled={profile.name === account.name && profile.phone === account.phone} onClick={saveProfile}>حفظ البيانات</Button>
+          <Field label="البريد الإلكتروني (اختياري)" hint="يصله عليه إيميل عند فتح تذكرة له، دون أي محتوى من التذكرة. اتركه فارغًا لإلغائه">{(fid) => <input id={fid} className="input" dir="ltr" type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />}</Field>
+          <Button variant="secondary" loading={savingProfile} disabled={profile.name === account.name && profile.phone === account.phone && profile.email.trim() === (account.email || '')} onClick={saveProfile}>حفظ البيانات</Button>
         </Card>
 
         <Card title="التحكم في الحساب">

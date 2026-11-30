@@ -34,6 +34,9 @@ import { SecurityPage } from './pages/admin/SecurityPage.jsx';
 import { StaffPage } from './pages/admin/StaffPage.jsx';
 import { StaffDetailPage } from './pages/admin/StaffDetailPage.jsx';
 import { ActivityPage } from './pages/admin/ActivityPage.jsx';
+import { TicketsPage } from './pages/admin/TicketsPage.jsx';
+import { TicketDetailPage } from './pages/admin/TicketDetailPage.jsx';
+import { TicketStoragePage } from './pages/admin/TicketStoragePage.jsx';
 import { InvitePage } from './pages/InvitePage.jsx';
 import { StepUpPrompt } from './features/auth/StepUpPrompt.jsx';
 import { CourierOrdersPage } from './pages/courier/CourierOrdersPage.jsx';
@@ -54,9 +57,8 @@ const guard = (section, page) => <RequireSection section={section}>{page}</Requi
 function AdminHome() {
   const perms = usePermissions();
   if (perms.can('dashboard')) return <OverviewPage />;
-  const first = firstAllowedPage(perms);
-  if (first) return <Navigate to={first} replace />;
-  return guard('dashboard', null);
+  // A moderator with no section at all still has the tickets.
+  return <Navigate to={firstAllowedPage(perms) || '/admin/tickets'} replace />;
 }
 
 export function App() {
@@ -103,6 +105,9 @@ export function App() {
         <Route path="coupons" element={guard('coupons', <CouponsPage />)} />
         <Route path="site-settings" element={guard('siteSettings', <SiteSettingsPage />)} />
         <Route path="size-guide" element={guard('siteSettings', <SizeGuidePage />)} />
+        <Route path="tickets" element={<TicketsPage />} />
+        <Route path="tickets/storage" element={<TicketStoragePage />} />
+        <Route path="tickets/:id" element={<TicketDetailPage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="staff" element={<StaffPage />} />
         <Route path="staff/:id" element={<StaffDetailPage />} />

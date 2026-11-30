@@ -52,6 +52,12 @@ export const NAV_SECTIONS = [
     ],
   },
   {
+    // Open to every staff member (no section permission): the tab shows the unread count.
+    key: 'tickets',
+    label: 'التذاكر',
+    tabs: [{ label: 'التذاكر', count: 'tickets', pages: [{ to: '/admin/tickets', staff: true }] }],
+  },
+  {
     // Not day-to-day work: opened from the settings button, not the section bar.
     key: 'system',
     label: 'الأمان والمزامنة',
@@ -67,7 +73,7 @@ export const NAV_SECTIONS = [
 
 /** The sections, tabs and pages this user may open, each with the link it leads to. */
 export function visibleNav(perms) {
-  const allowed = (page) => (page.adminOnly ? perms.isAdmin : perms.can(page.section));
+  const allowed = (page) => (page.staff ? true : page.adminOnly ? perms.isAdmin : perms.can(page.section));
   return NAV_SECTIONS.map((section) => {
     const tabs = section.tabs
       .map((tab) => ({ ...tab, pages: tab.pages.filter(allowed) }))
@@ -113,7 +119,7 @@ export const COUNTED_SECTIONS = ['missedOrders', 'storefront', 'warehouse', 'rev
 export const NAV_COUNTS_STALE = 'solita:nav-counts-stale';
 export const refreshNavCounts = () => window.dispatchEvent(new Event(NAV_COUNTS_STALE));
 
-const PHONE_BAR = ['home', 'orders', 'couriers', 'money', 'customers', 'site'];
+const PHONE_BAR = ['home', 'orders', 'couriers', 'money', 'tickets', 'customers', 'site'];
 
 /** Phone bottom bar: the first four sections the user has, everything else under «المزيد». */
 export function phoneNav(nav) {

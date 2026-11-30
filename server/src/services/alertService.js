@@ -3,6 +3,7 @@ import { ALERT_RETENTION_DAYS } from '../models/SecurityAlert.js';
 import { getConfig } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { sendMail } from './mailService.js';
+import { claimTicketDigest, releaseTicketDigest, ticketDigestLines } from './ticketDigest.js';
 
 /**
  * Administrator alerts (SPEC (ح)).
@@ -125,31 +126,42 @@ export async function markAlertsRead() {
 }
 
 /**
- * End-of-day email: every alert not yet in a digest. Sends nothing when
- * there is nothing new. Alerts are claimed before sending (a retried cron
- * finds nothing) and released again if the email fails.
+ * End-of-day email: every alert not yet in a digest, plus the tickets block
+ * (counts and numbers of what waits for the administrator, never titles).
+ * Sends nothing when there is nothing new. Alerts and the day's ticket block
+ * are claimed before sending (a retried cron finds nothing) and released
+ * again if the email fails.
  */
 export async function sendDailyDigest(now = new Date()) {
   const pending = await SecurityAlert.find({ digestedAt: null, lastAt: { $lte: now } }).sort({ lastAt: 1 }).limit(200).lean();
-  if (!pending.length) return { sent: false, reason: 'NOTHING_NEW', count: 0 };
+  const ticketLines = await ticketDigestLines(now).catch(() => []);
+  if (!pending.length && !ticketLines.length) return { sent: false, reason: 'NOTHING_NEW', count: 0 };
   const to = await adminAlertEmail();
   if (!to) return { sent: false, reason: 'NO_VERIFIED_EMAIL', count: pending.length };
+  // The ticket block goes out once a day, whatever the number of cron runs.
+  const withTickets = ticketLines.length > 0 && (await claimTicketDigest(now));
+  if (!pending.length && !withTickets) return { sent: false, reason: 'NOTHING_NEW', count: 0 };
   const ids = pending.map((a) => a._id);
-  await SecurityAlert.updateMany({ _id: { $in: ids }, digestedAt: null }, { $set: { digestedAt: now } });
-  const lines = pending.map((a) => {
-    const times = a.count > 1 ? ` (×${a.count})` : '';
-    const mark = a.severity === 'security' ? '[أمني] ' : '';
-    return `- ${mark}${a.message}${times}`;
-  });
-  // Phase 6 adds the open-tickets block here (counts and numbers only).
+  if (ids.length) await SecurityAlert.updateMany({ _id: { $in: ids }, digestedAt: null }, { $set: { digestedAt: now } });
+  const sections = [];
+  if (pending.length) {
+    const lines = pending.map((a) => {
+      const times = a.count > 1 ? ` (×${a.count})` : '';
+      const mark = a.severity === 'security' ? '[أمني] ' : '';
+      return `- ${mark}${a.message}${times}`;
+    });
+    sections.push(`تنبيهات اليوم:\n\n${lines.join('\n')}\n\nالتفاصيل: ${appLink()}`);
+  }
+  if (withTickets) sections.push(`التذاكر:\n\n${ticketLines.join('\n')}\n\nافتح التذاكر: ${appLink('/admin/tickets')}`);
   const result = await sendMail({
     to,
-    subject: `ملخص تنبيهات سوليتا اليوم (${pending.length})`,
-    text: `تنبيهات اليوم:\n\n${lines.join('\n')}\n\nالتفاصيل: ${appLink()}`,
+    subject: pending.length ? `ملخص تنبيهات سوليتا اليوم (${pending.length})` : 'ملخص تذاكر سوليتا اليوم',
+    text: sections.join('\n\n---\n\n'),
   });
   if (!result.ok) {
-    await SecurityAlert.updateMany({ _id: { $in: ids }, digestedAt: now }, { $set: { digestedAt: null } });
+    if (ids.length) await SecurityAlert.updateMany({ _id: { $in: ids }, digestedAt: now }, { $set: { digestedAt: null } });
+    if (withTickets) await releaseTicketDigest(now);
     return { sent: false, reason: result.reason, count: pending.length };
   }
-  return { sent: true, count: pending.length };
+  return { sent: true, count: pending.length, tickets: withTickets ? ticketLines.length : 0 };
 }
