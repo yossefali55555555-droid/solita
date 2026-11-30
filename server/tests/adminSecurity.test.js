@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AccountSecurity, PreAuth, SecurityAlert, Session, User } from '../src/models/index.js';
+import { AccountSecurity, PreAuth, RateLimitCounter, SecurityAlert, Session, User } from '../src/models/index.js';
 import { resetConfig } from '../src/config/env.js';
 import { currentStep, decryptSecret, encryptSecret, totpForStep } from '../src/services/mfaCrypto.js';
 import { raiseAlert, sendDailyDigest } from '../src/services/alertService.js';
@@ -73,6 +73,35 @@ describe('TOTP and encryption building blocks', () => {
 });
 
 describe('admin 2FA', () => {
+  it('caps wrong codes per account across many sign-in attempts (a known password cannot be used to keep guessing)', async () => {
+    const admin = await adminUser();
+    const { secret } = await enableMfa(admin);
+    const bad = wrongCode(secret);
+    let locked = null;
+    let wrong = 0;
+    for (let i = 0; i < 40 && !locked; i += 1) {
+      // A distributed attacker: the per-address limit never helps, so it is cleared for every round.
+      await RateLimitCounter.deleteMany({ key: /^mfa:/ });
+      const { api } = await startLogin(admin, `10.1.${i}.1`);
+      for (let k = 0; k < 5; k += 1) {
+        const res = await api.post('/api/auth/2fa/verify', { code: bad });
+        if (res.status === 429) {
+          locked = res;
+          break;
+        }
+        if (res.status === 401 && res.body.error.code === 'MFA_INVALID_CODE') wrong += 1;
+        if (res.status === 401 && res.body.error.code === 'MFA_SESSION_EXPIRED') break;
+      }
+    }
+    expect(locked?.body.error.code).toBe('MFA_LOCKED');
+    expect(wrong).toBeLessThanOrEqual(15);
+    // Even the right code is refused during the lock, and an alert tells the owner.
+    await RateLimitCounter.deleteMany({ key: /^mfa:/ });
+    const { api } = await startLogin(admin, '10.77.7.7');
+    expect((await api.post('/api/auth/2fa/verify', { code: codeNow(secret) })).status).toBe(429);
+    expect(await SecurityAlert.countDocuments({ type: 'mfa_account_locked' })).toBe(1);
+  });
+
   it('changes nothing at sign-in until the setup is confirmed (no lock-out)', async () => {
     const admin = await adminUser();
     const api = await loginAs(admin);
