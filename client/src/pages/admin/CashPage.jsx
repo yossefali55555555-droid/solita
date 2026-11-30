@@ -159,7 +159,10 @@ function RemittanceModal({ remittanceId, onClose, onChanged }) {
     }
   };
   const [run, running] = useAction(act);
-  const canEdit = usePermissions().can('cash', 'edit');
+  const perms = usePermissions();
+  const canEdit = perms.can('cash', 'edit');
+  // The final review (and reopening it) stays with the administrator.
+  const canClose = canEdit && perms.isAdmin;
 
   return (
     <Modal open={Boolean(remittanceId)} title="تفاصيل التسوية النقدية" size="lg" onClose={onClose}>
@@ -197,7 +200,7 @@ function RemittanceModal({ remittanceId, onClose, onChanged }) {
               <Button loading={running} onClick={() => run('receive', { handedOverAmount: amount }, 'تم تسجيل الاستلام')}>تسجيل الاستلام</Button>
             </div>
           )}
-          {canEdit && ['received', 'discrepancy'].includes(r.status) && (
+          {canClose && ['received', 'discrepancy'].includes(r.status) && (
             <div className="inline-form">
               <Field label="المبلغ المتحقق منه (ج.م)" hint={r.handedOverAmount !== null ? `المستلم: ${minorToInput(r.handedOverAmount)}` : undefined}>
                 {(id) => <MoneyInput id={id} value={amount} onChange={setAmount} />}
@@ -205,6 +208,17 @@ function RemittanceModal({ remittanceId, onClose, onChanged }) {
               <Button loading={running} onClick={() => run('verify', { verifiedAmount: amount }, 'تم التحقق من التسوية')}>
                 {r.status === 'discrepancy' ? 'تصحيح التحقق' : 'تحقق وتسوية'}
               </Button>
+            </div>
+          )}
+          {canEdit && r.status === 'received' && !perms.isAdmin && (
+            <p className="muted small">المراجعة النهائية للتسوية من صلاحية المشرف فقط.</p>
+          )}
+          {canClose && ['reconciled', 'discrepancy'].includes(r.status) && (
+            <div className="inline-form">
+              <Field label="سبب إعادة فتح المراجعة" hint="تعود التسوية إلى «مستلمة» لتراجعها من جديد، ويبقى ما سبق في السجل.">
+                {(id) => <input id={id} className="input" value={reason} onChange={(e) => setReason(e.target.value)} />}
+              </Field>
+              <Button variant="secondary" loading={running} onClick={() => run('reopen', { reason }, 'أُعيد فتح المراجعة')}>إعادة فتح المراجعة</Button>
             </div>
           )}
           {canEdit && ['declared', 'received'].includes(r.status) && (

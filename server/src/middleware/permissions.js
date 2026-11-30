@@ -43,6 +43,7 @@ function describe(section, level, opts) {
     dangerous: opts.dangerous || null,
     fields: [...(opts.fields || [])],
     also: { ...(opts.also || {}) },
+    adminOnlyAction: Boolean(opts.adminOnlyAction),
     // Phase 3 step-up: dangerous routes need an identity check. "always" =
     // one-shot within 60 s (catalog stepUpAlways), "recent" = within 10 min.
     // A route may lower "always" to "recent" (the undo/restore routes).
@@ -126,6 +127,7 @@ export function adminOnly(section, level, opts = {}) {
  * opts.dangerous: dangerous grant key (requires "edit" on its section too).
  * opts.fields: field grants that are mandatory for this route.
  * opts.also: extra sections required, e.g. { orders: 'view' }.
+ * opts.adminOnlyAction: the section is still checked for the catalog, but only the administrator may call it.
  */
 export function requirePermission(section, level, opts = {}) {
   const plan = describe(section, level, opts);
@@ -138,6 +140,8 @@ export function requirePermission(section, level, opts = {}) {
     const now = new Date();
     req.viewer = viewerFor(user, now);
     if (!isAdmin(user)) {
+      // An action that stays with the administrator even though a moderator may hold the section (e.g. closing a cash settlement).
+      if (opts.adminOnlyAction) return next(forbidden());
       if (!plan.sections.some((s) => hasSection(user, s, plan.level))) return next(forbidden());
       for (const [s, l] of Object.entries(plan.also)) if (!hasSection(user, s, l)) return next(forbidden());
       if (plan.dangerous && !hasDangerous(user, plan.dangerous)) {
