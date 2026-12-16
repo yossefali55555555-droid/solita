@@ -1,6 +1,7 @@
 import * as ledger from '../services/courierLedgerService.js';
 import * as money from '../services/orderMoneyService.js';
 import { BlacklistEntry, Order } from '../models/index.js';
+import * as photos from '../services/orderPhotoService.js';
 
 // Feature 2: courier fees and balances, refunds owed, the blacklist (administrator side).
 
@@ -54,4 +55,17 @@ export async function listBlacklist(_req, res) {
 
 export async function removeFromBlacklist(req, res) {
   res.json(await money.removeFromBlacklist(req.user, req.valid.params.id, req.valid.body));
+}
+
+// Feature 2-2: defect photos (through the server only).
+export async function showOrderPhoto(req, res) {
+  await photos.streamOrderPhoto(req.valid.params.id, res);
+}
+
+export async function deleteOrderPhoto(req, res) {
+  res.json(await photos.deleteOrderPhoto(req.user, req.valid.params.id));
+}
+
+export async function deleteOlderOrderPhotos(req, res) {
+  res.json(await photos.deleteOlderOrderPhotos(req.user, req.valid.body.days));
 }

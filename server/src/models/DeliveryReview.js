@@ -27,6 +27,14 @@ const deliveryReviewSchema = new mongoose.Schema(
     syncOperation: { type: ObjectId, ref: 'SyncOperation', default: null },
     syncAttempts: { type: Number, default: 0 },
     lastSyncError: { type: String, maxlength: 500 },
+    // Feature 2-2: a partial delivery (the customer handed some parcels back at the door).
+    kind: { type: String, enum: ['full', 'partial'], default: 'full' },
+    returnedParcels: { type: [Number], default: undefined },
+    partialReason: { type: String, enum: ['size', 'defect', 'other'] },
+    partialNote: { type: String, maxlength: 500 },
+    photo: { type: ObjectId, ref: 'OrderPhoto', default: undefined },
+    returnedValue: { type: Number }, // piasters taken off for the returned parcels
+    couponType: { type: String, enum: ['none', 'percentage', 'fixed', 'unknown'] },
   },
   { timestamps: true },
 );

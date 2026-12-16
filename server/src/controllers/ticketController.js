@@ -1,5 +1,6 @@
 import * as tickets from '../services/ticketService.js';
 import * as images from '../services/ticketImageService.js';
+import { orderPhotoSummary } from '../services/orderPhotoService.js';
 
 /** Thin handlers: every rule lives in services/ticketService.js. */
 export async function recipients(req, res) {
@@ -45,7 +46,9 @@ export async function deleteImages(req, res) {
   res.json(await images.deleteImagesByHand(req.user, req.valid.params.id));
 }
 export async function storage(_req, res) {
-  res.json(await images.storageSummary());
+  // Feature 2-2: defect photos share the store; shown on the same page.
+  const [summary, orderPhotos] = await Promise.all([images.storageSummary(), orderPhotoSummary()]);
+  res.json({ ...summary, orderPhotos });
 }
 export async function storageDeleteClosed(req, res) {
   res.json(await images.deleteClosedImages(req.user));

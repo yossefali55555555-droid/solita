@@ -10,6 +10,9 @@ import { assertParcelScan, assertReadyToStart } from './labelService.js';
 import { FULL_VIEWER } from './visibilityService.js';
 import { extraShippingFee, getCourierFees, recordVisit } from './courierLedgerService.js';
 import { blacklistFromRefusal } from './orderMoneyService.js';
+import { applyApprovedPartial, planPartial } from './partialDeliveryService.js';
+import { attachPhoto, claimPhoto } from './orderPhotoService.js';
+import { blobConfigured } from './blobService.js';
 
 /**
  * Courier delivery workflow and mandatory supervisor approval.
@@ -55,13 +58,16 @@ const COURIER_ORDER_FIELDS = [
   'parcels.n',
   'parcels.content',
   'parcels.pickedUpAt',
+  'parcels.returnedAt',
+  'partialDelivery.parcels',
+  'partialDelivery.value',
   'parcels.warehouseAt',
   'isDemo',
   'createdAt',
   'sourceCreatedAt',
 ].join(' ');
 
-async function findOwnedOrder(courier, orderId) {
+export async function findOwnedOrder(courier, orderId) {
   const order = await Order.findOne({ _id: orderId, assignedTo: courier._id }).lean();
   if (!order) throw notFound('الطلب غير موجود');
   return order;
@@ -108,7 +114,7 @@ export async function getCourierOrder(courier, orderId) {
   const attempts = (order.deliveryAttempts || []).filter((a) => String(a.courier) === String(courier._id));
   // Feature 2: the extra fee the courier quotes after a no-show (double shipping on the next attempt).
   const noShowFee = extraShippingFee(order, await getCourierFees());
-  return { order: { ...order, deliveryAttempts: attempts }, reviews, allowedActions: allowedCourierActions(order), noShowFee };
+  return { order: { ...order, deliveryAttempts: attempts }, reviews, allowedActions: allowedCourierActions(order), noShowFee, photosEnabled: blobConfigured() };
 }
 
 export function allowedCourierActions(order) {
@@ -202,13 +208,17 @@ export async function reportFailedAttempt(courier, orderId, { reason, note, parc
  * Courier presses "تم التسليم": creates a pending review. EasyOrders is NOT
  * updated here; that happens only after supervisor approval.
  */
-export async function submitDeliveryReport(courier, orderId, { collectedAmount, note, proofReference, parcelCode }) {
+export async function submitDeliveryReport(courier, orderId, { collectedAmount, note, proofReference, parcelCode, partial }) {
   const order = await findOwnedOrder(courier, orderId);
   if (order.deliveryStatus !== 'out_for_delivery') {
     throw unprocessable('يجب بدء التوصيل قبل إرسال تأكيد التسليم', 'INVALID_TRANSITION');
   }
   const scanned = assertParcelScan(order, parcelCode);
-  const expected = order.cod?.expectedAmount || 0; // feature 2: a prepaid order may carry a no-show fee
+  // Feature 2-2: a partial delivery takes the returned parcels' value off what is collected.
+  const plan = partial ? await planPartial(order, partial.parcels) : null;
+  if (partial?.reason === 'defect' && !partial.photoId) throw badRequest('صورة العيب إجبارية لما السبب «عيب صناعة»', 'PHOTO_REQUIRED');
+  const photo = partial ? await claimPhoto(courier, order._id, partial.photoId) : null;
+  const expected = plan ? plan.expectedAfter : order.cod?.expectedAmount || 0; // feature 2: a prepaid order may carry a no-show fee
   if (expected > 0 && (collectedAmount === undefined || collectedAmount === null)) {
     throw badRequest('أدخل المبلغ الذي تم تحصيله من العميل', 'COLLECTED_AMOUNT_REQUIRED');
   }
@@ -234,6 +244,17 @@ export async function submitDeliveryReport(courier, orderId, { collectedAmount, 
       expectedAmount: expected,
       sourceStatusAtSubmission: order.sourceStatus,
       submissionNumber: previousCount + 1,
+      ...(plan
+        ? {
+            kind: 'partial',
+            returnedParcels: plan.parcels,
+            partialReason: partial.reason,
+            partialNote: partial.note,
+            photo: photo || undefined,
+            returnedValue: plan.value,
+            couponType: plan.couponType,
+          }
+        : {}),
     });
   } catch (err) {
     // Roll back the claim so the courier can try again.
@@ -268,9 +289,11 @@ export async function submitDeliveryReport(courier, orderId, { collectedAmount, 
       expectedAmount: expected,
       proofReference,
       ...(scanned ? { parcel: scanned.n } : {}),
+      ...(plan ? { partial: { parcels: plan.parcels, reason: partial.reason, value: plan.value } } : {}),
     },
   });
-  const visit = await recordVisit({ courier, order, kind: 'delivered' });
+  if (photo) await attachPhoto(photo, review._id);
+  const visit = await recordVisit({ courier, order, kind: plan ? 'partial' : 'delivered' });
   return { review, visitFee: visit?.fee ?? 0, message: 'تم إرسال الطلب للمراجعة' };
 }
 
@@ -325,11 +348,14 @@ function assertNotSelfReview(admin, review) {
   }
 }
 
-export async function approveReview(admin, reviewId) {
+export async function approveReview(admin, reviewId, { addShippingFee = false } = {}) {
   const review = await DeliveryReview.findById(reviewId).lean();
   if (!review) throw notFound('تقرير التسليم غير موجود');
   assertNotSelfReview(admin, review);
   if (review.status !== 'pending') throw conflict('تمت مراجعة هذا التقرير بالفعل', 'ALREADY_REVIEWED');
+  if (addShippingFee && !(review.kind === 'partial' && review.partialReason === 'other')) {
+    throw unprocessable('رسوم الشحن تتضاف بس على تسليم جزء سببه «سبب آخر»', 'FEE_NOT_ALLOWED');
+  }
 
   const now = new Date();
   // Atomic claim: only one reviewer can move the review out of `pending`.
@@ -353,6 +379,9 @@ export async function approveReview(admin, reviewId) {
     );
     throw conflict('تغيرت حالة الطلب، حدّث الصفحة وحاول مرة أخرى');
   }
+
+  // Feature 2-2: a partial delivery changes the amount and marks the returned parcels.
+  if (review.kind === 'partial') await applyApprovedPartial(admin, review, order, { addShippingFee });
 
   await recordEvent({
     order: order._id,

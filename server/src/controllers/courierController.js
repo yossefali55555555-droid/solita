@@ -3,6 +3,8 @@ import * as delivery from '../services/deliveryService.js';
 import * as cash from '../services/cashService.js';
 import * as labels from '../services/labelService.js';
 import { courierPosition } from '../services/courierLedgerService.js';
+import { planPartial } from '../services/partialDeliveryService.js';
+import { uploadOrderPhoto } from '../services/orderPhotoService.js';
 
 // All handlers use req.user (from the session) as the courier identity.
 
@@ -26,6 +28,18 @@ export async function updateStatus(req, res) {
 
 export async function deliveryReport(req, res) {
   res.status(201).json(await delivery.submitDeliveryReport(req.user, req.valid.params.id, req.valid.body));
+}
+
+// Feature 2-2: the new amount before sending a partial delivery, and the defect photo upload.
+export async function partialPreview(req, res) {
+  const order = await delivery.findOwnedOrder(req.user, req.valid.params.id);
+  const plan = await planPartial(order, req.valid.query.parcels);
+  res.json({ value: plan.value, expectedBefore: plan.expectedBefore, expectedAfter: plan.expectedAfter, prepaid: plan.prepaid });
+}
+
+export async function uploadPhoto(req, res) {
+  const order = await delivery.findOwnedOrder(req.user, req.valid.params.id);
+  res.status(201).json(await uploadOrderPhoto(req.user, order, Buffer.isBuffer(req.body) ? req.body : null));
 }
 
 export async function cashSummary(req, res) {

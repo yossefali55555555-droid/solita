@@ -107,7 +107,7 @@ export function buildRouter() {
 
   a.get('/delivery-reviews', requirePermission('reviews', 'view'), validate({ query: s.listReviewsQuery }), admin.listReviews);
   a.get('/delivery-reviews/:id', requirePermission('reviews', 'view'), id, admin.getReview);
-  a.post('/delivery-reviews/:id/approve', requirePermission('reviews', 'edit'), id, admin.approveReview);
+  a.post('/delivery-reviews/:id/approve', requirePermission('reviews', 'edit'), validate({ params: idParams, body: s.approveReviewBody }), admin.approveReview);
   a.post('/delivery-reviews/:id/reject', requirePermission('reviews', 'edit'), validate({ params: idParams, body: s.rejectReviewBody }), admin.rejectReview);
 
   a.get('/sync/failures', requirePermission('sync', 'view'), validate({ query: s.listSyncFailuresQuery }), admin.syncFailures);
@@ -142,6 +142,10 @@ export function buildRouter() {
   a.post('/orders/:id/no-show-fee', requirePermission('warehouse', 'edit', { adminOnlyAction: true }), id, courierMoney.applyNoShowFee);
   a.post('/orders/:id/refund-done', requirePermission('cash', 'edit'), validate({ params: idParams, body: s.refundDoneBody }), courierMoney.refundDone);
   a.get('/blacklist', requirePermission('customers', 'view'), courierMoney.listBlacklist);
+  // Feature 2-2: defect photos (reviews section; deleting is the administrator's).
+  a.get('/order-photos/:id', requirePermission('reviews', 'view'), id, courierMoney.showOrderPhoto);
+  a.post('/order-photos/delete-older', requirePermission('reviews', 'edit', { adminOnlyAction: true }), validate({ body: s.deleteOlderPhotosBody }), courierMoney.deleteOlderOrderPhotos);
+  a.post('/order-photos/:id/delete', requirePermission('reviews', 'edit', { adminOnlyAction: true }), id, courierMoney.deleteOrderPhoto);
   a.post('/blacklist/:id/remove', requirePermission('customers', 'edit'), validate({ params: idParams, body: s.blacklistRemoveBody }), courierMoney.removeFromBlacklist);
   a.get('/labels', requirePermission('warehouse', 'view'), validate({ query: s.labelQueueQuery }), admin.labelQueue);
   a.get('/labels/view', requirePermission('warehouse', 'view', { fields: ['customerPhone'] }), validate({ query: s.getLabelsQuery }), admin.getLabels);
@@ -259,6 +263,8 @@ export function buildRouter() {
   c.get('/orders/:id', validate({ params: idParams }), courier.getOrder);
   c.patch('/orders/:id/status', courierActivityLog, validate({ params: idParams, body: s.courierStatusBody }), courier.updateStatus);
   c.post('/orders/:id/delivery-report', courierActivityLog, validate({ params: idParams, body: s.deliveryReportBody }), courier.deliveryReport);
+  c.get('/orders/:id/partial-preview', validate({ params: idParams, query: s.partialPreviewQuery }), courier.partialPreview);
+  c.post('/orders/:id/photos', courierActivityLog, validate({ params: idParams }), express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '420kb' }), courier.uploadPhoto);
   c.post('/scan', courierActivityLog, validate({ body: s.scanBody }), courier.scanParcel);
   c.get('/cash', courier.cashSummary);
   c.post('/cash/remittances', courierActivityLog, validate({ body: s.courierDeclareRemittanceBody }), courier.declareRemittance);

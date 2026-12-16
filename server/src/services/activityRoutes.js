@@ -207,6 +207,9 @@ on('POST /blacklist/:id/remove', {
   describe: ({ body, pre: p }) => ({ sentence: withReason(`إزالة رقم عميل الطلب ${num(p?.order)} من القائمة السودا`, body.reason), targets: p?.order ? [orderT(p.order, {})] : [] }),
 });
 
+on('POST /order-photos/:id/delete', { action: 'order.photos_deleted', severity: 'danger', describe: () => ({ sentence: 'حذف صورة عيب يدويًا' }) });
+on('POST /order-photos/delete-older', { action: 'order.photos_deleted', severity: 'danger', describe: ({ body, result }) => ({ sentence: `حذف صور العيوب الأقدم من ${body.days} يومًا (${result?.removed ?? 0} صورة)` }) });
+
 // ---------------------------------------------------------------- sync
 on('POST /sync/process-due', { action: 'sync.process_due', describe: () => ({ sentence: 'تشغيل المزامنة المعلّقة يدويًا' }) });
 on('POST /easyorders/poll', { action: 'sync.poll', describe: () => ({ sentence: 'سحب الطلبات الجديدة من EasyOrders يدويًا' }) });
@@ -367,6 +370,7 @@ const COURIER = {
       return { sentence: parsed ? `مسح طرد الطلب ${parsed.number} (طرد ${parsed.n} من ${parsed.total})` : 'مسح طرد' };
     },
   },
+  'POST /orders/:id/photos': { action: 'delivery.photo_uploaded', load: courierOrder, describe: ({ pre: p, req }) => ({ sentence: `رفع صورة عيب للطلب ${num(p)}`, targets: [orderT(p, req)] }) },
   'POST /cash/remittances': { action: 'cash.courier_declared', describe: ({ body }) => ({ sentence: `إعلان تسليم نقدية بمبلغ ${egp(body.declaredAmount)} عن ${body.orderIds?.length ?? 0} طلب`, after: { amount: body.declaredAmount } }) },
 };
 

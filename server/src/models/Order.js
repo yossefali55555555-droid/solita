@@ -66,6 +66,9 @@ const parcelSchema = new mongoose.Schema(
     pickedUpBy: { type: ObjectId, ref: 'User', default: null },
     warehouseAt: { type: Date, default: null },
     warehouseBy: { type: ObjectId, ref: 'User', default: null },
+    // Feature 2-2: the customer handed this parcel back at the door (partial delivery, approved).
+    returnedAt: { type: Date, default: undefined },
+    returnedBy: { type: ObjectId, ref: 'User', default: undefined },
   },
   { _id: false },
 );
@@ -154,7 +157,7 @@ const orderSchema = new mongoose.Schema(
       type: [
         new mongoose.Schema(
           {
-            kind: { type: String, enum: ['no_show_fee', 'partial_return'], required: true },
+            kind: { type: String, enum: ['no_show_fee', 'partial_return', 'partial_shipping_fee'], required: true },
             amount: { type: Number, required: true, validate: { validator: Number.isInteger, message: 'Money must be integer piasters' } },
             reason: { type: String, maxlength: 500 },
             by: { type: ObjectId, ref: 'User' },
@@ -176,6 +179,18 @@ const orderSchema = new mongoose.Schema(
       resolvedAt: { type: Date },
       resolvedBy: { type: ObjectId, ref: 'User' },
       note: { type: String, maxlength: 500 },
+    },
+    // Feature 2-2: the customer kept part of the order (approved partial delivery).
+    partialDelivery: {
+      parcels: { type: [Number], default: undefined },
+      reason: { type: String, enum: ['size', 'defect', 'other'] },
+      note: { type: String, maxlength: 500 },
+      value: { type: Number }, // piasters taken off the order for the returned parcels
+      shippingFeeAdded: { type: Number }, // piasters, only when the owner chose to charge it (reason «other»)
+      shippingFeeByHand: { type: Boolean }, // cash order: the fee is owed by the customer, collected by hand
+      photo: { type: ObjectId, ref: 'OrderPhoto' },
+      review: { type: ObjectId, ref: 'DeliveryReview' },
+      at: { type: Date },
     },
     sourceConflict: {
       active: { type: Boolean, default: false },

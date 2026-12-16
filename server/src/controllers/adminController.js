@@ -198,7 +198,7 @@ export async function getReview(req, res) {
 }
 
 export async function approveReview(req, res) {
-  res.json(await delivery.approveReview(req.user, req.valid.params.id));
+  res.json(await delivery.approveReview(req.user, req.valid.params.id, req.valid.body || {}));
 }
 
 export async function rejectReview(req, res) {
