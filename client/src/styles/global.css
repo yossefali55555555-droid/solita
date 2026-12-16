@@ -1592,3 +1592,15 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
 .picker-zone { display: grid; gap: 8px; border: 2px dashed transparent; border-radius: var(--radius); padding: 2px; }
 .picker-zone.is-over { border-color: var(--focus); background: var(--info-bg); }
 .picker__hint { font-size: 0.85rem; }
+
+/* Feature 2: courier balance split (in hand / with us / net) */
+.balance-parts { margin: 0.75rem 0; display: grid; gap: 0.4rem; }
+.balance-parts dt { margin: 0; }
+.balance-parts dd { margin: 0; white-space: nowrap; font-weight: 600; }
+.balance-parts p { margin: 0; }
+
+/* Feature 2-2: partial delivery (courier form, review, order page) */
+.partial-box { border: 1px dashed var(--border, #d0d0d0); border-radius: 10px; padding: 0.75rem; margin: 0.75rem 0; display: grid; gap: 0.6rem; }
+.partial-photo input[type="file"] { max-width: 100%; }
+.partial-review__photo { display: inline-block; margin-top: 0.5rem; }
+.partial-review__photo img { max-width: 280px; max-height: 280px; border-radius: 8px; border: 1px solid var(--border, #d0d0d0); object-fit: contain; }

@@ -154,6 +154,8 @@ export async function deleteExpense(admin, expenseId, { reason } = {}) {
 
 // ---------------------------------------------------------------- profit
 
+const NET_TOTAL = { $max: [0, { $add: [{ $ifNull: ['$totalAmount', 0] }, { $reduce: { input: { $ifNull: ['$amountAdjustments', []] }, initialValue: 0, in: { $add: ['$$value', '$$this.amount'] } } }] }] };
+
 export async function getProfitSummary({ from, to } = {}) {
   const resetAt = await getFinanceResetAt();
   const [salesAgg, returnedCount, expensesAgg, cashAgg] = await Promise.all([
@@ -163,9 +165,10 @@ export async function getProfitSummary({ from, to } = {}) {
         $group: {
           _id: null,
           count: { $sum: 1 },
-          amount: { $sum: '$totalAmount' },
+          // Feature 2-2: net sales = EasyOrders total + the order's own changes (partial return, extra fees).
+          amount: { $sum: NET_TOTAL },
           shipping: { $sum: '$shippingFee' },
-          cod: { $sum: { $cond: ['$cod.isCod', '$totalAmount', 0] } },
+          cod: { $sum: { $cond: ['$cod.isCod', NET_TOTAL, 0] } },
         },
       },
     ]),

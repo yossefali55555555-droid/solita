@@ -138,6 +138,12 @@ export const EVENT_LABELS = {
   labels_need_reprint: 'البوليصة تحتاج إعادة طباعة',
   parcel_picked_up: 'مسح المندوب طرداً عند الاستلام',
   parcel_returned_to_warehouse: 'وصل طرد مرتجع للمخزن',
+  // Phase 1a feature 2
+  no_show_fee_applied: 'رسوم شحن إضافية (غياب بعد تأكيد الموعد)',
+  refund_due: 'مطلوب رد فلوس للعميل',
+  refund_done: 'تم رد الفلوس للعميل',
+  customer_blacklisted: 'رقم العميل اتحط في القائمة السودا',
+  partial_delivery_applied: 'تسليم جزء: اتشال تمن الطرود اللي رجعت',
   customer_email_sent: 'رسالة بريد للعميل بالحالة',
   cancel_requested: 'العميل طلب إلغاء الطلب',
   cancel_request_dismissed: 'إغلاق طلب الإلغاء دون إلغاء الطلب',

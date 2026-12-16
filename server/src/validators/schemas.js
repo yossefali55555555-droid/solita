@@ -168,6 +168,16 @@ export const deliveryReportBody = z.strictObject({
   note: trimmed(1000).optional(),
   proofReference: trimmed(300).optional(),
   parcelCode: parcelCodeInput.optional(),
+  // Feature 2-2: the customer handed some parcels back.
+  partial: z
+    .strictObject({
+      parcels: z.array(z.number().int().min(1).max(200)).min(1, 'اختار الطرود اللي رجعت').max(50),
+      reason: z.enum(['size', 'defect', 'other'], { message: 'اختار سبب الرجوع' }),
+      note: trimmed(500).optional(),
+      photoId: objectId.optional(),
+    })
+    .refine((v) => v.reason !== 'other' || (v.note && v.note.length >= 3), { message: 'اكتب السبب', path: ['note'] })
+    .optional(),
 });
 
 // ---------- Labels and parcel scans ----------
@@ -363,3 +373,17 @@ export const payoutBody = z.strictObject({
 export const voidVisitBody = z.strictObject({ reason: trimmed(500).min(3, 'اكتب سبب الإلغاء') });
 export const refundDoneBody = z.strictObject({ note: trimmed(500).optional() });
 export const blacklistRemoveBody = z.strictObject({ reason: trimmed(500).min(3, 'اكتب سبب الإزالة') });
+
+// ---------------- Feature 2-2: partial delivery, defect photos ----------------
+const returnedParcelsInput = z.array(z.number().int().min(1).max(200)).min(1, 'اختار الطرود اللي رجعت').max(50);
+// Read-only (GET): «?parcels=3,1».
+export const partialPreviewQuery = z.strictObject({
+  parcels: z
+    .string()
+    .max(200)
+    .regex(/^\d{1,3}(,\d{1,3}){0,49}$/, 'اختار الطرود اللي رجعت')
+    .transform((v) => v.split(',').map(Number))
+    .pipe(returnedParcelsInput),
+});
+export const approveReviewBody = z.strictObject({ addShippingFee: z.boolean().optional() });
+export const deleteOlderPhotosBody = z.strictObject({ days: z.union([z.literal(30), z.literal(60), z.literal(90)]) });

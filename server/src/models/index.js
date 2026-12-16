@@ -34,6 +34,7 @@ import { CourierVisit } from './CourierVisit.js';
 import { CourierWeek } from './CourierWeek.js';
 import { CourierPayout } from './CourierPayout.js';
 import { BlacklistEntry } from './BlacklistEntry.js';
+import { OrderPhoto } from './OrderPhoto.js';
 
 export {
   publicUser,
@@ -73,6 +74,7 @@ export {
   CourierWeek,
   CourierPayout,
   BlacklistEntry,
+  OrderPhoto,
 };
 
 export const allModels = [
@@ -112,4 +114,5 @@ export const allModels = [
   CourierWeek,
   CourierPayout,
   BlacklistEntry,
+  OrderPhoto,
 ];

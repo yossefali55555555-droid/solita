@@ -17,6 +17,7 @@ import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { label, SOURCE_STATUS_LABELS, SYNC_OP_LABELS } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
+import { PARTIAL_REASONS } from '../courier/partialDelivery.js';
 
 export function ReviewDetailPage() {
   const canEdit = usePermissions().can('reviews', 'edit');
@@ -29,6 +30,7 @@ export function ReviewDetailPage() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState('');
+  const [addShippingFee, setAddShippingFee] = useState(false); // feature 2-2: partial delivery, reason «other»
 
   const refresh = () => {
     reload({ silent: true });
@@ -37,7 +39,7 @@ export function ReviewDetailPage() {
 
   const [approve, approving] = useAction(async () => {
     try {
-      const res = await api.post(`/admin/delivery-reviews/${id}/approve`);
+      const res = await api.post(`/admin/delivery-reviews/${id}/approve`, addShippingFee ? { addShippingFee: true } : {});
       setApproveOpen(false);
       const state = res.syncOperation?.state;
       if (res.review.syncStatus === 'synced') toast.success('تمت الموافقة وتم تحديث EasyOrders إلى "تم التسليم"');
@@ -82,6 +84,7 @@ export function ReviewDetailPage() {
   const { review, order, history } = data;
   const c = order?.customer || {};
   const op = review.syncOperation;
+  const partial = review.kind === 'partial';
   const amountMismatch =
     review.expectedAmount > 0 && review.collectedAmount !== null && review.collectedAmount !== review.expectedAmount;
 
@@ -125,6 +128,43 @@ export function ReviewDetailPage() {
             <Button size="sm" variant="secondary" loading={retrying} onClick={retry}>إعادة محاولة المزامنة</Button>
           )}
         </div>
+      )}
+
+      {partial && (
+        <Card title="تسليم جزء" className="partial-review">
+          <DefinitionList
+            items={[
+              ['الطرود اللي رجعت', <span className="mono" dir="ltr">{review.returnedParcels.map((n) => `${n}/${order?.parcels?.length || '?'}`).join('، ')}</span>],
+              ['السبب', PARTIAL_REASONS[review.partialReason] || review.partialReason],
+              review.partialNote && ['توضيح المندوب', review.partialNote],
+              ['قيمة اللي رجع', formatMoney(review.returnedValue)],
+              ['الشحن الأصلي', 'مابيترجعش'],
+            ]}
+          />
+          {review.couponType === 'unknown' && (
+            <div className="alert alert--warning small">الطلب عليه خصم بكود مش معروف عندنا، فاتحسب كأنه نسبة. راجع القيمة قبل الموافقة.</div>
+          )}
+          {review.photo ? (
+            <a className="partial-review__photo" href={`/api/admin/order-photos/${review.photo}`} target="_blank" rel="noopener noreferrer">
+              <img src={`/api/admin/order-photos/${review.photo}`} alt="صورة العيب" loading="lazy" />
+            </a>
+          ) : (
+            review.partialReason === 'defect' && <p className="muted small">الصورة اتمسحت.</p>
+          )}
+          {canEdit && review.status === 'pending' && review.partialReason === 'other' && (
+            <label className="checkbox">
+              <input type="checkbox" checked={addShippingFee} onChange={(e) => setAddShippingFee(e.target.checked)} />
+              <span>إضافة رسوم الشحن على العميل (شحن الأوردر، أو 65 لو كان مجاني)</span>
+            </label>
+          )}
+          {addShippingFee && (
+            <p className="muted small">
+              {order?.cod?.isCod && order?.paymentStatus !== 'paid'
+                ? 'المندوب مشي خلاص، فالرسوم مش هتتضاف على اللي معاه: هتظهر في صفحة الطلب «على العميل، تتحصّل يدويًا».'
+                : 'الطلب مدفوع أونلاين: الرسوم هتتخصم من المبلغ اللي هيترد للعميل.'}
+            </p>
+          )}
+        </Card>
       )}
 
       <div className="grid-2">
@@ -182,7 +222,11 @@ export function ReviewDetailPage() {
       <ConfirmDialog
         open={approveOpen}
         title="تأكيد الموافقة على التسليم"
-        message="سيتم اعتماد الطلب كمُسلَّم وإرسال الحالة 'تم التسليم' إلى EasyOrders. هذا الإجراء لا يمكن التراجع عنه من النظام."
+        message={
+          partial
+            ? `سيتم اعتماد الطلب كمُسلَّم مع رجوع ${review.returnedParcels.length} طرد (يتشال ${formatMoney(review.returnedValue)})${addShippingFee ? ' وإضافة رسوم الشحن على العميل' : ''}، وإرسال «تم التسليم» إلى EasyOrders. لا يمكن التراجع عنه من النظام.`
+            : "سيتم اعتماد الطلب كمُسلَّم وإرسال الحالة 'تم التسليم' إلى EasyOrders. هذا الإجراء لا يمكن التراجع عنه من النظام."
+        }
         confirmLabel="موافقة"
         loading={approving}
         onClose={() => setApproveOpen(false)}

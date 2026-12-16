@@ -87,6 +87,7 @@ export function ReviewsPage() {
                     <td>
                       <div className="badge-stack">
                         <ReviewStatusBadge status={r.status} />
+                        {r.kind === 'partial' && <span className="badge badge--warning">تسليم جزء</span>}
                         <SourceStatusBadge status={r.order?.sourceStatus} />
                         <DeliveryStatusBadge status={r.order?.deliveryStatus} />
                         {r.status === 'approved' && <ReviewSyncBadge status={r.syncStatus} />}

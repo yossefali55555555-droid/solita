@@ -481,18 +481,20 @@ export async function warehouseScan(admin, code) {
   if (!order.labels?.printedAt || !order.parcels?.some((p) => p.n === parsed.n) || parsed.total !== order.labels.total) {
     return { ...block('بوليصة قديمة أو غير مطبوعة لهذا الطلب'), order: brief() };
   }
-  if (!WAREHOUSE_STATUSES.includes(order.deliveryStatus)) {
+  const parcel = order.parcels.find((p) => p.n === parsed.n);
+  // Feature 2-2: a parcel the customer handed back in a partial delivery comes back from a delivered order.
+  const partialReturn = order.deliveryStatus === 'delivered' && Boolean(parcel.returnedAt);
+  if (!WAREHOUSE_STATUSES.includes(order.deliveryStatus) && !partialReturn) {
     return { ...block('هذا الطلب ليس مرتجعًا — لا تُدخله المخزن من هنا'), order: brief() };
   }
-  const parcel = order.parcels.find((p) => p.n === parsed.n);
   if (parcel.warehouseAt) return { kind: 'mine', message: `الطرد ${parsed.n} من ${parsed.total} وصل المخزن بالفعل`, order: brief() };
   if (!parcel.pickedUpAt) return { kind: 'mine', message: `الطرد ${parsed.n} من ${parsed.total} لم يخرج من المخزن أصلًا`, order: brief() };
 
   const now = new Date();
   const updated = await Order.findOneAndUpdate(
-    { _id: order._id, deliveryStatus: { $in: WAREHOUSE_STATUSES } },
+    { _id: order._id, deliveryStatus: partialReturn ? 'delivered' : { $in: WAREHOUSE_STATUSES } },
     { $set: { 'parcels.$[p].warehouseAt': now, 'parcels.$[p].warehouseBy': admin._id } },
-    { arrayFilters: [{ 'p.n': parsed.n, 'p.warehouseAt': null }], returnDocument: 'after' },
+    { arrayFilters: [{ 'p.n': parsed.n, 'p.warehouseAt': null, ...(partialReturn ? { 'p.returnedAt': { $ne: null } } : {}) }], returnDocument: 'after' },
   ).lean();
   if (!updated) throw conflict();
   await recordEvent({
@@ -502,7 +504,7 @@ export async function warehouseScan(admin, code) {
     metadata: { parcel: parsed.n, total: parsed.total, courier: order.assignedTo?._id },
   });
   const progress = parcelProgress(updated);
-  const out = updated.parcels.filter((p) => p.pickedUpAt && !p.warehouseAt).length;
+  const out = updated.parcels.filter((p) => p.pickedUpAt && !p.warehouseAt && (!partialReturn || p.returnedAt)).length;
   return {
     kind: 'ok',
     message: out

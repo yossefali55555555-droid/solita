@@ -7,6 +7,8 @@ import { useToast } from '../../components/Toast.jsx';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { FAILURE_REASON_LABELS, PAYMENT_STATUS_LABELS, label } from '../../utils/labels.js';
+import { PartialDeliveryFields } from './PartialDeliveryFields.jsx';
+import { emptyPartial, partialPayload } from './partialDelivery.js';
 import { formatDateTime, formatMoney, isValidMoneyInput, minorToInput, toAsciiDigits, orderNumber } from '../../utils/format.js';
 import { QrScanner } from '../../features/labels/QrScanner.jsx';
 import { orderStatusMessage, whatsappLink } from '../../features/whatsapp/whatsapp.js';
@@ -61,6 +63,8 @@ export function CourierOrderPage() {
   const [fail, setFail] = useState({ reason: '', note: '' });
   const [parcelCode, setParcelCode] = useState('');
   const [deliver, setDeliver] = useState({ collectedAmount: '', note: '', proofReference: '' });
+  const [partial, setPartial] = useState(emptyPartial);
+  const [partialAmount, setPartialAmount] = useState(null); // new amount to collect (feature 2-2)
   const [formError, setFormError] = useState('');
   const [submittedMessage, setSubmittedMessage] = useState('');
 
@@ -99,13 +103,17 @@ export function CourierOrderPage() {
   const [submitDelivery, submitting] = useAction(async (expected) => {
     setFormError('');
     const amount = deliver.collectedAmount.trim();
-    if (expected > 0 && !isValidMoneyInput(amount)) return setFormError('أدخل المبلغ الذي حصّلته من العميل');
+    const part = partialPayload(partial);
+    if (part.error) return setFormError(part.error);
+    const due = part.partial && partialAmount !== null ? partialAmount : expected;
+    if (due > 0 && !isValidMoneyInput(amount)) return setFormError('أدخل المبلغ الذي حصّلته من العميل');
     try {
       const res = await api.post(`/courier/orders/${id}/delivery-report`, {
-        collectedAmount: amount || undefined,
+        collectedAmount: due > 0 ? amount : amount || undefined,
         note: deliver.note.trim() || undefined,
         proofReference: deliver.proofReference.trim() || undefined,
         parcelCode: parcelCode || undefined,
+        partial: part.partial,
       });
       setDeliverOpen(false);
       setSubmittedMessage(res.message);
@@ -126,6 +134,7 @@ export function CourierOrderPage() {
   const held = parcels.filter((p) => p.pickedUpAt && !p.warehouseAt).length;
   const needsScan = hasLabels && order.deliveryStatus === 'out_for_delivery';
   const scanMissing = needsScan && !parcelCode;
+  const dueNow = partial.on && partialAmount !== null ? partialAmount : expected;
   const waUrl = whatsappLink(c.phone, orderStatusMessage(order, user?.name));
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${c.address || ''} ${c.government || ''}`)}`;
 
@@ -149,7 +158,10 @@ export function CourierOrderPage() {
         <div className="alert alert--info">تم إرسال الطلب للمراجعة. بانتظار موافقة المشرف.</div>
       )}
       {order.deliveryStatus === 'delivered' && (
-        <div className="alert alert--success">تمت موافقة المشرف على التسليم.</div>
+        <div className="alert alert--success">
+          تمت موافقة المشرف على التسليم.
+          {order.partialDelivery?.parcels?.length > 0 && ` (تسليم جزء: رجع ${order.partialDelivery.parcels.length} طرد، سلّمهم للمخزن)`}
+        </div>
       )}
       {order.deliveryStatus === 'returned' && (
         <div className="alert alert--warning">اعتمد المشرف هذا الطلب كمرتجع. أعد المنتج للإدارة.</div>
@@ -212,7 +224,7 @@ export function CourierOrderPage() {
                 <li key={p.n}>
                   <span className="mono" dir="ltr">{p.n}/{parcels.length}</span> — {p.content}{' '}
                   <span className={`small ${p.pickedUpAt && !p.warehouseAt ? 'text-success' : 'muted'}`}>
-                    {p.warehouseAt ? '(في المخزن)' : p.pickedUpAt ? '(معك)' : '(لم يُمسح بعد)'}
+                    {p.warehouseAt ? '(في المخزن)' : p.returnedAt ? '(رجع من العميل، معك)' : p.pickedUpAt ? '(معك)' : '(لم يُمسح بعد)'}
                   </span>
                 </li>
               ))}
@@ -261,6 +273,8 @@ export function CourierOrderPage() {
                 setFormError('');
                 setDeliver({ collectedAmount: expected ? minorToInput(expected) : '', note: '', proofReference: '' });
                 setParcelCode('');
+                setPartial(emptyPartial());
+                setPartialAmount(null);
                 setDeliverOpen(true);
               }}
             >
@@ -333,8 +347,20 @@ export function CourierOrderPage() {
       >
         {needsScan && <ParcelScanField order={order} value={parcelCode} onChange={setParcelCode} />}
         <p>سيتم إرسال التأكيد للمشرف للمراجعة. لن يُعتبر الطلب مُسلّماً إلا بعد موافقته.</p>
-        {expected > 0 && (
-          <Field label="المبلغ المحصّل من العميل (ج.م)" required hint={`المطلوب: ${formatMoney(expected)}`}>
+        {hasLabels && (
+          <PartialDeliveryFields
+            order={order}
+            value={partial}
+            onChange={setPartial}
+            photosEnabled={data.photosEnabled}
+            onAmount={(v) => {
+              setPartialAmount(v);
+              setDeliver((d) => ({ ...d, collectedAmount: minorToInput(v ?? expected) }));
+            }}
+          />
+        )}
+        {dueNow > 0 && (
+          <Field label="المبلغ المحصّل من العميل (ج.م)" required hint={`المطلوب: ${formatMoney(dueNow)}`}>
             {(fid) => (
               <input
                 id={fid}
