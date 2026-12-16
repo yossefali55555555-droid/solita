@@ -15,6 +15,8 @@ const LEVELS = {
 
 /** Small badge for lists. Shows nothing for brand-new customers. */
 export function CustomerRiskBadge({ history }) {
+  // Feature 2: blacklisted phone (unjustified refusal before): red, always shown.
+  if (history?.blacklisted) return <Badge tone="danger" title="رفض الاستلام دون سبب قبل كده">قائمة سودا</Badge>;
   if (!history || history.level === 'new') return null;
   const l = LEVELS[history.level];
   return (
@@ -32,6 +34,7 @@ export function CustomerRecordCard({ history }) {
       <p>
         <Badge tone={l.tone}>{l.text}</Badge> <span className="muted">{l.hint}</span>
       </p>
+      {history.blacklisted && <p><Badge tone="danger">قائمة سودا</Badge> <span className="muted">الرقم ده رفض الاستلام من غير سبب قبل كده.</span></p>}
       <DefinitionList
         items={[
           ['طلبات سابقة', history.previous],

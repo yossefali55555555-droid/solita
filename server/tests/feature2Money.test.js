@@ -259,6 +259,13 @@ describe('refunds owed', () => {
     expect((await adminApi.post(`/api/admin/orders/${order._id}/refund-done`, {})).status).toBe(409);
   });
 
+  it('a paid order cancelled before feature 2 went live is not flagged (no burst of old emails)', async () => {
+    const order = await createOrder({ payment_method: 'visa', status: 'paid' });
+    await Order.updateOne({ _id: order._id }, { $set: { deliveryStatus: 'cancelled', 'cancellation.at': new Date(Date.now() - 30 * DAY) } });
+    await ledgerFrom(new Date(Date.now() - DAY));
+    expect((await flagPaidCancellations()).flagged).toBe(0);
+  });
+
   it('a cancelled test order is never flagged', async () => {
     const order = await createOrder({ payment_method: 'visa', status: 'paid' });
     await Order.updateOne({ _id: order._id }, { $set: { deliveryStatus: 'cancelled', isTest: true } });

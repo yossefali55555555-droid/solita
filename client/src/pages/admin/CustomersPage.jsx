@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, PageHeader, Pagination } from '../../components/ui.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { MetaExportModal } from '../../features/customers/MetaExportModal.jsx';
+import { BlacklistCard } from '../../features/customers/BlacklistCard.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import { useAsync, useDebouncedValue } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
@@ -40,6 +41,7 @@ export function CustomersPage() {
         actions={canExport && <Button variant="secondary" onClick={() => setExportOpen(true)}>تصدير لميتا</Button>}
       />
       {canExport && <MetaExportModal open={exportOpen} onClose={() => setExportOpen(false)} />}
+      <BlacklistCard canEdit={perms.can('customers', 'edit')} />
       <Card>
         <div className="filters">
           <input

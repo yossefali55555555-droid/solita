@@ -66,8 +66,12 @@ export async function applyNoShowFee(admin, orderId) {
  * money back. Flag it once (conditional update) and email the owner.
  */
 export async function flagPaidCancellations({ limit = 20 } = {}) {
+  // Only orders cancelled since feature 2 went live (the first db:init after the deploy):
+  // older cancellations were handled by hand and must not send a burst of emails.
+  const { ledgerStartAt } = await getCourierFees();
   const due = await Order.find({
     deliveryStatus: 'cancelled',
+    $or: [{ 'cancellation.at': { $gte: ledgerStartAt } }, { 'cancellation.at': null, updatedAt: { $gte: ledgerStartAt } }],
     paymentStatus: 'paid',
     isTest: { $ne: true },
     'refundDue.at': null,

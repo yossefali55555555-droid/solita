@@ -20,7 +20,7 @@ import { FULL_VIEWER } from './visibilityService.js';
  */
 
 const ORDER_FIELDS =
-  'easyOrdersId easyOrdersShortId customer.name customer.government customer.area customer.address customer.notes totalAmount currency paymentMethod sourceStatus deliveryStatus deliveryAttempts assignedTo returnInfo sync cod labels.printedAt parcels isDemo updatedAt createdAt';
+  'easyOrdersId easyOrdersShortId customer.name customer.government customer.area customer.address customer.notes totalAmount currency paymentMethod sourceStatus deliveryStatus deliveryAttempts assignedTo returnInfo sync cod labels.printedAt parcels amountAdjustments isDemo updatedAt createdAt';
 
 /** Failed attempts waiting for a decision (the «المرتجعات» page, pending tab). */
 export const PENDING_RETURNS = { deliveryStatus: 'failed' };

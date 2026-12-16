@@ -22,7 +22,8 @@ import { forbidden, notFound } from '../utils/errors.js';
 import { hasDangerous, isAdmin } from '../services/permissionService.js';
 import { lastEditors } from '../services/activityService.js';
 import { serializeFor } from '../services/visibilityService.js';
-import { OrderEvent } from '../models/index.js';
+import { Order, OrderEvent } from '../models/index.js';
+import { REFUNDS_OPEN } from '../services/orderMoneyService.js';
 
 // ---------- Overview ----------
 export async function overview(req, res) {
@@ -249,7 +250,8 @@ export async function processDue(_req, res) {
 
 // ---------- Cash ----------
 export async function cashOverview(_req, res) {
-  res.json(await cash.cashOverview());
+  const [overview, refundsDue] = await Promise.all([cash.cashOverview(), Order.countDocuments(REFUNDS_OPEN)]);
+  res.json({ ...overview, refundsDue }); // feature 2: refunds owed to customers (tab count)
 }
 
 export async function resetCash(req, res) {

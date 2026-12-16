@@ -11,6 +11,7 @@ import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js'
 import { useAction } from '../../hooks/useAsync.js';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { QrScanner } from '../../features/labels/QrScanner.jsx';
+import { useToast } from '../../components/Toast.jsx';
 
 const SCAN_TONE = { ok: 'success', mine: 'info', block: 'danger' };
 
@@ -60,8 +61,31 @@ const TABS = [
   { value: 'returned', label: 'مرتجعات معتمدة' },
 ];
 
+/** Feature 2: «رسوم الغياب» — the customer confirmed and was not there; the owner approves the extra shipping. */
+function NoShowFeeButton({ order, onDone }) {
+  const toast = useToast();
+  const applied = order.amountAdjustments?.some((a) => a.key === `no_show:${order.lastAttempt?._id}`);
+  const [apply, applying] = useAction(async () => {
+    try {
+      const res = await api.post(`/admin/orders/${order._id}/no-show-fee`);
+      toast.success(`اتضافت رسوم الغياب (+${formatMoney(res.fee)}). اطبع بوليصة جديدة قبل المحاولة الجاية.`);
+      onDone();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  });
+  if (order.lastAttempt?.reason !== 'no_show_after_confirmation') return null;
+  if (applied) return <span className="muted small">رسوم الغياب اتطبقت</span>;
+  return (
+    <Button size="sm" variant="secondary" loading={applying} onClick={apply}>
+      تطبيق رسوم الغياب
+    </Button>
+  );
+}
+
 export function ReturnsPage() {
-  const canEdit = usePermissions().can('warehouse', 'edit');
+  const perms = usePermissions();
+  const canEdit = perms.can('warehouse', 'edit');
   const [params, setParams] = useSearchParams();
   const status = params.get('status') || 'pending';
   const page = params.get('page') || '1';
@@ -169,6 +193,7 @@ export function ReturnsPage() {
                               تأكيد المرتجع
                             </Button>
                           )}
+                          {canEdit && perms.isAdmin && <NoShowFeeButton order={o} onDone={() => reload({ silent: true })} />}
                           <Link className="btn btn--secondary btn--sm" to={`/admin/orders/${o._id}`}>
                             إعادة المحاولة
                           </Link>
