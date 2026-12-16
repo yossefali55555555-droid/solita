@@ -144,6 +144,7 @@ export const EVENT_LABELS = {
   refund_done: 'تم رد الفلوس للعميل',
   customer_blacklisted: 'رقم العميل اتحط في القائمة السودا',
   partial_delivery_applied: 'تسليم جزء: اتشال تمن الطرود اللي رجعت',
+  wrong_item_checked: 'اتراجع «منتج غلط» (غلطة تجهيز)',
   customer_email_sent: 'رسالة بريد للعميل بالحالة',
   cancel_requested: 'العميل طلب إلغاء الطلب',
   cancel_request_dismissed: 'إغلاق طلب الإلغاء دون إلغاء الطلب',

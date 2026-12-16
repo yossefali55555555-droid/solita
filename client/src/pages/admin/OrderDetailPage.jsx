@@ -378,7 +378,7 @@ export function OrderDetailPage() {
           {order.partialDelivery.photo && (
             <>
               {' '}
-              <a href={`/api/admin/order-photos/${order.partialDelivery.photo}`} target="_blank" rel="noopener noreferrer">صورة العيب</a>
+              <a href={`/api/admin/order-photos/${order.partialDelivery.photo}`} target="_blank" rel="noopener noreferrer">الصورة</a>
             </>
           )}
           {order.partialDelivery.shippingFeeByHand && (

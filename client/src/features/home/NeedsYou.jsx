@@ -13,11 +13,12 @@ export function NeedsYou({ stats }) {
   const missed = useAsync(() => quietly(perms.can('missedOrders'), '/admin/missed-orders', { limit: 1 }), []);
   const storefront = useAsync(() => quietly(perms.can('storefront'), '/admin/storefront/summary'), []);
 
-  const { orders, sync, pendingReviews, cash } = stats;
+  const { orders, sync, pendingReviews, cash, wrongItems } = stats;
   // `count` is undefined when the user may not see that figure.
   const rows = [
     { section: 'reviews', title: 'مراجعة التسليم', hint: 'المندوب أكد التسليم ومستني الموافقة', count: pendingReviews, to: '/admin/reviews', action: 'راجع' },
     { section: 'warehouse', title: 'رفض ومرتجعات', hint: 'محاولات فشلت ومحتاجة قرار', count: orders?.failed, to: '/admin/returns', action: 'افتح' },
+    { section: 'warehouse', title: 'اتبعت منتج غلط', hint: 'العميل رجّعه في تسليم جزء، راجع التجهيز', count: wrongItems, to: '/admin/returns#wrong', action: 'راجع' },
     { section: 'cash', title: 'فلوس لازم ترجع لعملاء', hint: 'طلبات مدفوعة أونلاين واتلغت أو رجع منها جزء', count: cash?.refundsDue, to: '/admin/cash?tab=refunds', action: 'شوف' },
     { section: 'orders', title: 'طلبات من غير مندوب', hint: 'محتاجة تتعيّن', count: orders?.unassigned, to: '/admin/orders?courier=unassigned', action: 'عيّن' },
     { section: 'missedOrders', title: 'مشكلة وقت الطلب', hint: 'عملاء لسه ما اتواصلناش معاهم', count: missed.data?.counts?.open, to: '/admin/missed-orders', action: 'تواصل' },

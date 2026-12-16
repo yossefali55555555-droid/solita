@@ -2,6 +2,7 @@ import * as ledger from '../services/courierLedgerService.js';
 import * as money from '../services/orderMoneyService.js';
 import { BlacklistEntry, Order } from '../models/index.js';
 import * as photos from '../services/orderPhotoService.js';
+import { listWrongItems, markWrongItemChecked } from '../services/partialDeliveryService.js';
 
 // Feature 2: courier fees and balances, refunds owed, the blacklist (administrator side).
 
@@ -68,4 +69,13 @@ export async function deleteOrderPhoto(req, res) {
 
 export async function deleteOlderOrderPhotos(req, res) {
   res.json(await photos.deleteOlderOrderPhotos(req.user, req.valid.body.days));
+}
+
+// Feature 2-2: «منتج غلط» returned in a partial delivery.
+export async function wrongItems(_req, res) {
+  res.json({ items: await listWrongItems() });
+}
+
+export async function wrongItemChecked(req, res) {
+  res.json(await markWrongItemChecked(req.user, req.valid.params.id));
 }

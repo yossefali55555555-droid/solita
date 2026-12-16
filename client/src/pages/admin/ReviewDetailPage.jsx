@@ -17,7 +17,7 @@ import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { label, SOURCE_STATUS_LABELS, SYNC_OP_LABELS } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
-import { PARTIAL_REASONS } from '../courier/partialDelivery.js';
+import { FEE_REASONS, PARTIAL_REASONS, PHOTO_REASONS } from '../courier/partialDelivery.js';
 
 export function ReviewDetailPage() {
   const canEdit = usePermissions().can('reviews', 'edit');
@@ -146,12 +146,15 @@ export function ReviewDetailPage() {
           )}
           {review.photo ? (
             <a className="partial-review__photo" href={`/api/admin/order-photos/${review.photo}`} target="_blank" rel="noopener noreferrer">
-              <img src={`/api/admin/order-photos/${review.photo}`} alt="صورة العيب" loading="lazy" />
+              <img src={`/api/admin/order-photos/${review.photo}`} alt="صورة من عند العميل" loading="lazy" />
             </a>
           ) : (
-            review.partialReason === 'defect' && <p className="muted small">الصورة اتمسحت.</p>
+            PHOTO_REASONS.includes(review.partialReason) && <p className="muted small">الصورة اتمسحت.</p>
           )}
-          {canEdit && review.status === 'pending' && review.partialReason === 'other' && (
+          {review.partialReason === 'wrong_item' && (
+            <div className="alert alert--warning small">المنتج اتبعت غلط: ده غلط عندنا في التجهيز، ومفيش رسوم على العميل. بعد الموافقة هيظهر في «محتاجك» لحد ما تراجعه.</div>
+          )}
+          {canEdit && review.status === 'pending' && FEE_REASONS.includes(review.partialReason) && (
             <label className="checkbox">
               <input type="checkbox" checked={addShippingFee} onChange={(e) => setAddShippingFee(e.target.checked)} />
               <span>إضافة رسوم الشحن على العميل (شحن الأوردر، أو 65 لو كان مجاني)</span>

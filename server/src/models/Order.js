@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { DELIVERY_STATUSES, FAILURE_REASONS } from '../constants/statuses.js';
+import { DELIVERY_STATUSES, FAILURE_REASONS, PARTIAL_REASONS } from '../constants/statuses.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -183,7 +183,7 @@ const orderSchema = new mongoose.Schema(
     // Feature 2-2: the customer kept part of the order (approved partial delivery).
     partialDelivery: {
       parcels: { type: [Number], default: undefined },
-      reason: { type: String, enum: ['size', 'defect', 'other'] },
+      reason: { type: String, enum: PARTIAL_REASONS },
       note: { type: String, maxlength: 500 },
       value: { type: Number }, // piasters taken off the order for the returned parcels
       shippingFeeAdded: { type: Number }, // piasters, only when the owner chose to charge it (reason «other»)
@@ -191,6 +191,9 @@ const orderSchema = new mongoose.Schema(
       photo: { type: ObjectId, ref: 'OrderPhoto' },
       review: { type: ObjectId, ref: 'DeliveryReview' },
       at: { type: Date },
+      // «منتج غلط»: the administrator checked how it happened («اتراجعت»); until then it shows in «محتاجك».
+      checkedAt: { type: Date },
+      checkedBy: { type: ObjectId, ref: 'User' },
     },
     sourceConflict: {
       active: { type: Boolean, default: false },

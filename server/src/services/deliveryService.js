@@ -11,6 +11,7 @@ import { FULL_VIEWER } from './visibilityService.js';
 import { extraShippingFee, getCourierFees, recordVisit } from './courierLedgerService.js';
 import { blacklistFromRefusal } from './orderMoneyService.js';
 import { applyApprovedPartial, planPartial } from './partialDeliveryService.js';
+import { PARTIAL_FEE_REASONS, PARTIAL_PHOTO_REASONS } from '../constants/statuses.js';
 import { attachPhoto, claimPhoto } from './orderPhotoService.js';
 import { blobConfigured } from './blobService.js';
 
@@ -216,7 +217,9 @@ export async function submitDeliveryReport(courier, orderId, { collectedAmount, 
   const scanned = assertParcelScan(order, parcelCode);
   // Feature 2-2: a partial delivery takes the returned parcels' value off what is collected.
   const plan = partial ? await planPartial(order, partial.parcels) : null;
-  if (partial?.reason === 'defect' && !partial.photoId) throw badRequest('صورة العيب إجبارية لما السبب «عيب صناعة»', 'PHOTO_REQUIRED');
+  if (partial && PARTIAL_PHOTO_REASONS.includes(partial.reason) && !partial.photoId) {
+    throw badRequest('الصورة إجبارية لما السبب عيب أو منتج غلط', 'PHOTO_REQUIRED');
+  }
   const photo = partial ? await claimPhoto(courier, order._id, partial.photoId) : null;
   const expected = plan ? plan.expectedAfter : order.cod?.expectedAmount || 0; // feature 2: a prepaid order may carry a no-show fee
   if (expected > 0 && (collectedAmount === undefined || collectedAmount === null)) {
@@ -353,8 +356,8 @@ export async function approveReview(admin, reviewId, { addShippingFee = false } 
   if (!review) throw notFound('تقرير التسليم غير موجود');
   assertNotSelfReview(admin, review);
   if (review.status !== 'pending') throw conflict('تمت مراجعة هذا التقرير بالفعل', 'ALREADY_REVIEWED');
-  if (addShippingFee && !(review.kind === 'partial' && review.partialReason === 'other')) {
-    throw unprocessable('رسوم الشحن تتضاف بس على تسليم جزء سببه «سبب آخر»', 'FEE_NOT_ALLOWED');
+  if (addShippingFee && !(review.kind === 'partial' && PARTIAL_FEE_REASONS.includes(review.partialReason))) {
+    throw unprocessable('رسوم الشحن تتضاف بس لما سبب الرجوع من العميل (غيّر رأيه، فلوسه مش مكفية، سبب آخر)', 'FEE_NOT_ALLOWED');
   }
 
   const now = new Date();

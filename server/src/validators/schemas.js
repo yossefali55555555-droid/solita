@@ -3,6 +3,7 @@ import {
   DELIVERY_STATUSES,
   EXPENSE_CATEGORIES,
   FAILURE_REASONS,
+  PARTIAL_REASONS,
   PREP_STAGES,
   RETURN_SYNC_STATUSES,
   REMITTANCE_STATUSES,
@@ -172,7 +173,7 @@ export const deliveryReportBody = z.strictObject({
   partial: z
     .strictObject({
       parcels: z.array(z.number().int().min(1).max(200)).min(1, 'اختار الطرود اللي رجعت').max(50),
-      reason: z.enum(['size', 'defect', 'other'], { message: 'اختار سبب الرجوع' }),
+      reason: z.enum(PARTIAL_REASONS, { message: 'اختار سبب الرجوع' }),
       note: trimmed(500).optional(),
       photoId: objectId.optional(),
     })
