@@ -20,6 +20,7 @@ import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { FAILURE_REASON_LABELS, PAYMENT_STATUS_LABELS, PREP_STAGES, SOURCE_STATUS_LABELS, label } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
+import { PARTIAL_REASONS } from '../courier/partialDelivery.js';
 import { PrintPortal } from '../../features/labels/LabelSheets.jsx';
 import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
 import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButtons.jsx';
@@ -362,6 +363,30 @@ export function OrderDetailPage() {
       )}
       {order.refundDue?.resolvedAt && (
         <div className="alert alert--info" role="status">اترد للعميل {formatMoney(order.refundDue.amount)} في {formatDateTime(order.refundDue.resolvedAt)}.</div>
+      )}
+      {order.partialDelivery?.parcels?.length > 0 && (
+        <div className="alert alert--warning" role="status">
+          <strong>تسليم جزء:</strong> رجع {order.partialDelivery.parcels.length} طرد (
+          <span className="mono" dir="ltr">{order.partialDelivery.parcels.map((n) => `${n}/${order.parcels?.length || '?'}`).join('، ')}</span>
+          ) · {PARTIAL_REASONS[order.partialDelivery.reason] || order.partialDelivery.reason}
+          {order.partialDelivery.note ? ` (${order.partialDelivery.note})` : ''} · اتشال {formatMoney(order.partialDelivery.value)}.{' '}
+          {(() => {
+            const back = (order.parcels || []).filter((p) => p.returnedAt);
+            const inStore = back.filter((p) => p.warehouseAt).length;
+            return inStore === back.length ? 'الطرود اللي رجعت وصلت المخزن.' : `لسه ${back.length - inStore} طرد مع المندوب.`;
+          })()}
+          {order.partialDelivery.photo && (
+            <>
+              {' '}
+              <a href={`/api/admin/order-photos/${order.partialDelivery.photo}`} target="_blank" rel="noopener noreferrer">صورة العيب</a>
+            </>
+          )}
+          {order.partialDelivery.shippingFeeByHand && (
+            <div>
+              <strong>على العميل رسوم شحن {formatMoney(order.partialDelivery.shippingFeeAdded)}، تتحصّل يدويًا</strong> (مش مع المندوب).
+            </div>
+          )}
+        </div>
       )}
       {order.amountAdjustments?.length > 0 && (
         <div className="alert alert--info" role="status">

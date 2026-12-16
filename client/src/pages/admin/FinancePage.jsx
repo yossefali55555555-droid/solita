@@ -274,7 +274,7 @@ export function FinancePage() {
               label="المبيعات (طلبات مُسلَّمة)"
               value={formatMoney(s.sales.amount)}
               tone="info"
-              hint={`${formatNumber(s.sales.deliveredOrders)} طلب`}
+              hint={`${formatNumber(s.sales.deliveredOrders)} طلب · صافي بعد تسليم الجزء والرسوم الإضافية`}
             />
             <StatCard label="المصروفات" value={formatMoney(s.expenses.total)} tone="warning" hint={`${formatNumber(s.expenses.count)} فاتورة`} />
             {s.netProfit !== undefined && <StatCard label="صافي الربح" value={formatMoney(s.netProfit)} tone={s.netProfit >= 0 ? 'success' : 'danger'} />}

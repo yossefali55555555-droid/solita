@@ -1598,3 +1598,9 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
 .balance-parts dt { margin: 0; }
 .balance-parts dd { margin: 0; white-space: nowrap; font-weight: 600; }
 .balance-parts p { margin: 0; }
+
+/* Feature 2-2: partial delivery (courier form, review, order page) */
+.partial-box { border: 1px dashed var(--border, #d0d0d0); border-radius: 10px; padding: 0.75rem; margin: 0.75rem 0; display: grid; gap: 0.6rem; }
+.partial-photo input[type="file"] { max-width: 100%; }
+.partial-review__photo { display: inline-block; margin-top: 0.5rem; }
+.partial-review__photo img { max-width: 280px; max-height: 280px; border-radius: 8px; border: 1px solid var(--border, #d0d0d0); object-fit: contain; }
