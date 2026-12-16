@@ -13,6 +13,7 @@ import { listCustomerEmails } from './customerEmailService.js';
 import { parcelsAfterAssignment } from './labelService.js';
 import { attachCoupons } from './couponService.js';
 import { attachCustomerHistory } from './customerRiskService.js';
+import { blacklistEntryForOrder } from './orderMoneyService.js';
 import { addOrderNote, EasyOrdersError } from '../integrations/easyorders/client.js';
 import { logger } from '../utils/logger.js';
 
@@ -95,6 +96,7 @@ export async function getOrderForAdmin(orderId, viewer = FULL_VIEWER) {
   if (!order) throw notFound('الطلب غير موجود');
   await attachCoupons([order]);
   await attachCustomerHistory([order]);
+  const blacklist = await blacklistEntryForOrder(order);
   dropNormalizedPhone([order], viewer);
   const [reviews, syncOperations] = await Promise.all([
     DeliveryReview.find({ order: orderId })
@@ -105,7 +107,7 @@ export async function getOrderForAdmin(orderId, viewer = FULL_VIEWER) {
     SyncOperation.find({ order: orderId }).sort({ createdAt: -1 }).limit(50).lean(),
   ]);
   const customerEmails = await listCustomerEmails(orderId);
-  return { order, reviews, syncOperations, customerEmails };
+  return { order, reviews, syncOperations, customerEmails, blacklist };
 }
 
 // ---------------------------------------------------------------- assignment

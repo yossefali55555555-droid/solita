@@ -7,6 +7,7 @@ import * as s from '../validators/schemas.js';
 import * as auth from '../controllers/authController.js';
 import * as admin from '../controllers/adminController.js';
 import * as courier from '../controllers/courierController.js';
+import * as courierMoney from '../controllers/courierMoneyController.js';
 import * as webhook from '../controllers/webhookController.js';
 import * as storefront from '../controllers/storefrontController.js';
 import { pageStatsQuery, importMissedBody, listMissedQuery, updateMissedBody, bulkMissedBody, addCouponsBody, assignCouponBody, couponDatesBody, couponSettingsBody, importCouponsBody, listCartsQuery, updateFounderBody } from '../validators/storefront.js';
@@ -132,6 +133,16 @@ export function buildRouter() {
   a.post('/cash/remittances/:id/reopen', requirePermission('cash', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: s.reopenRemittanceBody }), admin.reopenRemittance);
   a.post('/cash/remittances/:id/cancel', requirePermission('cash', 'edit'), validate({ params: idParams, body: s.cancelRemittanceBody }), admin.cancelRemittance);
 
+  // Feature 2: courier visit fees and balances («دفعت له»), the no-show fee, refunds owed, the blacklist.
+  a.get('/cash/couriers', requirePermission('cash', 'view'), courierMoney.courierBalances);
+  a.patch('/cash/courier-fees', requirePermission('cash', 'edit', { adminOnlyAction: true }), validate({ body: s.courierFeesBody }), courierMoney.updateCourierFees);
+  a.get('/couriers/:id/ledger', requirePermission('cash', 'view'), id, courierMoney.courierLedger);
+  a.post('/couriers/:id/payouts', requirePermission('cash', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: s.payoutBody }), courierMoney.recordPayout);
+  a.post('/courier-visits/:id/void', requirePermission('cash', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: s.voidVisitBody }), courierMoney.voidVisit);
+  a.post('/orders/:id/no-show-fee', requirePermission('warehouse', 'edit', { adminOnlyAction: true }), id, courierMoney.applyNoShowFee);
+  a.post('/orders/:id/refund-done', requirePermission('cash', 'edit'), validate({ params: idParams, body: s.refundDoneBody }), courierMoney.refundDone);
+  a.get('/blacklist', requirePermission('customers', 'view'), courierMoney.listBlacklist);
+  a.post('/blacklist/:id/remove', requirePermission('customers', 'edit'), validate({ params: idParams, body: s.blacklistRemoveBody }), courierMoney.removeFromBlacklist);
   a.get('/labels', requirePermission('warehouse', 'view'), validate({ query: s.labelQueueQuery }), admin.labelQueue);
   a.get('/labels/view', requirePermission('warehouse', 'view', { fields: ['customerPhone'] }), validate({ query: s.getLabelsQuery }), admin.getLabels);
   a.post('/labels/print', requirePermission('warehouse', 'edit', { fields: ['customerPhone'] }), validate({ body: s.printLabelsBody }), admin.printLabels);

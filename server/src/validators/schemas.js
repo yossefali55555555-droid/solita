@@ -349,3 +349,17 @@ export const stepUpBody = z
 export const securityEmailBody = z.object({
   email: z.email('أدخل إيميلًا صحيحًا').max(200).transform((v) => v.trim().toLowerCase()),
 });
+
+// ---------------- Feature 2: courier fees, balances, refunds, blacklist ----------------
+export const courierFeesBody = z
+  .strictObject({ visitFee: moneyInput.optional(), freeShippingFee: moneyInput.optional() })
+  .refine((v) => v.visitFee !== undefined || v.freeShippingFee !== undefined, { message: 'اكتب المبلغ', path: ['visitFee'] });
+export const payoutBody = z.strictObject({
+  amount: moneyInput,
+  note: trimmed(500).optional(),
+  // The balance the screen showed, in piasters (compare-and-set).
+  expectBalance: z.number().int().min(-1_000_000_000).max(1_000_000_000).optional(),
+});
+export const voidVisitBody = z.strictObject({ reason: trimmed(500).min(3, 'اكتب سبب الإلغاء') });
+export const refundDoneBody = z.strictObject({ note: trimmed(500).optional() });
+export const blacklistRemoveBody = z.strictObject({ reason: trimmed(500).min(3, 'اكتب سبب الإزالة') });

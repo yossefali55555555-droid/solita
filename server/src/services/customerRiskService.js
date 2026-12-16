@@ -1,4 +1,5 @@
 import { NOT_TEST, Order } from '../models/Order.js';
+import { BlacklistEntry } from '../models/BlacklistEntry.js';
 
 /**
  * Delivery record of a customer (by normalized phone) built from Solita's own
@@ -53,12 +54,17 @@ export async function attachCustomerHistory(orders) {
       byPhone.set(r._id.phone, c);
     }
   }
+  const blacklisted = new Set(
+    phones.length ? (await BlacklistEntry.find({ active: true, phoneNormalized: { $in: phones } }).select('phoneNormalized').lean()).map((r) => r.phoneNormalized) : [],
+  );
   for (const o of orders) {
     const phone = o.customer?.phoneNormalized;
     const all = (phone && byPhone.get(phone)) || { delivered: 0, refused: 0, cancelled: 0, open: 0 };
     const c = { ...all };
     if (!o.isTest && phone) c[bucketOf(o.deliveryStatus)] = Math.max(0, c[bucketOf(o.deliveryStatus)] - 1);
     o.customerHistory = classifyCustomer(c);
+    // Feature 2: the phone is on the blacklist (unjustified refusal before): a red warning, never a block.
+    o.customerHistory.blacklisted = Boolean(phone && blacklisted.has(phone));
   }
   return orders;
 }

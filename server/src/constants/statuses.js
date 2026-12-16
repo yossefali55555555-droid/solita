@@ -108,6 +108,11 @@ export const FAILURE_REASONS = Object.freeze([
   'customer_refused',
   'payment_refused',
   'other',
+  // Feature 2: «رفض الاستلام دون سبب» puts the phone on the blacklist (never for a test order).
+  'refused_no_reason',
+  // Feature 2: the customer confirmed the appointment and was not there. The owner may then add the
+  // extra shipping fee (double shipping on the next attempt) from the returns page.
+  'no_show_after_confirmation',
 ]);
 
 export const EXPENSE_CATEGORIES = Object.freeze([

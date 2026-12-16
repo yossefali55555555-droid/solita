@@ -20,10 +20,17 @@ import { getConfig } from '../config/env.js';
 
 const CANCELLABLE_INTERNAL = ['new', 'assigned', 'out_for_delivery', 'failed'];
 
-function codExpected(order) {
-  if (!order.cod?.isCod) return 0;
-  if (['paid', 'refunded'].includes(order.paymentStatus)) return 0;
-  return order.totalAmount || 0;
+/**
+ * What the courier collects, in piasters. Feature 2: the EasyOrders total plus
+ * the order's own amount changes (partial return, no-show fee), never below
+ * zero. On a prepaid (or non cash) order only the extra fees are collected.
+ */
+export function codExpected(order) {
+  const adjustments = order.amountAdjustments || [];
+  const extras = adjustments.filter((a) => a.kind === 'no_show_fee').reduce((s, a) => s + a.amount, 0);
+  if (!order.cod?.isCod || ['paid', 'refunded'].includes(order.paymentStatus)) return Math.max(0, extras);
+  const all = adjustments.reduce((s, a) => s + a.amount, 0);
+  return Math.max(0, (order.totalAmount || 0) + all);
 }
 
 function buildSourceSet(n, now) {
@@ -185,7 +192,7 @@ async function markTestCouponOrder(order) {
   }
 }
 
-async function refreshCodExpectation(order) {
+export async function refreshCodExpectation(order) {
   if (order.cod?.remittance) return; // already part of a cash remittance: frozen
   const expected = codExpected(order);
   if (expected !== order.cod?.expectedAmount) {

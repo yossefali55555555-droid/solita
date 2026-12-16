@@ -18,6 +18,14 @@ const appSettingSchema = new mongoose.Schema(
     resetBy: { type: ObjectId, ref: 'User', default: null },
     // key "ticket_digest": the Cairo day (YYYY-MM-DD) of the last end-of-day ticket email, so a retried cron never sends it twice.
     lastDigestDate: { type: String, default: null },
+    // key "courier_fees" (feature 2): the courier's visit fee and the extra-shipping fee used when an
+    // order had free shipping, both integer piasters (null = the 65 EGP default). `ledgerStartAt` = the
+    // moment courier balances start counting (set once, the first time the ledger is read).
+    visitFee: { type: Number, default: null },
+    freeShippingFee: { type: Number, default: null },
+    ledgerStartAt: { type: Date, default: null },
+    // key "courier_weeks": the end of the last courier week the background job closed.
+    lastWeekEnd: { type: Date, default: null },
   },
   { timestamps: true },
 );

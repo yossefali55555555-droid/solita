@@ -30,6 +30,10 @@ import { Ticket } from './Ticket.js';
 import { TicketMessage } from './TicketMessage.js';
 import { TicketImage } from './TicketImage.js';
 import { CustomerEmail } from './CustomerEmail.js';
+import { CourierVisit } from './CourierVisit.js';
+import { CourierWeek } from './CourierWeek.js';
+import { CourierPayout } from './CourierPayout.js';
+import { BlacklistEntry } from './BlacklistEntry.js';
 
 export {
   publicUser,
@@ -65,6 +69,10 @@ export {
   TicketMessage,
   TicketImage,
   CustomerEmail,
+  CourierVisit,
+  CourierWeek,
+  CourierPayout,
+  BlacklistEntry,
 };
 
 export const allModels = [
@@ -100,4 +108,8 @@ export const allModels = [
   TicketMessage,
   TicketImage,
   CustomerEmail,
+  CourierVisit,
+  CourierWeek,
+  CourierPayout,
+  BlacklistEntry,
 ];

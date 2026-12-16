@@ -8,6 +8,8 @@ import { assignCouponOnDelivery } from './couponService.js';
 import { enqueueStatusSync, processOperation } from './syncService.js';
 import { assertParcelScan, assertReadyToStart } from './labelService.js';
 import { FULL_VIEWER } from './visibilityService.js';
+import { extraShippingFee, getCourierFees, recordVisit } from './courierLedgerService.js';
+import { blacklistFromRefusal } from './orderMoneyService.js';
 
 /**
  * Courier delivery workflow and mandatory supervisor approval.
@@ -104,7 +106,9 @@ export async function getCourierOrder(courier, orderId) {
     .select('status submittedAt reviewedAt rejectionReason courierNote collectedAmount submissionNumber')
     .lean();
   const attempts = (order.deliveryAttempts || []).filter((a) => String(a.courier) === String(courier._id));
-  return { order: { ...order, deliveryAttempts: attempts }, reviews, allowedActions: allowedCourierActions(order) };
+  // Feature 2: the extra fee the courier quotes after a no-show (double shipping on the next attempt).
+  const noShowFee = extraShippingFee(order, await getCourierFees());
+  return { order: { ...order, deliveryAttempts: attempts }, reviews, allowedActions: allowedCourierActions(order), noShowFee };
 }
 
 export function allowedCourierActions(order) {
@@ -188,7 +192,10 @@ export async function reportFailedAttempt(courier, orderId, { reason, note, parc
     reason: note || reason,
     metadata: { reason, ...(scanned ? { parcel: scanned.n } : {}) },
   });
-  return { order: updated };
+  // Feature 2: a failure reported at the door (after start + a parcel scan) is a paid visit.
+  const visit = order.deliveryStatus === 'out_for_delivery' ? await recordVisit({ courier, order, kind: 'failed' }) : null;
+  const blacklisted = reason === 'refused_no_reason' ? await blacklistFromRefusal(order, courier) : false;
+  return { order: updated, visitFee: visit?.fee ?? 0, blacklisted };
 }
 
 /**
@@ -201,7 +208,7 @@ export async function submitDeliveryReport(courier, orderId, { collectedAmount, 
     throw unprocessable('يجب بدء التوصيل قبل إرسال تأكيد التسليم', 'INVALID_TRANSITION');
   }
   const scanned = assertParcelScan(order, parcelCode);
-  const expected = order.cod?.isCod ? order.cod.expectedAmount || 0 : 0;
+  const expected = order.cod?.expectedAmount || 0; // feature 2: a prepaid order may carry a no-show fee
   if (expected > 0 && (collectedAmount === undefined || collectedAmount === null)) {
     throw badRequest('أدخل المبلغ الذي تم تحصيله من العميل', 'COLLECTED_AMOUNT_REQUIRED');
   }
@@ -263,7 +270,8 @@ export async function submitDeliveryReport(courier, orderId, { collectedAmount, 
       ...(scanned ? { parcel: scanned.n } : {}),
     },
   });
-  return { review, message: 'تم إرسال الطلب للمراجعة' };
+  const visit = await recordVisit({ courier, order, kind: 'delivered' });
+  return { review, visitFee: visit?.fee ?? 0, message: 'تم إرسال الطلب للمراجعة' };
 }
 
 // ---------------------------------------------------------------- supervisor review
