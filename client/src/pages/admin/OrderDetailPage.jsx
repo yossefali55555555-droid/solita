@@ -273,6 +273,17 @@ export function OrderDetailPage() {
     }
   });
 
+  // Feature 2: «تم الرد» on money owed back to a customer who paid online.
+  const [refundDone, refunding] = useAction(async () => {
+    try {
+      await api.post(`/admin/orders/${id}/refund-done`, {});
+      toast.success('اتسجل إن المبلغ رجع للعميل');
+      refresh();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  });
+
   const [ackConflict] = useAction(async () => {
     try {
       await api.post(`/admin/orders/${id}/conflict/acknowledge`);
@@ -284,7 +295,7 @@ export function OrderDetailPage() {
 
   if (detail.loading && !detail.data) return <LoadingState />;
   if (detail.error) return <ErrorState error={detail.error} onRetry={detail.reload} />;
-  const { order, reviews, syncOperations, customerEmails = [] } = detail.data;
+  const { order, reviews, syncOperations, customerEmails = [], blacklist } = detail.data;
   const c = order.customer || {};
   const stages = perms.danger('changeOrderStatus') ? stageOptions(order) : [];
   const mismatch = order.deliveryStatus === 'new' && order.sourceStatus === 'canceled';
@@ -330,6 +341,38 @@ export function OrderDetailPage() {
         <OrderSyncBadge state={order.sync?.state} />
       </div>
 
+      {blacklist && (
+        <div className="alert alert--danger" role="alert">
+          <strong>رقم العميل ده في القائمة السودا:</strong> {blacklist.reason}
+          {blacklist.order ? ` (طلب ${blacklist.order}، ${formatDateTime(blacklist.addedAt)})` : ''}. كلّمه قبل الشحن، ولو اتحلت المشكلة شيله من صفحة القائمة السودا.
+        </div>
+      )}
+      {order.refundDue?.at && !order.refundDue.resolvedAt && (
+        <div className="alert alert--danger row-between" role="alert">
+          <span>
+            <strong>لازم يرجع للعميل {formatMoney(order.refundDue.amount)}</strong>
+            {order.refundDue.reason === 'partial_return' ? ' (رجّع جزء من طلب مدفوع أونلاين)' : ' (طلب مدفوع أونلاين واتلغى)'}. بعد ما ترجّع الفلوس اضغط «تم الرد».
+          </span>
+          {perms.can('cash', 'edit') && (
+            <Button size="sm" loading={refunding} onClick={refundDone}>
+              تم الرد
+            </Button>
+          )}
+        </div>
+      )}
+      {order.refundDue?.resolvedAt && (
+        <div className="alert alert--info" role="status">اترد للعميل {formatMoney(order.refundDue.amount)} في {formatDateTime(order.refundDue.resolvedAt)}.</div>
+      )}
+      {order.amountAdjustments?.length > 0 && (
+        <div className="alert alert--info" role="status">
+          <strong>تعديلات على المبلغ المطلوب:</strong>
+          <ul className="simple-list small">
+            {order.amountAdjustments.map((a) => (
+              <li key={a.key}>{a.amount > 0 ? '+' : ''}{formatMoney(a.amount)} · {a.reason} · {formatDateTime(a.at)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {order.cancelRequest?.at && !order.cancelRequest.resolvedAt && order.deliveryStatus !== 'cancelled' && (
         <div className="alert alert--warning row-between" role="alert">
           <span>
@@ -533,9 +576,9 @@ export function OrderDetailPage() {
               ['الشحن', formatMoney(order.shippingFee)],
               ['الخصم', formatMoney(order.discount)],
               ['الإجمالي', <strong>{formatMoney(order.totalAmount)}</strong>],
-              order.cod?.isCod && ['النقدية المتوقعة', formatMoney(order.cod.expectedAmount)],
+              (order.cod?.isCod || order.cod?.expectedAmount > 0) && ['النقدية المتوقعة', formatMoney(order.cod.expectedAmount)],
               order.cod?.declaredAmount !== null && order.cod?.declaredAmount !== undefined && ['المبلغ المعلن من المندوب', formatMoney(order.cod.declaredAmount)],
-              order.cod?.isCod && ['التسوية النقدية', order.cod.remittance ? 'مضاف لتسوية' : 'لم تتم التسوية'],
+              (order.cod?.isCod || order.cod?.expectedAmount > 0) && ['التسوية النقدية', order.cod.remittance ? 'مضاف لتسوية' : 'لم تتم التسوية'],
             ]}
           />
         </Card>

@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { DELIVERY_STATUS_AR } from '../constants/activity.js';
-import { CashRemittance, CouponAssignment, DeliveryReview, Expense, Founder, MissedOrder, Order, StorefrontCart, User } from '../models/index.js';
+import { BlacklistEntry, CashRemittance, CourierVisit, CouponAssignment, DeliveryReview, Expense, Founder, MissedOrder, Order, StorefrontCart, User } from '../models/index.js';
 import { SiteSettings } from '../models/index.js';
 import { mergeWithDefaults } from '../validators/siteSettings.js';
 import { parseParcelCode } from './labelService.js';
@@ -169,6 +169,42 @@ on('POST /returns/scan', {
     const parsed = parseParcelCode(body.code);
     return { sentence: parsed ? `مسح طرد راجع بالمخزن للطلب ${parsed.number} (طرد ${parsed.n} من ${parsed.total})` : 'مسح طرد راجع بالمخزن' };
   },
+});
+
+// ---------------------------------------------------------------- feature 2: courier fees, refunds, blacklist
+const loadCourierName = (req) => pre(User, req.params.id, 'name');
+on('PATCH /cash/courier-fees', {
+  action: 'cash.courier_fees_changed',
+  severity: 'danger',
+  describe: ({ body }) => ({
+    sentence: ['تعديل أجور المناديب:', body.visitFee !== undefined && `أجر الزيارة ${egp(body.visitFee)}`, body.freeShippingFee !== undefined && `رسوم الشحن الإضافية للطلب المجاني ${egp(body.freeShippingFee)}`].filter(Boolean).join(' '),
+    after: { visitFee: body.visitFee, freeShippingFee: body.freeShippingFee },
+  }),
+});
+on('POST /couriers/:id/payouts', {
+  action: 'cash.courier_paid',
+  severity: 'danger',
+  load: loadCourierName,
+  describe: ({ body, pre: p, req }) => ({ sentence: withReason(`تسجيل دفع ${egp(body.amount)} للمندوب ${q(p?.name || '؟')}`, body.note), targets: [{ type: 'courier', id: req.params.id, label: p?.name }], after: { amount: body.amount } }),
+});
+on('POST /courier-visits/:id/void', {
+  action: 'cash.visit_voided',
+  severity: 'danger',
+  load: async (req) => {
+    const v = await pre(CourierVisit, req.params.id, 'courier order fee', null);
+    return v ? { v, courier: await pre(User, v.courier, 'name'), order: await pre(Order, v.order, 'easyOrdersShortId easyOrdersId') } : null;
+  },
+  describe: ({ body, pre: p }) => ({ sentence: withReason(`إلغاء أجر زيارة المندوب ${q(p?.courier?.name || '؟')} للطلب ${num(p?.order)} (${egp(p?.v?.fee)})`, body.reason), targets: p?.order ? [orderT(p.order, {})] : [] }),
+});
+on('POST /orders/:id/no-show-fee', { action: 'order.no_show_fee', severity: 'danger', load: loadOrder, describe: ({ pre: p, req, result }) => ({ sentence: `تطبيق رسوم الغياب على الطلب ${num(p)} (+${egp(result?.fee)})`, targets: [orderT(p, req)], after: { fee: result?.fee } }) });
+on('POST /orders/:id/refund-done', { action: 'order.refund_done', severity: 'danger', load: loadOrder, describe: ({ body, pre: p, req }) => ({ sentence: withReason(`تسجيل رد المبلغ لعميل الطلب ${num(p)}`, body.note), targets: [orderT(p, req)] }) });
+on('POST /blacklist/:id/remove', {
+  action: 'order.blacklist_removed',
+  load: async (req) => {
+    const e = await pre(BlacklistEntry, req.params.id, 'order', null);
+    return { order: e?.order ? await pre(Order, e.order, 'easyOrdersShortId easyOrdersId') : null };
+  },
+  describe: ({ body, pre: p }) => ({ sentence: withReason(`إزالة رقم عميل الطلب ${num(p?.order)} من القائمة السودا`, body.reason), targets: p?.order ? [orderT(p.order, {})] : [] }),
 });
 
 // ---------------------------------------------------------------- sync

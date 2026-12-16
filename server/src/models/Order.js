@@ -147,6 +147,36 @@ const orderSchema = new mongoose.Schema(
       reason: { type: String, maxlength: 1000 },
       easyOrdersStatus: { type: String, maxlength: 60 },
     },
+    // Feature 2: changes to the amount the courier collects, kept apart from the EasyOrders total
+    // (which every poll copies again). Collected = total + sum(amount), never below zero; on a
+    // prepaid order only the collectible extras (no-show fee) are collected. `key` = idempotency.
+    amountAdjustments: {
+      type: [
+        new mongoose.Schema(
+          {
+            kind: { type: String, enum: ['no_show_fee', 'partial_return'], required: true },
+            amount: { type: Number, required: true, validate: { validator: Number.isInteger, message: 'Money must be integer piasters' } },
+            reason: { type: String, maxlength: 500 },
+            by: { type: ObjectId, ref: 'User' },
+            at: { type: Date, default: Date.now },
+            key: { type: String, required: true, maxlength: 120 },
+          },
+          { _id: true },
+        ),
+      ],
+      default: undefined,
+    },
+    // Feature 2: the customer paid online and money must go back (order cancelled, or part returned).
+    // Set by the background job (cancelled) or by a partial delivery; closed by «تم الرد».
+    refundDue: {
+      amount: { type: Number, validate: { validator: (v) => v === undefined || v === null || Number.isInteger(v), message: 'Money must be integer piasters' } },
+      reason: { type: String, enum: ['cancelled_paid', 'partial_return'] },
+      at: { type: Date },
+      alertedAt: { type: Date },
+      resolvedAt: { type: Date },
+      resolvedBy: { type: ObjectId, ref: 'User' },
+      note: { type: String, maxlength: 500 },
+    },
     sourceConflict: {
       active: { type: Boolean, default: false },
       message: { type: String, maxlength: 500 },
@@ -250,6 +280,7 @@ orderSchema.index({ 'cod.remittance': 1, assignedTo: 1 });
 orderSchema.index({ dashboardHiddenAt: 1, createdAt: -1 });
 orderSchema.index({ 'labels.printedAt': 1, deliveryStatus: 1 });
 orderSchema.index({ 'labels.needsReprint': 1, deliveryStatus: 1 });
+orderSchema.index({ 'refundDue.resolvedAt': 1, 'refundDue.at': 1 }, { sparse: true });
 
 /** Spread into any query/$match that must ignore admin-marked test orders. */
 export const NOT_TEST = { isTest: { $ne: true } };

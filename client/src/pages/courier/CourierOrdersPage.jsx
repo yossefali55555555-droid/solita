@@ -58,7 +58,7 @@ export function CourierOrdersPage() {
                 </div>
                 <div className="order-card__bottom">
                   <strong>{formatMoney(o.totalAmount)}</strong>
-                  <span className="muted">{o.cod?.isCod ? 'تحصيل نقدي' : o.paymentMethod}</span>
+                  <span className="muted">{o.cod?.expectedAmount > 0 ? `تحصيل ${formatMoney(o.cod.expectedAmount)}` : o.paymentMethod}</span>
                   <DemoBadge show={o.isDemo} />
                 </div>
               </Link>

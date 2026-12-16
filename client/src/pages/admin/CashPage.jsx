@@ -11,6 +11,7 @@ import { usePermissions } from '../../features/auth/permissions.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { refreshNavCounts } from '../../features/nav/sections.js';
 import { api } from '../../services/api.js';
+import { CourierBalancesTab, RefundsTab } from '../../features/cash/CourierBalancesTab.jsx';
 import { DELIVERY_STATUS_LABELS, REMITTANCE_STATUS_LABELS, RESOLUTION_LABELS } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, isValidMoneyInput, minorToInput, toAsciiDigits, orderNumber } from '../../utils/format.js';
 
@@ -390,6 +391,8 @@ export function CashPage() {
             )}
           </Card>
         ) : null },
+          { key: 'balances', label: 'أرصدة المناديب', content: <CourierBalancesTab /> },
+          { key: 'refunds', label: o?.refundsDue ? `مبالغ للرد (${o.refundsDue})` : 'مبالغ للرد', content: <RefundsTab /> },
           { key: 'log', label: 'سجل التسويات', content: <>
       <Card title="سجل التسويات" padded={false}>
         <div className="filters filters--inset">

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { allModels, User } from '../models/index.js';
+import { ensureLedgerStart } from '../services/courierLedgerService.js';
 import { ensureSingleAdminIndex } from './migrations/moderatorsPhase1.js';
 
 /**
@@ -32,5 +33,7 @@ export async function initDatabase({ log = () => {} } = {}) {
     report.push({ collection: name, created, indexes: indexes.map((i) => i.name), ...(singleAdmin ? { singleAdmin } : {}) });
     log(`${created ? 'created ' : 'verified'} ${name} (${indexes.length} indexes)`);
   }
+  // Feature 2: courier balances count from the first db:init after the deploy (never earlier cash).
+  await ensureLedgerStart();
   return report;
 }

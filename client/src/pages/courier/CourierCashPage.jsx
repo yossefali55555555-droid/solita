@@ -5,6 +5,7 @@ import { RemittanceStatusBadge } from '../../components/StatusBadges.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
+import { CourierBalance } from '../../features/cash/CourierBalance.jsx';
 import { formatDateTime, formatMoney, isValidMoneyInput, minorToInput, toAsciiDigits, orderNumber } from '../../utils/format.js';
 
 export function CourierCashPage() {
@@ -36,10 +37,12 @@ export function CourierCashPage() {
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  const { summary, eligibleOrders, remittances } = data;
+  const { summary, eligibleOrders, remittances, position } = data;
 
   return (
     <>
+      {position && <CourierBalance position={position} courierView />}
+
       <section className="panel">
         <h2 className="panel__title">النقدية التي معك</h2>
         <p className="panel__amount">{formatMoney(summary.unremittedExpected)}</p>
@@ -60,7 +63,7 @@ export function CourierCashPage() {
       </section>
 
       <section className="panel">
-        <h2 className="panel__title">سجل التسليمات</h2>
+        <h2 className="panel__title">سجل التسويات (التسليمات)</h2>
         {!remittances.length ? (
           <EmptyState title="لا توجد تسليمات نقدية بعد" />
         ) : (

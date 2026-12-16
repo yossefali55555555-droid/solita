@@ -2,6 +2,7 @@ import { paginated, paginationParams } from '../utils/pagination.js';
 import * as delivery from '../services/deliveryService.js';
 import * as cash from '../services/cashService.js';
 import * as labels from '../services/labelService.js';
+import { courierPosition } from '../services/courierLedgerService.js';
 
 // All handlers use req.user (from the session) as the courier identity.
 
@@ -28,12 +29,13 @@ export async function deliveryReport(req, res) {
 }
 
 export async function cashSummary(req, res) {
-  const [summary, eligible, remittances] = await Promise.all([
+  const [summary, eligible, remittances, position] = await Promise.all([
     cash.courierCashSummary(req.user._id),
     cash.listEligibleOrders(req.user._id),
     cash.listRemittances({ courier: req.user._id }, { skip: 0, limit: 50 }),
+    courierPosition(req.user._id), // feature 2: «رصيدي» (fees, collected, weekly history)
   ]);
-  res.json({ summary, eligibleOrders: eligible, remittances: remittances.items });
+  res.json({ summary, eligibleOrders: eligible, remittances: remittances.items, position });
 }
 
 export async function declareRemittance(req, res) {

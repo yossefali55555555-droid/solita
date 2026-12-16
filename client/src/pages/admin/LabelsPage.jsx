@@ -133,7 +133,7 @@ export function LabelsPage() {
                       <div className="muted small">{o.customer?.government}</div>
                     </td>
                     <td>{o.parcelCount}</td>
-                    <td>{o.cod?.isCod ? formatMoney(o.cod.expectedAmount) : 'مدفوع'}</td>
+                    <td>{o.cod?.expectedAmount > 0 ? formatMoney(o.cod.expectedAmount) : 'مدفوع'}</td>
                     <td>{o.assignedTo?.name || <span className="muted">—</span>}</td>
                     <td>
                       <div className="badge-stack">

@@ -67,6 +67,8 @@ export const FAILURE_REASON_LABELS = {
   reschedule_requested: 'العميل طلب تأجيل الموعد',
   address_not_found: 'تعذر الوصول للعنوان',
   customer_refused: 'العميل رفض الاستلام',
+  refused_no_reason: 'رفض الاستلام دون سبب',
+  no_show_after_confirmation: 'العميل غير متواجد رغم تأكيد الموعد',
   payment_refused: 'العميل لم يدفع / رفض الدفع',
   other: 'سبب آخر',
 };

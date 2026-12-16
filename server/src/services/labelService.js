@@ -86,8 +86,8 @@ export function buildParcelPlan(order) {
 }
 
 export function labelAmount(order) {
-  if (!order.cod?.isCod) return 0;
-  return order.cod.expectedAmount || 0;
+  // Feature 2: a prepaid order may still carry a fee to collect (no-show), so the stored amount decides.
+  return order.cod?.expectedAmount || 0;
 }
 
 function labelSignature(order) {

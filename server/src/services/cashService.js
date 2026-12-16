@@ -28,7 +28,6 @@ const ELIGIBLE = (courierId) => ({
   ...NOT_TEST,
   assignedTo: new mongoose.Types.ObjectId(String(courierId)),
   deliveryStatus: 'delivered',
-  'cod.isCod': true,
   'cod.expectedAmount': { $gt: 0 },
   'cod.remittance': null,
 });
@@ -329,7 +328,7 @@ export async function courierCashSummary(courierId) {
       { $group: { _id: null, expected: { $sum: '$cod.expectedAmount' }, declared: { $sum: { $ifNull: ['$cod.declaredAmount', 0] } }, count: { $sum: 1 } } },
     ]),
     Order.aggregate([
-      { $match: { ...NOT_TEST, assignedTo: cid, 'cod.isCod': true, deliveryStatus: { $in: ['out_for_delivery', 'pending_delivery_review'] } } },
+      { $match: { ...NOT_TEST, assignedTo: cid, 'cod.expectedAmount': { $gt: 0 }, deliveryStatus: { $in: ['out_for_delivery', 'pending_delivery_review'] } } },
       { $group: { _id: null, expected: { $sum: '$cod.expectedAmount' }, count: { $sum: 1 } } },
     ]),
     CashRemittance.aggregate([
@@ -431,11 +430,11 @@ export async function cashOverview() {
   const createdAfter = resetAt ? { $or: afterResetOrLive(resetAt) } : {};
   const [expected, unremitted, remittances, perCourier] = await Promise.all([
     Order.aggregate([
-      { $match: { ...NOT_TEST, deliveryStatus: 'delivered', 'cod.isCod': true, ...deliveredAfter } },
+      { $match: { ...NOT_TEST, deliveryStatus: 'delivered', 'cod.expectedAmount': { $gt: 0 }, ...deliveredAfter } },
       { $group: { _id: null, total: { $sum: '$cod.expectedAmount' } } },
     ]),
     Order.aggregate([
-      { $match: { ...NOT_TEST, deliveryStatus: 'delivered', 'cod.isCod': true, 'cod.remittance': null, ...deliveredAfter } },
+      { $match: { ...NOT_TEST, deliveryStatus: 'delivered', 'cod.expectedAmount': { $gt: 0 }, 'cod.remittance': null, ...deliveredAfter } },
       { $group: { _id: null, total: { $sum: '$cod.expectedAmount' } } },
     ]),
     CashRemittance.aggregate([
@@ -453,7 +452,7 @@ export async function cashOverview() {
       },
     ]),
     Order.aggregate([
-      { $match: { ...NOT_TEST, deliveryStatus: 'delivered', 'cod.isCod': true, 'cod.remittance': null, assignedTo: { $ne: null }, ...deliveredAfter } },
+      { $match: { ...NOT_TEST, deliveryStatus: 'delivered', 'cod.expectedAmount': { $gt: 0 }, 'cod.remittance': null, assignedTo: { $ne: null }, ...deliveredAfter } },
       { $group: { _id: '$assignedTo', expected: { $sum: '$cod.expectedAmount' }, count: { $sum: 1 } } },
       { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'courier' } },
       { $unwind: '$courier' },

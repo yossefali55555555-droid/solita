@@ -46,6 +46,10 @@ function ParcelScanField({ order, value, onChange }) {
   );
 }
 
+/** The formal no-show sentence (from the old courier app). */
+const noShowSentence = (minor) =>
+  `نعتذر إليكم، فقد أكّدتم موعد التسليم اليوم ولم نتمكّن من تسليم الطلب لعدم وجودكم في العنوان. ووفقًا لسياسة المتجر تُضاعَف رسوم الشحن في المحاولة القادمة، فيصبح المبلغ المطلوب عند التسليم ${Math.round(minor / 100)} جنيهًا.`;
+
 export function CourierOrderPage() {
   const { id } = useParams();
   const toast = useToast();
@@ -77,13 +81,13 @@ export function CourierOrderPage() {
     if (!fail.reason) return setFormError('اختر سبب فشل التسليم');
     if (fail.reason === 'other' && fail.note.trim().length < 3) return setFormError('اكتب توضيحاً للسبب');
     try {
-      await api.patch(`/courier/orders/${id}/status`, {
+      const res = await api.patch(`/courier/orders/${id}/status`, {
         status: 'failed',
         reason: fail.reason,
         note: fail.note.trim() || undefined,
         parcelCode: parcelCode || undefined,
       });
-      toast.success('تم تسجيل المحاولة الفاشلة');
+      toast.success(res.visitFee ? `تم تسجيل المحاولة (+${formatMoney(res.visitFee)} أجر زيارة)` : 'تم تسجيل المحاولة الفاشلة');
       setFailOpen(false);
       setFail({ reason: '', note: '' });
       reload({ silent: true });
@@ -115,7 +119,7 @@ export function CourierOrderPage() {
   if (error) return <ErrorState error={error} onRetry={reload} />;
   const { order, reviews, allowedActions } = data;
   const c = order.customer || {};
-  const expected = order.cod?.isCod ? order.cod.expectedAmount || 0 : 0;
+  const expected = order.cod?.expectedAmount || 0; // feature 2: a prepaid order may still carry a no-show fee
   const latestReview = reviews[0];
   const parcels = order.parcels || [];
   const hasLabels = Boolean(order.labels?.printedAt && parcels.length);
@@ -302,6 +306,14 @@ export function CourierOrderPage() {
             </label>
           ))}
         </fieldset>
+        {fail.reason === 'no_show_after_confirmation' && (
+          <div className="alert alert--warning">
+            <p className="small">قول للعميل (أو ابعتها له):</p>
+            <p>{noShowSentence((order.cod?.expectedAmount || 0) + (data.noShowFee || 0))}</p>
+            <p className="muted small">الإدارة هي اللي بتوافق على الرسوم الإضافية وتطبع بوليصة جديدة.</p>
+          </div>
+        )}
+        {fail.reason === 'refused_no_reason' && <p className="muted small">رقم العميل هيتحط في القائمة السودا (الإدارة تقدر تشيله).</p>}
         <Field label={fail.reason === 'other' ? 'التوضيح (مطلوب)' : 'ملاحظة (اختياري)'}>
           {(fid) => <textarea id={fid} className="input" rows={2} value={fail.note} onChange={(e) => setFail({ ...fail, note: e.target.value })} />}
         </Field>
