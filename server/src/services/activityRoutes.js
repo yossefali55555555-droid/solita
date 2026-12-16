@@ -207,6 +207,7 @@ on('POST /blacklist/:id/remove', {
   describe: ({ body, pre: p }) => ({ sentence: withReason(`إزالة رقم عميل الطلب ${num(p?.order)} من القائمة السودا`, body.reason), targets: p?.order ? [orderT(p.order, {})] : [] }),
 });
 
+on('POST /orders/:id/wrong-item-checked', { action: 'order.wrong_item_checked', load: loadOrder, describe: ({ pre: p, req }) => ({ sentence: `مراجعة «منتج غلط» في الطلب ${num(p)} (اتراجعت)`, targets: [orderT(p, req)] }) });
 on('POST /order-photos/:id/delete', { action: 'order.photos_deleted', severity: 'danger', describe: () => ({ sentence: 'حذف صورة عيب يدويًا' }) });
 on('POST /order-photos/delete-older', { action: 'order.photos_deleted', severity: 'danger', describe: ({ body, result }) => ({ sentence: `حذف صور العيوب الأقدم من ${body.days} يومًا (${result?.removed ?? 0} صورة)` }) });
 

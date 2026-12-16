@@ -7,6 +7,7 @@ import { PENDING_RETURNS } from './returnService.js';
 import { cairoDayStart } from './storefrontService.js';
 import { FULL_VIEWER } from './visibilityService.js';
 import { REFUNDS_OPEN } from './orderMoneyService.js';
+import { WRONG_ITEMS_OPEN } from './partialDeliveryService.js';
 
 // Orders cleared from the dashboard are left out of the overview counts.
 const VISIBLE = { dashboardHiddenAt: null, ...NOT_TEST };
@@ -17,7 +18,7 @@ const VISIBLE = { dashboardHiddenAt: null, ...NOT_TEST };
  */
 export async function getOverview(viewer = FULL_VIEWER) {
   const none = Promise.resolve(null);
-  const [byDelivery, unassigned, pendingReviews, syncFailures, webhookFailures, total, cash, refundsDue] = await Promise.all([
+  const [byDelivery, unassigned, pendingReviews, syncFailures, webhookFailures, total, cash, refundsDue, wrongItems] = await Promise.all([
     viewer.can('orders') ? Order.aggregate([{ $match: VISIBLE }, { $group: { _id: '$deliveryStatus', n: { $sum: 1 } } }]) : none,
     viewer.can('orders') ? Order.countDocuments({ ...VISIBLE, assignedTo: null, deliveryStatus: { $in: ['new', 'failed'] } }) : none,
     viewer.can('reviews') ? DeliveryReview.countDocuments({ status: 'pending' }) : none,
@@ -26,6 +27,7 @@ export async function getOverview(viewer = FULL_VIEWER) {
     viewer.can('orders') ? Order.countDocuments(VISIBLE) : none,
     viewer.can('cash') ? cashOverview() : none,
     viewer.can('cash') ? Order.countDocuments(REFUNDS_OPEN) : none, // feature 2: money owed back to customers
+    viewer.can('warehouse') ? Order.countDocuments(WRONG_ITEMS_OPEN) : none, // feature 2-2: wrong item sent, not checked yet
   ]);
   const stats = {};
   if (byDelivery) {
@@ -44,6 +46,7 @@ export async function getOverview(viewer = FULL_VIEWER) {
     };
   }
   if (pendingReviews !== null) stats.pendingReviews = pendingReviews;
+  if (wrongItems !== null) stats.wrongItems = wrongItems;
   if (syncFailures !== null) stats.sync = { failures: syncFailures, webhookFailures };
   if (cash) {
     stats.cash = {

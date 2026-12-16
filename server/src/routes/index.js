@@ -140,6 +140,9 @@ export function buildRouter() {
   a.post('/couriers/:id/payouts', requirePermission('cash', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: s.payoutBody }), courierMoney.recordPayout);
   a.post('/courier-visits/:id/void', requirePermission('cash', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: s.voidVisitBody }), courierMoney.voidVisit);
   a.post('/orders/:id/no-show-fee', requirePermission('warehouse', 'edit', { adminOnlyAction: true }), id, courierMoney.applyNoShowFee);
+  // Feature 2-2: wrong items sent (partial delivery, reason «منتج غلط»).
+  a.get('/wrong-items', requirePermission('warehouse', 'view'), courierMoney.wrongItems);
+  a.post('/orders/:id/wrong-item-checked', requirePermission('warehouse', 'edit'), id, courierMoney.wrongItemChecked);
   a.post('/orders/:id/refund-done', requirePermission('cash', 'edit'), validate({ params: idParams, body: s.refundDoneBody }), courierMoney.refundDone);
   a.get('/blacklist', requirePermission('customers', 'view'), courierMoney.listBlacklist);
   // Feature 2-2: defect photos (reviews section; deleting is the administrator's).

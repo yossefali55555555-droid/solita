@@ -1,5 +1,6 @@
+import { PARTIAL_FEE_REASONS } from '../constants/statuses.js';
 import { CouponAssignment, Order } from '../models/index.js';
-import { badRequest, unprocessable } from '../utils/errors.js';
+import { badRequest, conflict, notFound, unprocessable } from '../utils/errors.js';
 import { recordEvent, userActor } from './auditService.js';
 import { extraShippingFee, getCourierFees } from './courierLedgerService.js';
 import { flagPartialRefund } from './orderMoneyService.js';
@@ -78,8 +79,8 @@ export async function planPartial(order, parcels) {
  * (reason «other», owner's choice), and flag a refund on a prepaid order.
  */
 export async function applyApprovedPartial(admin, review, order, { addShippingFee = false } = {}) {
-  if (addShippingFee && review.partialReason !== 'other') {
-    throw unprocessable('رسوم الشحن تتضاف بس لما السبب «سبب آخر»', 'FEE_NOT_ALLOWED');
+  if (addShippingFee && !PARTIAL_FEE_REASONS.includes(review.partialReason)) {
+    throw unprocessable('رسوم الشحن تتضاف بس لما سبب الرجوع من العميل', 'FEE_NOT_ALLOWED');
   }
   const now = new Date();
   const fee = addShippingFee ? extraShippingFee(order, await getCourierFees()) : 0;
@@ -124,4 +125,43 @@ export async function applyApprovedPartial(admin, review, order, { addShippingFe
     metadata: { review: review._id, reason: review.partialReason },
   });
   return { fee };
+}
+
+// ---------------------------------------------------------------- «منتج غلط» (wrong item sent)
+
+/** Approved partial deliveries where we sent the wrong item and nobody checked yet (test orders left out). */
+export const WRONG_ITEMS_OPEN = { 'partialDelivery.reason': 'wrong_item', 'partialDelivery.checkedAt': null, isTest: { $ne: true } };
+
+/** For the returns page: no customer details, only what is needed to trace the mistake. */
+export async function listWrongItems() {
+  const rows = await Order.find(WRONG_ITEMS_OPEN)
+    .sort({ 'partialDelivery.at': -1 })
+    .limit(50)
+    .select('easyOrdersId easyOrdersShortId parcels.n parcels.content parcels.returnedAt parcels.warehouseAt partialDelivery assignedTo')
+    .populate('assignedTo', 'name')
+    .lean();
+  return rows.map((o) => ({
+    _id: o._id,
+    number: o.easyOrdersShortId ? String(o.easyOrdersShortId) : String(o.easyOrdersId),
+    at: o.partialDelivery.at,
+    note: o.partialDelivery.note || '',
+    photo: o.partialDelivery.photo || null,
+    courier: o.assignedTo?.name || '',
+    parcels: (o.parcels || []).filter((p) => p.returnedAt).map((p) => ({ n: p.n, content: p.content, inWarehouse: Boolean(p.warehouseAt) })),
+    total: o.parcels?.length || 0,
+  }));
+}
+
+/** «اتراجعت»: the administrator looked into how the wrong item went out. */
+export async function markWrongItemChecked(admin, orderId) {
+  const res = await Order.updateOne(
+    { _id: orderId, 'partialDelivery.reason': 'wrong_item', 'partialDelivery.checkedAt': null },
+    { $set: { 'partialDelivery.checkedAt': new Date(), 'partialDelivery.checkedBy': admin._id } },
+  );
+  if (!res.modifiedCount) {
+    const exists = await Order.exists({ _id: orderId, 'partialDelivery.reason': 'wrong_item' });
+    throw exists ? conflict('اتعلّم عليه قبل كده') : notFound('مفيش منتج غلط على الطلب ده');
+  }
+  await recordEvent({ order: orderId, type: 'wrong_item_checked', actor: userActor(admin) });
+  return { ok: true };
 }

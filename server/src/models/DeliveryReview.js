@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { REVIEW_STATUSES, REVIEW_SYNC_STATUSES } from '../constants/statuses.js';
+import { PARTIAL_REASONS, REVIEW_STATUSES, REVIEW_SYNC_STATUSES } from '../constants/statuses.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -30,7 +30,7 @@ const deliveryReviewSchema = new mongoose.Schema(
     // Feature 2-2: a partial delivery (the customer handed some parcels back at the door).
     kind: { type: String, enum: ['full', 'partial'], default: 'full' },
     returnedParcels: { type: [Number], default: undefined },
-    partialReason: { type: String, enum: ['size', 'defect', 'other'] },
+    partialReason: { type: String, enum: PARTIAL_REASONS },
     partialNote: { type: String, maxlength: 500 },
     photo: { type: ObjectId, ref: 'OrderPhoto', default: undefined },
     returnedValue: { type: Number }, // piasters taken off for the returned parcels

@@ -155,6 +155,7 @@ const SHAPERS = {
     if (!v.can('reviews')) delete stats.pendingReviews;
     if (!v.can('sync')) delete stats.sync;
     if (!v.can('cash')) delete stats.cash;
+    if (!v.can('warehouse')) delete stats.wrongItems; // feature 2-2
     const out = { stats };
     if (v.admin || v.can('sync')) out.system = d.system;
     return out;

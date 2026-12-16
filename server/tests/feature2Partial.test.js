@@ -196,6 +196,55 @@ describe('partial delivery: review', () => {
   });
 });
 
+describe('partial delivery: the owner\'s reasons (2026-12-16)', () => {
+  const upload = (api, o) => api.agent.post(`/api/courier/orders/${o._id}/photos`).set('x-csrf-token', api.csrf()).set('content-type', 'image/webp').send(webp());
+
+  it('wrong item: photo required, no shipping fee, then «محتاجك» until the administrator checks it', async () => {
+    fakeBlob();
+    const { order, code, courierApi, adminApi } = await setup();
+    const noPhoto = await report(courierApi, order, { collectedAmount: '1050', parcelCode: code(1), partial: { parcels: [3], reason: 'wrong_item' } });
+    expect(noPhoto.body.error?.code).toBe('PHOTO_REQUIRED');
+    const up = await upload(courierApi, order);
+    const sent = await report(courierApi, order, { collectedAmount: '1050', parcelCode: code(1), partial: { parcels: [3], reason: 'wrong_item', note: 'لون أسود بدل البني', photoId: up.body.id } });
+    expect(sent.status).toBe(201);
+    expect((await adminApi.post(`/api/admin/delivery-reviews/${sent.body.review._id}/approve`, { addShippingFee: true })).body.error?.code).toBe('FEE_NOT_ALLOWED');
+    expect((await adminApi.post(`/api/admin/delivery-reviews/${sent.body.review._id}/approve`, {})).status).toBe(200);
+
+    expect((await adminApi.get('/api/admin/overview')).body.stats.wrongItems).toBe(1);
+    const list = await adminApi.get('/api/admin/wrong-items');
+    expect(list.body.items).toHaveLength(1);
+    expect(list.body.items[0]).toMatchObject({ note: 'لون أسود بدل البني', total: 3, parcels: [{ n: 3, inWarehouse: false }] });
+    expect(JSON.stringify(list.body)).not.toMatch(/عميل اختبار|111 222|الاختبار/); // no customer name, phone or address
+
+    const mod = await createUser('moderator', { permissions: { sections: { orders: 'edit' }, dangerous: [], fields: [] } });
+    const modApi = await loginAs(mod);
+    expect((await modApi.get('/api/admin/wrong-items')).status).toBe(403);
+    expect((await modApi.post(`/api/admin/orders/${order._id}/wrong-item-checked`, {})).status).toBe(403);
+    expect((await modApi.get('/api/admin/overview')).body.stats?.wrongItems).toBeUndefined();
+
+    expect((await adminApi.post(`/api/admin/orders/${order._id}/wrong-item-checked`, {})).status).toBe(200);
+    expect((await adminApi.post(`/api/admin/orders/${order._id}/wrong-item-checked`, {})).status).toBe(409);
+    expect((await adminApi.get('/api/admin/overview')).body.stats.wrongItems).toBe(0);
+    expect((await Order.findById(order._id).lean()).partialDelivery.checkedAt).toBeTruthy();
+  });
+
+  it('changed mind / not enough money: the reviewer may charge shipping; size never', async () => {
+    const a = await setup();
+    const sent = await report(a.courierApi, a.order, { collectedAmount: '1050', parcelCode: a.code(1), partial: { parcels: [3], reason: 'changed_mind' } });
+    expect((await a.adminApi.post(`/api/admin/delivery-reviews/${sent.body.review._id}/approve`, { addShippingFee: true })).status).toBe(200);
+    expect((await Order.findById(a.order._id).lean()).partialDelivery).toMatchObject({ reason: 'changed_mind', shippingFeeAdded: 5000, shippingFeeByHand: true });
+
+    const b = await setup();
+    const money = await report(b.courierApi, b.order, { collectedAmount: '1050', parcelCode: b.code(1), partial: { parcels: [3], reason: 'cant_pay' } });
+    expect(money.status).toBe(201);
+
+    const c = await setup();
+    const size = await report(c.courierApi, c.order, { collectedAmount: '1050', parcelCode: c.code(1), partial: { parcels: [3], reason: 'size' } });
+    expect((await c.adminApi.post(`/api/admin/delivery-reviews/${size.body.review._id}/approve`, { addShippingFee: true })).body.error?.code).toBe('FEE_NOT_ALLOWED');
+    expect((await report(c.courierApi, c.order, { collectedAmount: '1050', partial: { parcels: [3], reason: 'color' } })).status).toBe(400);
+  });
+});
+
 describe('defect photos: viewing and deleting', () => {
   async function withPhoto() {
     fakeBlob();

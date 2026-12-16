@@ -101,6 +101,15 @@ export const SYNC_OPERATION_STATES = Object.freeze([
 
 export const SYNC_TERMINAL_STATES = Object.freeze(['succeeded', 'failed']);
 
+/**
+ * Feature 2-2: why the customer handed parcels back at the door (owner, 2026-12-16).
+ * Our fault (no extra charge): size, defect or damage, wrong item sent.
+ * The customer's choice (the reviewer may charge the shipping): changed mind, not enough money, other.
+ */
+export const PARTIAL_REASONS = Object.freeze(['size', 'defect', 'wrong_item', 'changed_mind', 'cant_pay', 'other']);
+export const PARTIAL_PHOTO_REASONS = Object.freeze(['defect', 'wrong_item']); // photo taken at the door, required
+export const PARTIAL_FEE_REASONS = Object.freeze(['changed_mind', 'cant_pay', 'other']); // the reviewer may charge shipping
+
 export const FAILURE_REASONS = Object.freeze([
   'no_answer',
   'reschedule_requested',

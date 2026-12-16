@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../services/api.js';
 import { compressToWebp } from '../../features/tickets/imageCompress.js';
 import { formatMoney } from '../../utils/format.js';
-import { PARTIAL_REASONS, emptyPartial } from './partialDelivery.js';
+import { PARTIAL_REASONS, PHOTO_REASONS, emptyPartial } from './partialDelivery.js';
 
 /**
  * Feature 2-2: «العميل رجّع جزء» inside the delivery form. The courier picks the
  * parcels handed back and the reason; the server works out the new amount (it
- * knows the coupon). A factory defect needs a photo taken there and then.
+ * knows the coupon). A defect or a wrong item needs a photo taken there and then.
  *
  * value = { on, parcels: number[], reason, note, photoId }
  * onAmount(expectedAfter) tells the form the new amount to collect.
@@ -112,18 +112,18 @@ export function PartialDeliveryFields({ order, value, onChange, onAmount, photos
               </label>
             ))}
           </fieldset>
-          {value.reason === 'defect' && (
+          {PHOTO_REASONS.includes(value.reason) && (
             <div className="partial-photo">
               {photosEnabled ? (
                 <>
-                  <p className="small">صوّر العيب دلوقتي (إجباري).</p>
+                  <p className="small">{value.reason === 'wrong_item' ? 'صوّر المنتج اللي وصل غلط دلوقتي (إجباري).' : 'صوّر العيب دلوقتي (إجباري).'}</p>
                   <input ref={fileRef} type="file" accept="image/*" capture="environment" disabled={photo.busy} onChange={(e) => takePhoto(e.target.files?.[0])} />
                   {photo.busy && <p className="muted small">بيرفع الصورة…</p>}
                   {photo.name && value.photoId && <p className="text-success small">{photo.name}</p>}
                   {photo.error && <p className="form-error" role="alert">{photo.error}</p>}
                 </>
               ) : (
-                <div className="alert alert--warning">الصور مش متاحة دلوقتي. كلّم الإدارة، أو اختار «سبب آخر» واكتب العيب.</div>
+                <div className="alert alert--warning">الصور مش متاحة دلوقتي. كلّم الإدارة قبل ما تمشي من عند العميل.</div>
               )}
             </div>
           )}

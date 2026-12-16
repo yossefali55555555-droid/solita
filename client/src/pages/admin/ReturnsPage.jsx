@@ -12,6 +12,7 @@ import { useAction } from '../../hooks/useAsync.js';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { QrScanner } from '../../features/labels/QrScanner.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { WrongItemsCard } from '../../features/cash/WrongItemsCard.jsx';
 
 const SCAN_TONE = { ok: 'success', mine: 'info', block: 'danger' };
 
@@ -102,6 +103,7 @@ export function ReturnsPage() {
         subtitle="الطلبات التي لم يتمكن المندوب من تسليمها (رفض الاستلام، لم يدفع، لم يرد...). عند اعتماد المرتجع تتحدث حالة EasyOrders تلقائياً."
       />
       {canEdit && <WarehouseScan onScanned={() => reload({ silent: true })} />}
+      <WrongItemsCard canEdit={canEdit} />
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button
