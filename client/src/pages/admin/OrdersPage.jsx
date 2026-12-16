@@ -130,6 +130,7 @@ export function OrdersPage() {
         toast.success(`تم تنفيذ العملية على ${res.done} طلب`);
         setSelected(new Set());
       }
+      if (res.pending) toast.info(`${res.pending} طلب بانتظار موافقة EasyOrders على «تم التأكيد»، وسيُعاد فتحها تلقائيًا فور الموافقة.`);
       setBulk(null);
       refresh();
     } catch (err) {
@@ -274,7 +275,7 @@ export function OrdersPage() {
                 key={action}
                 size="sm"
                 variant={action === 'cancel' || action === 'hide' ? 'danger' : 'secondary'}
-                onClick={() => { setBulkError(''); setBulk({ action }); }}
+                onClick={() => { setBulkError(''); setBulk(action === 'cancel' ? { action, syncToEasyOrders: true } : { action }); }}
               >
                 {text}
               </Button>
@@ -312,6 +313,9 @@ export function OrdersPage() {
             <input type="checkbox" checked={Boolean(bulk.syncToEasyOrders)} onChange={(e) => setBulk({ ...bulk, syncToEasyOrders: e.target.checked })} />
             <span>إلغاء الطلبات في EasyOrders أيضًا</span>
           </label>
+        )}
+        {bulk?.action === 'reopen' && (
+          <p className="muted small">الطلب الملغي يُرسل «تم التأكيد» إلى EasyOrders أولاً، ويعود «جديد» بعد موافقة EasyOrders. الحد الأقصى 20 طلبًا في المرة.</p>
         )}
         {bulk?.action === 'mark_test' && <p>لن تدخل هذه الطلبات في أي أرقام (مبيعات، نقدية، أرباح، كوبونات، عملاء) ولن تظهر في القوائم. يمكنك استرجاعها بفلتر «التجريبية فقط».</p>}
         {bulk?.action === 'hide' && <p>سيتم إخفاء الطلبات المحددة من اللوحة فقط، وتبقى محفوظة في قاعدة البيانات.</p>}

@@ -58,7 +58,10 @@ describe('customer status emails: queue', () => {
     await queueCustomerEmail(order, 'confirmed');
     expect(await CustomerEmail.countDocuments({ order: order._id })).toBe(1);
 
-    const other = await orderMovedTo('waiting_for_pickup');
+    // «جاهز للشحن» has an email since feature 1b (owner 2026-12-16); "pending_payment" still has none.
+    const ready = await orderMovedTo('waiting_for_pickup');
+    expect(await CustomerEmail.countDocuments({ order: ready._id })).toBe(1);
+    const other = await orderMovedTo('pending_payment');
     expect(await CustomerEmail.countDocuments({ order: other._id })).toBe(0);
   });
 

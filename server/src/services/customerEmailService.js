@@ -32,6 +32,7 @@ export const SEND_FOR = Object.freeze([
   'paid',
   'paid_failed',
   'processing',
+  'waiting_for_pickup',
   'in_delivery',
   'delivered',
   'canceled',
@@ -39,11 +40,15 @@ export const SEND_FOR = Object.freeze([
   'request_refund',
   'refund_in_progress',
   'refunded',
+  // Not an EasyOrders status: a cancelled/returned order we reopened (feature 1b).
+  'reopened',
 ]);
 
 const MSG = Object.freeze({
   confirmed: { subject: 'تم تأكيد طلبكم رقم {no}', head: 'تم تأكيد طلبكم', body: 'يسعدنا إخباركم بأن طلبكم قد تم تأكيده، وسنبدأ بتجهيزه قريباً.' },
   processing: { subject: 'طلبكم رقم {no} قيد التجهيز', head: 'طلبكم قيد التجهيز', body: 'يجري الآن تجهيز طلبكم بعناية، وسنُعلمكم فور خروجه للتسليم.' },
+  waiting_for_pickup: { subject: 'طلبكم رقم {no} جاهز للشحن', head: 'طلبكم جاهز للشحن', body: 'تم تجهيز طلبكم وتغليفه، وسيخرج مع المندوب قريباً.' },
+  reopened: { subject: 'تمت إعادة تفعيل طلبكم رقم {no}', head: 'تمت إعادة تفعيل طلبكم', body: 'يسعدنا إخباركم بأن طلبكم عاد للعمل من جديد بعد تأكيد بياناتكم، وسنبدأ بتجهيزه قريباً.' },
   in_delivery: { subject: 'طلبكم رقم {no} خرج للتسليم', head: 'طلبكم في الطريق إليكم', body: 'خرج طلبكم مع المندوب، وسيتواصل معكم قبل الوصول. يُرجى إبقاء هاتفكم قريباً.' },
   delivered: { subject: 'تم تسليم طلبكم رقم {no}', head: 'تم تسليم طلبكم', body: 'نأمل أن ينال المنتج إعجابكم. ولكم علينا ضمان 45 يوماً، ونسعد بتواصلكم في أي وقت.' },
   canceled: { subject: 'تم إلغاء طلبكم رقم {no}', head: 'تم إلغاء طلبكم', body: 'نُحيطكم علماً بأنه قد تم إلغاء الطلب. وإن كان الإلغاء غير متوقع فنرجو التواصل معنا لنساعدكم.' },
@@ -115,9 +120,10 @@ export function buildCustomerEmail(order, status, { test = false } = {}) {
 /**
  * Queue the email for a status the order just reached. Idempotent (unique
  * order + status) and never throws: a failure here must not break the sync
- * path that called it.
+ * path that called it. `dedupeKey` overrides the key for emails that may
+ * rightly go more than once per order (one "reopened" email per reopen).
  */
-export async function queueCustomerEmail(order, newStatus) {
+export async function queueCustomerEmail(order, newStatus, { dedupeKey } = {}) {
   try {
     if (customerEmailMode() === 'off') return null;
     if (!order || !SEND_FOR.includes(newStatus)) return null;
@@ -125,7 +131,7 @@ export async function queueCustomerEmail(order, newStatus) {
     return await CustomerEmail.create({
       order: order._id,
       status: newStatus,
-      dedupeKey: `${order._id}:${newStatus}`,
+      dedupeKey: dedupeKey || `${order._id}:${newStatus}`,
       expiresAt: new Date(now.getTime() + CUSTOMER_EMAIL_RETENTION_DAYS * DAY_MS),
     });
   } catch (err) {

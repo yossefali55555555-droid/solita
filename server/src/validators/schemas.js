@@ -3,6 +3,7 @@ import {
   DELIVERY_STATUSES,
   EXPENSE_CATEGORIES,
   FAILURE_REASONS,
+  PREP_STAGES,
   RETURN_SYNC_STATUSES,
   REMITTANCE_STATUSES,
   REVIEW_STATUSES,
@@ -84,13 +85,21 @@ export const adminStatusBody = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('cancelled'),
     reason: trimmed(1000).min(3, 'سبب الإلغاء مطلوب'),
-    syncToEasyOrders: z.boolean().default(false),
+    // Feature 1b: cancelling here also cancels in EasyOrders unless unticked (keeps the two in step).
+    syncToEasyOrders: z.boolean().default(true),
   }),
   z.strictObject({
     status: z.literal('new'),
     reason: trimmed(1000).min(3, 'سبب إعادة الفتح مطلوب'),
   }),
 ]);
+
+// Feature 1b: our stage before the courier = the EasyOrders status it sends.
+// `expected` = the EasyOrders status the admin saw (stale page → conflict).
+export const stageBody = z.strictObject({
+  stage: z.enum(PREP_STAGES),
+  expected: z.string().trim().min(1).max(60),
+});
 
 export const noteBody = z.strictObject({
   text: trimmed(1000).min(1, 'اكتب الملاحظة'),
@@ -109,11 +118,12 @@ export const bulkOrdersBody = z.discriminatedUnion('action', [
     action: z.literal('cancel'),
     ids: z.array(objectId).min(1).max(100),
     reason: trimmed(1000).min(3, 'سبب الإلغاء مطلوب'),
-    syncToEasyOrders: z.boolean().default(false),
+    syncToEasyOrders: z.boolean().default(true),
   }),
   z.strictObject({
     action: z.literal('reopen'),
-    ids: z.array(objectId).min(1).max(100),
+    // Each reopen of a cancelled order sends one EasyOrders request (35/min budget shared with polling).
+    ids: z.array(objectId).min(1).max(20),
     reason: trimmed(1000).min(3, 'سبب إعادة الفتح مطلوب'),
   }),
 ]);

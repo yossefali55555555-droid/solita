@@ -2,13 +2,14 @@
 // unknown values fall back to the raw string, so new statuses never break the UI.
 
 export const SOURCE_STATUS_LABELS = {
-  pending: 'قيد الانتظار',
-  confirmed: 'مؤكد',
+  // Feature 1b: the four stages before the courier carry our own names (owner 2026-12-16).
+  pending: 'بانتظار التأكيد',
+  confirmed: 'تم التأكيد',
   pending_payment: 'بانتظار الدفع',
   paid: 'مدفوع',
   paid_failed: 'فشل الدفع',
   processing: 'قيد التجهيز',
-  waiting_for_pickup: 'بانتظار الاستلام من المخزن',
+  waiting_for_pickup: 'جاهز للشحن',
   in_delivery: 'جاري التوصيل',
   delivered: 'تم التسليم',
   canceled: 'ملغي',
@@ -17,6 +18,9 @@ export const SOURCE_STATUS_LABELS = {
   refund_in_progress: 'جاري الاسترداد',
   refunded: 'تم الاسترداد',
 };
+
+/** Our stages before the courier (= the EasyOrders status each one sends), in order. */
+export const PREP_STAGES = ['pending', 'confirmed', 'processing', 'waiting_for_pickup'];
 
 export const DELIVERY_STATUS_LABELS = {
   new: 'جديد',
@@ -108,6 +112,9 @@ export const EVENT_LABELS = {
   sync_retry_requested: 'إعادة محاولة المزامنة يدوياً',
   order_cancelled: 'إلغاء الطلب',
   order_reopened: 'إعادة فتح الطلب',
+  order_reopen_requested: 'طلب إعادة فتح (بانتظار موافقة EasyOrders)',
+  order_reopen_failed: 'رفض EasyOrders إعادة فتح الطلب',
+  order_stage_changed: 'تغيير مرحلة الطلب',
   return_confirmed: 'اعتمد المشرف الطلب كمرتجع',
   source_conflict_acknowledged: 'تم الاطلاع على التعارض',
   remittance_linked: 'إضافة الطلب لتسوية نقدية',

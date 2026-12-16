@@ -1,18 +1,20 @@
 import mongoose from 'mongoose';
 import { DeliveryReview, Order, SyncOperation, User } from '../models/index.js';
-import { canTransition } from '../constants/statuses.js';
+import { PREP_STAGES, STAGE_EDITABLE_DELIVERY, STAGES_AFTER_PAID, canTransition, stageRank } from '../constants/statuses.js';
 import { conflict, notFound, unprocessable } from '../utils/errors.js';
 import { escapeRegex } from '../utils/sanitize.js';
 import { normalizePhone } from '../utils/phone.js';
 import { assertCanSearch, FULL_VIEWER } from './visibilityService.js';
 import { recordEvent, userActor } from './auditService.js';
 import { notify } from './notificationService.js';
-import { enqueueStatusSync, processOperation } from './syncService.js';
+import { enqueueStatusSync, processOperation, refreshOrderSyncSummary } from './syncService.js';
+import { REOPENABLE_FROM_CANCEL } from './reopenService.js';
 import { listCustomerEmails } from './customerEmailService.js';
 import { parcelsAfterAssignment } from './labelService.js';
 import { attachCoupons } from './couponService.js';
 import { attachCustomerHistory } from './customerRiskService.js';
 import { addOrderNote, EasyOrdersError } from '../integrations/easyorders/client.js';
+import { logger } from '../utils/logger.js';
 
 const ASSIGNABLE = ['new', 'assigned', 'out_for_delivery', 'failed'];
 const COURIER_FIELDS = 'name phone isActive';
@@ -238,6 +240,12 @@ export async function adminChangeStatus(admin, orderId, body) {
   if (!['failed', 'cancelled', 'returned'].includes(order.deliveryStatus)) {
     throw unprocessable('يمكن إعادة فتح الطلبات الفاشلة أو الملغاة أو المرتجعة فقط', 'INVALID_TRANSITION');
   }
+  // Reopen at once only when EasyOrders is already open AND nothing is still on its way there
+  // (a "canceled" push still queued would land after the reopen: the order 75 mismatch again).
+  const easyOrdersOpen = REOPEN_KEEPS_SOURCE.includes(order.sourceStatus) && order.sync?.state !== 'pending';
+  if (REOPENABLE_FROM_CANCEL.includes(order.deliveryStatus) && !easyOrdersOpen) {
+    return reopenThroughEasyOrders(admin, order, body.reason);
+  }
   const updated = await Order.findOneAndUpdate(
     { _id: orderId, deliveryStatus: order.deliveryStatus },
     {
@@ -247,7 +255,7 @@ export async function adminChangeStatus(admin, orderId, body) {
     { returnDocument: 'after' },
   ).lean();
   if (!updated) throw conflict();
-  await recordEvent({
+  const event = await recordEvent({
     order: order._id,
     type: 'order_reopened',
     actor: userActor(admin),
@@ -258,7 +266,145 @@ export async function adminChangeStatus(admin, orderId, body) {
   if (order.assignedTo) {
     await notify(order.assignedTo, 'order_unassigned', `تم سحب الطلب (${order.easyOrdersId}) منك`, order._id);
   }
-  return { order: updated, syncOperation: null };
+  // After a failed attempt the order is "ready to ship" again (no customer email).
+  let syncOperation = null;
+  if (order.deliveryStatus === 'failed' && REOPEN_FAILED_PUSH_FROM.includes(order.sourceStatus)) {
+    try {
+      const op = await enqueueStatusSync({
+        order,
+        targetStatus: 'waiting_for_pickup',
+        trigger: 'order_reopened_after_failure',
+        requestedBy: admin,
+        idempotencyKey: `reopen_failed:${order._id}:${event._id}`,
+        emailKind: 'none',
+      });
+      syncOperation = await processOperation(op._id);
+    } catch (err) {
+      logger.warn('Could not start reopen sync', { order: String(order._id), error: err.message });
+    }
+  }
+  return { order: await Order.findById(orderId).lean(), syncOperation, reopen: 'done' };
+}
+
+// A cancelled/returned order whose EasyOrders status is already one of these reopens at once (nothing to send).
+const REOPEN_KEEPS_SOURCE = ['confirmed', 'processing', 'waiting_for_pickup'];
+// After a failed attempt, these EasyOrders statuses move to "ready to ship" on reopen.
+// Not "pending": an order never confirmed keeps its stage, and the owner confirms it (with its email).
+const REOPEN_FAILED_PUSH_FROM = ['confirmed', 'processing', 'in_delivery'];
+
+/**
+ * Reopen a cancelled/returned order (owner decision 2026-12-16: a reopened
+ * order is "confirmed", since we only reopen after checking the customer's
+ * details). EasyOrders is asked first; the order reopens only once EasyOrders
+ * accepts (see reopenService). The customer gets one "reactivated" email.
+ */
+async function reopenThroughEasyOrders(admin, order, reason) {
+  const now = new Date();
+  const claimed = await Order.findOneAndUpdate(
+    {
+      _id: order._id,
+      deliveryStatus: order.deliveryStatus,
+      sourceStatus: order.sourceStatus,
+      'reopenPending.at': { $exists: false },
+    },
+    { $set: { reopenPending: { at: now, by: admin._id, reason } } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!claimed) throw conflict('إعادة فتح الطلب قيد التنفيذ بالفعل، أو تغيّر الطلب. حدّث الصفحة.', 'REOPEN_IN_PROGRESS');
+
+  const event = await recordEvent({
+    order: order._id,
+    type: 'order_reopen_requested',
+    actor: userActor(admin),
+    previous: { deliveryStatus: order.deliveryStatus, sourceStatus: order.sourceStatus },
+    next: { sourceStatus: 'confirmed' },
+    reason,
+  });
+  let op;
+  try {
+    op = await enqueueStatusSync({
+      order,
+      targetStatus: 'confirmed',
+      trigger: 'order_reopened',
+      requestedBy: admin,
+      idempotencyKey: `reopen:${order._id}:${event._id}`,
+      emailKind: 'reopened',
+    });
+  } catch (err) {
+    await Order.updateOne({ _id: order._id }, { $unset: { reopenPending: 1 } });
+    await refreshOrderSyncSummary(order._id);
+    throw err;
+  }
+  const syncOperation = await processOperation(op._id);
+  const fresh = await Order.findById(order._id).lean();
+  let reopen = 'pending';
+  if (fresh.deliveryStatus === 'new') reopen = 'done';
+  else if (syncOperation?.state === 'failed') reopen = 'failed';
+  return { order: fresh, syncOperation, reopen };
+}
+
+/**
+ * Change the order's stage before the courier (feature 1b): pending →
+ * confirmed → processing → waiting_for_pickup. The stage IS the EasyOrders
+ * status, pushed through the sync queue; nothing changes here until
+ * EasyOrders accepts. A step forward emails the customer, a step back does not.
+ *
+ * Also repairs an order that is open here but cancelled in EasyOrders (order
+ * 75): only "confirmed" is allowed then, with the "reactivated" email.
+ *
+ * `expected` is the EasyOrders status the admin saw: a stale page gets a conflict.
+ */
+export async function adminSetStage(admin, orderId, { stage, expected }) {
+  const order = await Order.findById(orderId).lean();
+  if (!order) throw notFound('الطلب غير موجود');
+  if (order.sourceStatus !== expected) throw conflict('تغيّرت حالة الطلب، حدّث الصفحة وحاول مرة أخرى');
+  if (!STAGE_EDITABLE_DELIVERY.includes(order.deliveryStatus)) {
+    throw unprocessable('لا يمكن تغيير مرحلة الطلب بعد خروجه للتوصيل أو إغلاقه', 'INVALID_TRANSITION');
+  }
+  const current = order.sourceStatus;
+  const repair = current === 'canceled' && order.deliveryStatus === 'new';
+  if (stage === current) throw unprocessable('الطلب في هذه المرحلة بالفعل', 'SAME_STAGE');
+  if (repair) {
+    if (stage !== 'confirmed') throw unprocessable('الطلب ملغي في EasyOrders: يمكن إرجاعه إلى «تم التأكيد» فقط', 'INVALID_TRANSITION');
+  } else if (current === 'paid') {
+    if (!STAGES_AFTER_PAID.includes(stage)) throw unprocessable('الطلب المدفوع ينتقل إلى «قيد التجهيز» أو «جاهز للشحن» فقط', 'INVALID_TRANSITION');
+  } else if (!PREP_STAGES.includes(current)) {
+    throw unprocessable('لا يمكن تغيير المرحلة من حالة EasyOrders الحالية', 'INVALID_TRANSITION');
+  }
+  const back = !repair && current !== 'paid' && stageRank(stage) < stageRank(current);
+
+  // One change at a time: claim the order while nothing else is being sent for it.
+  const claimed = await Order.findOneAndUpdate(
+    { _id: orderId, sourceStatus: current, deliveryStatus: order.deliveryStatus, 'sync.state': { $ne: 'pending' } },
+    { $set: { 'sync.state': 'pending' } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!claimed) throw conflict('يوجد تحديث آخر لهذا الطلب قيد الإرسال إلى EasyOrders. انتظر قليلاً ثم حدّث الصفحة.', 'SYNC_IN_PROGRESS');
+
+  const event = await recordEvent({
+    order: order._id,
+    type: 'order_stage_changed',
+    actor: userActor(admin),
+    previous: { sourceStatus: current },
+    next: { sourceStatus: stage },
+    metadata: { back, repair },
+  });
+  let op;
+  try {
+    op = await enqueueStatusSync({
+      order,
+      targetStatus: stage,
+      trigger: 'stage_changed',
+      requestedBy: admin,
+      idempotencyKey: `stage:${order._id}:${event._id}`,
+      emailKind: repair ? 'reopened' : back ? 'none' : 'status',
+    });
+  } catch (err) {
+    await refreshOrderSyncSummary(order._id);
+    throw err;
+  }
+  const syncOperation = await processOperation(op._id);
+  return { order: await Order.findById(orderId).lean(), syncOperation };
 }
 
 export async function clearSourceConflict(admin, orderId) {
@@ -353,6 +499,7 @@ export async function bulkAction(admin, { ids, action, courierId, reason, syncTo
   const unique = [...new Set(ids.map(String))];
   const done = [];
   const failed = [];
+  let pending = 0; // reopens still waiting for EasyOrders (they finish from the queue)
   for (const id of unique) {
     try {
       if (action === 'mark_test') await setTestFlag(admin, id, true);
@@ -360,14 +507,18 @@ export async function bulkAction(admin, { ids, action, courierId, reason, syncTo
       else if (action === 'assign') await assignOrder(admin, id, { courierId });
       else if (action === 'unassign') await assignOrder(admin, id, { courierId: null });
       else if (action === 'cancel') await adminChangeStatus(admin, id, { status: 'cancelled', reason, syncToEasyOrders: Boolean(syncToEasyOrders) });
-      else if (action === 'reopen') await adminChangeStatus(admin, id, { status: 'new', reason });
+      else if (action === 'reopen') {
+        const r = await adminChangeStatus(admin, id, { status: 'new', reason });
+        if (r.reopen === 'failed') throw new Error('رفض EasyOrders إعادة الطلب إلى «تم التأكيد»، فبقي ملغيًا');
+        if (r.reopen === 'pending') pending += 1;
+      }
       else if (action === 'hide') await hideOrder(admin, id);
       done.push(id);
     } catch (err) {
       failed.push({ id, message: err?.message || 'تعذر تنفيذ العملية' });
     }
   }
-  return { done: done.length, failed };
+  return { done: done.length, pending, failed };
 }
 
 async function hideOrder(admin, orderId) {
