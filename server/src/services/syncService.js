@@ -6,6 +6,7 @@ import { conflict, isDuplicateKeyError, notFound } from '../utils/errors.js';
 import { sanitizeError } from '../utils/sanitize.js';
 import { logger } from '../utils/logger.js';
 import { SYSTEM_ACTOR, recordEvent, userActor } from './auditService.js';
+import { completeReopen, failReopen } from './reopenService.js';
 
 /**
  * Solita → EasyOrders status synchronization.
@@ -33,7 +34,7 @@ function backoffMs(attempts) {
   return Math.min(60 * 60_000, 60_000 * 2 ** Math.max(0, attempts - 1));
 }
 
-export async function enqueueStatusSync({ order, targetStatus, trigger, review = null, requestedBy = null, idempotencyKey }) {
+export async function enqueueStatusSync({ order, targetStatus, trigger, review = null, requestedBy = null, idempotencyKey, emailKind = 'status' }) {
   if (!EASYORDERS_STATUSES.includes(targetStatus)) {
     throw new Error(`Refusing to sync undocumented EasyOrders status "${targetStatus}"`);
   }
@@ -47,6 +48,7 @@ export async function enqueueStatusSync({ order, targetStatus, trigger, review =
       review: review?._id || null,
       requestedBy: requestedBy?._id || null,
       idempotencyKey,
+      emailKind,
     });
   } catch (err) {
     if (isDuplicateKeyError(err)) return SyncOperation.findOne({ idempotencyKey });
@@ -64,7 +66,7 @@ export async function enqueueStatusSync({ order, targetStatus, trigger, review =
   return op;
 }
 
-async function refreshOrderSyncSummary(orderId, { lastError } = {}) {
+export async function refreshOrderSyncSummary(orderId, { lastError } = {}) {
   const ops = await SyncOperation.find({ order: orderId }).sort({ createdAt: -1 }).limit(20).lean();
   let state = 'none';
   if (ops.some((o) => !SYNC_TERMINAL_STATES.includes(o.state))) state = 'pending';
@@ -106,8 +108,20 @@ async function markSucceeded(op, { reconciled = false } = {}) {
     },
   );
   await refreshOrderSyncSummary(op.order);
-  // EasyOrders confirmed our change: the customer hears about it like any other status change.
-  if (order && order.sourceStatus !== op.targetStatus) await queueCustomerEmail(order, op.targetStatus);
+  // EasyOrders confirmed our change: the customer hears about it like any other status change,
+  // except a step back (no second email) and a reopen (one "reactivated" email per reopen).
+  if (order && order.sourceStatus !== op.targetStatus) {
+    if (op.emailKind === 'reopened') await queueCustomerEmail(order, 'reopened', { dedupeKey: `${order._id}:reopened:${op._id}` });
+    else if (op.emailKind !== 'none') await queueCustomerEmail(order, op.targetStatus);
+  }
+  // A reopen waits for EasyOrders: finish it now that EasyOrders accepted.
+  if (op.trigger === 'order_reopened') {
+    try {
+      await completeReopen(op);
+    } catch (err) {
+      logger.warn('Could not finish reopen', { operation: String(op._id), error: err.message });
+    }
+  }
   if (op.review) {
     await DeliveryReview.updateOne(
       { _id: op.review },
@@ -172,6 +186,8 @@ async function handleFailure(op, err) {
 
   await SyncOperation.updateOne({ _id: op._id }, { $set: set, ...(Object.keys(inc).length ? { $inc: inc } : {}) });
   await refreshOrderSyncSummary(op.order, { lastError: message });
+  // EasyOrders refused a reopen for good: the order stays cancelled (a manual retry can still finish it).
+  if (finalFailure && op.trigger === 'order_reopened') await failReopen(op, message);
 
   if (op.review) {
     await DeliveryReview.updateOne(

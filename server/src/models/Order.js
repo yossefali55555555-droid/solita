@@ -133,6 +133,13 @@ const orderSchema = new mongoose.Schema(
       resolvedBy: { type: ObjectId, ref: 'User' },
       resolution: { type: String, enum: ['cancelled', 'dismissed'] },
     },
+    // A reopen of a cancelled/returned order waiting for EasyOrders to accept "confirmed"
+    // (feature 1b). The order reopens only once EasyOrders confirms; cleared then or on refusal.
+    reopenPending: {
+      at: { type: Date },
+      by: { type: ObjectId, ref: 'User' },
+      reason: { type: String, maxlength: 1000 },
+    },
     // Set when an administrator confirms a failed delivery as a return.
     returnInfo: {
       at: { type: Date },

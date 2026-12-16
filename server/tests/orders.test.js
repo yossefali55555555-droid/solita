@@ -96,17 +96,21 @@ describe('orders and manual assignment', () => {
     expect(cancel.status).toBe(422);
   });
 
-  it('cancels an order (with mandatory reason) without syncing unless requested', async () => {
+  it('cancels an order (with mandatory reason); EasyOrders is cancelled too unless unticked (feature 1b)', async () => {
     const admin = await createUser('admin');
     const courier = await createUser('courier');
     const order = await createAssignedOrder(courier, admin);
     const api = await loginAs(admin);
     expect((await api.patch(`/api/admin/orders/${order._id}/status`, { status: 'cancelled' })).status).toBe(400);
-    const res = await api.patch(`/api/admin/orders/${order._id}/status`, { status: 'cancelled', reason: 'طلب العميل' });
+    const res = await api.patch(`/api/admin/orders/${order._id}/status`, { status: 'cancelled', reason: 'طلب العميل', syncToEasyOrders: false });
     expect(res.status).toBe(200);
     expect(res.body.order.deliveryStatus).toBe('cancelled');
     expect(await SyncOperation.countDocuments({})).toBe(0);
-    expect(await Notification.countDocuments({ user: courier._id, type: 'order_cancelled' })).toBe(1);
+    // Without the flag the default is to cancel in EasyOrders as well.
+    const other = await createAssignedOrder(courier, admin);
+    expect((await api.patch(`/api/admin/orders/${other._id}/status`, { status: 'cancelled', reason: 'طلب العميل' })).status).toBe(200);
+    expect(await SyncOperation.countDocuments({ order: other._id, targetStatus: 'canceled' })).toBe(1);
+    expect(await Notification.countDocuments({ user: courier._id, type: 'order_cancelled' })).toBe(2);
   });
 
   it('keeps the audit trail append-only', async () => {

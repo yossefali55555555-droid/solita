@@ -128,6 +128,10 @@ export async function changeOrderStatus(req, res) {
   res.json(await orders.adminChangeStatus(req.user, req.valid.params.id, req.valid.body));
 }
 
+export async function changeOrderStage(req, res) {
+  res.json(await orders.adminSetStage(req.user, req.valid.params.id, req.valid.body));
+}
+
 export async function addOrderNoteCtl(req, res) {
   res.json(await orders.addNote(req.user, req.valid.params.id, req.valid.body));
 }

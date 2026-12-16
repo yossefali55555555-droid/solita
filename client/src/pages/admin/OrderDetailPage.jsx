@@ -18,7 +18,7 @@ import { useToast } from '../../components/Toast.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
-import { FAILURE_REASON_LABELS, PAYMENT_STATUS_LABELS, SOURCE_STATUS_LABELS, label } from '../../utils/labels.js';
+import { FAILURE_REASON_LABELS, PAYMENT_STATUS_LABELS, PREP_STAGES, SOURCE_STATUS_LABELS, label } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
 import { PrintPortal } from '../../features/labels/LabelSheets.jsx';
 import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
@@ -138,6 +138,20 @@ function ParcelsCard({ order, onPrinted }) {
 
 const ASSIGNABLE = ['new', 'assigned', 'out_for_delivery', 'failed'];
 const CANCELLABLE = ['new', 'assigned', 'out_for_delivery', 'failed'];
+// Feature 1b: the stage changes while the order is new or with a courier who has not left yet.
+const STAGE_EDITABLE = ['new', 'assigned'];
+// A cancelled/returned order whose EasyOrders status is one of these reopens at once (nothing is sent).
+const REOPEN_KEEPS_SOURCE = ['confirmed', 'processing', 'waiting_for_pickup'];
+const EMAIL_STATUS_LABELS = { ...SOURCE_STATUS_LABELS, reopened: 'إعادة تفعيل الطلب' };
+
+/** Stages the admin may pick from the current EasyOrders status (same rules as the server). */
+function stageOptions(order) {
+  if (!STAGE_EDITABLE.includes(order.deliveryStatus)) return [];
+  if (order.sourceStatus === 'canceled') return order.deliveryStatus === 'new' ? ['confirmed'] : [];
+  if (order.sourceStatus === 'paid') return ['processing', 'waiting_for_pickup'];
+  if (!PREP_STAGES.includes(order.sourceStatus)) return [];
+  return PREP_STAGES.filter((st) => st !== order.sourceStatus);
+}
 
 export function OrderDetailPage() {
   const perms = usePermissions();
@@ -158,7 +172,9 @@ export function OrderDetailPage() {
   const [reopenOpen, setReopenOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [reason, setReason] = useState('');
-  const [syncCancel, setSyncCancel] = useState(false);
+  const [syncCancel, setSyncCancel] = useState(true);
+  const [stagePick, setStagePick] = useState('');
+  const [stageConfirm, setStageConfirm] = useState(null); // { stage, expected } for a step that emails the customer
   const [formError, setFormError] = useState('');
 
   const refresh = () => {
@@ -182,9 +198,20 @@ export function OrderDetailPage() {
     setFormError('');
     try {
       const res = await api.patch(`/admin/orders/${id}/status`, body);
-      toast.success(body.status === 'cancelled' ? 'تم إلغاء الطلب' : 'تمت إعادة فتح الطلب');
-      if (res.syncOperation && res.syncOperation.state !== 'succeeded') {
-        toast.info('لم تكتمل مزامنة الإلغاء مع EasyOrders بعد. تابعها من صفحة المزامنة.');
+      if (body.status === 'cancelled') {
+        toast.success('تم إلغاء الطلب');
+        if (res.syncOperation && res.syncOperation.state !== 'succeeded') {
+          toast.info('لم تكتمل مزامنة الإلغاء مع EasyOrders بعد. تابعها من صفحة المزامنة.');
+        }
+      } else if (res.reopen === 'failed') {
+        toast.error(`تعذّر إرجاع الطلب إلى «تم التأكيد» في EasyOrders، فبقي الطلب ملغيًا.${res.syncOperation?.lastError ? ` (${res.syncOperation.lastError})` : ''}`);
+      } else if (res.reopen === 'pending') {
+        toast.info('أُرسل «تم التأكيد» إلى EasyOrders ولم يرد بعد. سيُعاد فتح الطلب تلقائيًا فور موافقته.');
+      } else {
+        toast.success('تمت إعادة فتح الطلب');
+        if (res.syncOperation && res.syncOperation.state !== 'succeeded') {
+          toast.info('لم تكتمل مزامنة EasyOrders بعد. تابعها من صفحة المزامنة.');
+        }
       }
       setCancelOpen(false);
       setReopenOpen(false);
@@ -192,6 +219,20 @@ export function OrderDetailPage() {
       refresh();
     } catch (err) {
       setFormError(err.details?.[0]?.message || err.message);
+    }
+  });
+
+  const [changeStage, changingStage] = useAction(async ({ stage, expected }) => {
+    try {
+      const res = await api.patch(`/admin/orders/${id}/stage`, { stage, expected });
+      if (res.syncOperation?.state === 'succeeded') toast.success(`أصبحت مرحلة الطلب «${label(SOURCE_STATUS_LABELS, stage)}»`);
+      else if (res.syncOperation?.state === 'failed') toast.error(`تعذّر تغيير المرحلة في EasyOrders، فبقيت كما هي.${res.syncOperation.lastError ? ` (${res.syncOperation.lastError})` : ''}`);
+      else toast.info('أُرسل التغيير إلى EasyOrders ولم يرد بعد. ستتغير المرحلة فور موافقته.');
+      setStagePick('');
+      setStageConfirm(null);
+      refresh();
+    } catch (err) {
+      toast.error(err.details?.[0]?.message || err.message);
     }
   });
 
@@ -245,6 +286,10 @@ export function OrderDetailPage() {
   if (detail.error) return <ErrorState error={detail.error} onRetry={detail.reload} />;
   const { order, reviews, syncOperations, customerEmails = [] } = detail.data;
   const c = order.customer || {};
+  const stages = perms.danger('changeOrderStatus') ? stageOptions(order) : [];
+  const mismatch = order.deliveryStatus === 'new' && order.sourceStatus === 'canceled';
+  const reopenThroughEo =
+    ['cancelled', 'returned'].includes(order.deliveryStatus) && (!REOPEN_KEEPS_SOURCE.includes(order.sourceStatus) || order.sync?.state === 'pending');
 
   return (
     <>
@@ -299,6 +344,24 @@ export function OrderDetailPage() {
         </div>
       )}
 
+      {mismatch && (
+        <div className="alert alert--warning row-between" role="alert">
+          <span>
+            <strong>الطلب مفتوح هنا لكنه «ملغي» في EasyOrders.</strong> أرجعه إلى «تم التأكيد» في EasyOrders (يصل العميل بريد إعادة تفعيل الطلب)، أو ألغِه هنا من «إجراءات الطلب».
+          </span>
+          {perms.danger('changeOrderStatus') && (
+            <Button size="sm" variant="secondary" loading={changingStage} onClick={() => changeStage({ stage: 'confirmed', expected: 'canceled' })}>
+              إرجاعه إلى «تم التأكيد»
+            </Button>
+          )}
+        </div>
+      )}
+      {order.reopenPending?.at && (
+        <div className="alert alert--info" role="status">
+          إعادة فتح الطلب بانتظار موافقة EasyOrders على «تم التأكيد» (منذ {formatDateTime(order.reopenPending.at)}). يُعاد فتحه تلقائيًا فور الموافقة.
+        </div>
+      )}
+
       {order.sourceConflict?.active && (
         <div className="alert alert--warning" role="alert">
           <div>
@@ -318,7 +381,7 @@ export function OrderDetailPage() {
         <div className="alert alert--info" role="status">
           <strong>رسائل العميل بالبريد:</strong>{' '}
           {customerEmails
-            .map((e) => `${label(SOURCE_STATUS_LABELS, e.status)}: ${CUSTOMER_EMAIL_STATE[e.state] || e.state}${e.mode === 'test' ? ' (تجربة)' : ''}${e.reason && e.state !== 'sent' ? ` (${CUSTOMER_EMAIL_REASON[e.reason] || e.reason})` : ''}`)
+            .map((e) => `${label(EMAIL_STATUS_LABELS, e.status)}: ${CUSTOMER_EMAIL_STATE[e.state] || e.state}${e.mode === 'test' ? ' (تجربة)' : ''}${e.reason && e.state !== 'sent' ? ` (${CUSTOMER_EMAIL_REASON[e.reason] || e.reason})` : ''}`)
             .join(' · ')}
         </div>
       )}
@@ -366,9 +429,39 @@ export function OrderDetailPage() {
         </Card>
 
         <Card title="إجراءات الطلب">
+          {stages.length > 0 && !mismatch && (
+            <div className="inline-form" style={{ marginBottom: 12 }}>
+              <select className="input" aria-label="مرحلة الطلب" value={stagePick} onChange={(e) => setStagePick(e.target.value)} disabled={order.sync?.state === 'pending'}>
+                <option value="">تغيير المرحلة ({label(SOURCE_STATUS_LABELS, order.sourceStatus)})...</option>
+                {stages.map((st) => (
+                  <option key={st} value={st}>{label(SOURCE_STATUS_LABELS, st)}</option>
+                ))}
+              </select>
+              <Button
+                disabled={!stagePick}
+                loading={changingStage}
+                onClick={() => {
+                  const body = { stage: stagePick, expected: order.sourceStatus };
+                  // A step forward emails the customer: confirm first. A step back sends nothing.
+                  const back = PREP_STAGES.includes(order.sourceStatus) && PREP_STAGES.indexOf(stagePick) < PREP_STAGES.indexOf(order.sourceStatus);
+                  if (back) changeStage(body);
+                  else setStageConfirm(body);
+                }}
+              >
+                تطبيق
+              </Button>
+            </div>
+          )}
+          {stages.length > 0 && !mismatch && (
+            <p className="muted small">
+              {order.sync?.state === 'pending'
+                ? 'يوجد تحديث قيد الإرسال إلى EasyOrders، انتظر حتى يكتمل.'
+                : 'يُرسل التغيير إلى EasyOrders. الانتقال لمرحلة تالية يرسل بريدًا للعميل، والرجوع لمرحلة سابقة بدون بريد.'}
+            </p>
+          )}
           <div className="action-list">
             {perms.danger('changeOrderStatus') && CANCELLABLE.includes(order.deliveryStatus) && (
-              <Button variant="danger" onClick={() => { setFormError(''); setCancelOpen(true); }}>
+              <Button variant="danger" onClick={() => { setFormError(''); setSyncCancel(order.sourceStatus !== 'canceled'); setCancelOpen(true); }}>
                 إلغاء الطلب
               </Button>
             )}
@@ -377,7 +470,7 @@ export function OrderDetailPage() {
                 تأكيد المرتجع (وتحديث EasyOrders)
               </Button>
             )}
-            {perms.danger('changeOrderStatus') && ['failed', 'cancelled', 'returned'].includes(order.deliveryStatus) && (
+            {perms.danger('changeOrderStatus') && ['failed', 'cancelled', 'returned'].includes(order.deliveryStatus) && !order.reopenPending?.at && (
               <Button variant="secondary" onClick={() => { setFormError(''); setReopenOpen(true); }}>
                 إعادة فتح الطلب
               </Button>
@@ -400,7 +493,7 @@ export function OrderDetailPage() {
               {order.returnInfo.easyOrdersStatus ? ` (EasyOrders: ${order.returnInfo.easyOrdersStatus})` : ''}
             </p>
           )}
-          {order.cancellation?.reason && (
+          {order.cancellation?.reason && order.deliveryStatus === 'cancelled' && (
             <p className="muted">
               سبب الإلغاء: {order.cancellation.reason} ({order.cancellation.source === 'easyorders' ? 'من EasyOrders' : order.cancellation.source === 'customer' ? 'العميل من صفحة التتبع' : order.cancellation.by?.name || 'مشرف'})
             </p>
@@ -601,6 +694,15 @@ export function OrderDetailPage() {
         onConfirm={() => assign(confirmAssign.courierId)}
       />
 
+      <ConfirmDialog
+        open={Boolean(stageConfirm)}
+        title="تأكيد تغيير المرحلة"
+        message={stageConfirm ? `ستصبح مرحلة الطلب «${label(SOURCE_STATUS_LABELS, stageConfirm.stage)}» في EasyOrders، ويصل العميل بريد بذلك (إن كان له بريد).` : ''}
+        loading={changingStage}
+        onClose={() => setStageConfirm(null)}
+        onConfirm={() => changeStage(stageConfirm)}
+      />
+
       <Modal
         open={cancelOpen}
         title="إلغاء الطلب"
@@ -646,7 +748,13 @@ export function OrderDetailPage() {
           </>
         }
       >
-        <p>سيعود الطلب لحالة "جديد" بدون مندوب، ولن يتم تغيير حالته في EasyOrders.</p>
+        <p>
+          {order.deliveryStatus === 'failed'
+            ? 'سيعود الطلب «جديد» بدون مندوب، وتصبح مرحلته في EasyOrders «جاهز للشحن» (بدون بريد للعميل).'
+            : reopenThroughEo
+              ? 'سيُرسل «تم التأكيد» إلى EasyOrders أولاً. بعد موافقة EasyOrders يعود الطلب «جديد» بدون مندوب، ويصل العميل بريد «تمت إعادة تفعيل طلبكم». إن رفض EasyOrders يبقى الطلب ملغيًا.'
+              : 'سيعود الطلب «جديد» بدون مندوب. حالته في EasyOrders مفتوحة بالفعل، فلن يُرسل شيء.'}
+        </p>
         <Field label="السبب" required error={formError}>
           {(fid) => <textarea id={fid} className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />}
         </Field>

@@ -63,6 +63,25 @@ export const DELIVERY_TRANSITIONS = Object.freeze({
  */
 export const RETURN_SYNC_STATUSES = Object.freeze(['returning_from_delivery', 'canceled']);
 
+/**
+ * Our order stages before the courier (feature 1b). A stage IS the
+ * EasyOrders status it sends, so nothing new is stored: the admin picks one
+ * and it is pushed through the sync queue. Order = rank (forward/back).
+ *   pending            بانتظار التأكيد
+ *   confirmed          تم التأكيد
+ *   processing         قيد التجهيز
+ *   waiting_for_pickup جاهز للشحن
+ */
+export const PREP_STAGES = Object.freeze(['pending', 'confirmed', 'processing', 'waiting_for_pickup']);
+/** Internal statuses during which the stage may still change (before the courier leaves). */
+export const STAGE_EDITABLE_DELIVERY = Object.freeze(['new', 'assigned']);
+/** A paid online order may only move forward to these stages (never back to "pending"). */
+export const STAGES_AFTER_PAID = Object.freeze(['processing', 'waiting_for_pickup']);
+
+export function stageRank(status) {
+  return PREP_STAGES.indexOf(status);
+}
+
 export function canTransition(from, to) {
   return (DELIVERY_TRANSITIONS[from] || []).includes(to);
 }

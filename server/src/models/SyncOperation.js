@@ -15,7 +15,10 @@ const syncOperationSchema = new mongoose.Schema(
     type: { type: String, enum: ['status_update'], default: 'status_update' },
     targetStatus: { type: String, required: true },
     idempotencyKey: { type: String, required: true },
-    trigger: { type: String, maxlength: 60 }, // delivery_approved, delivery_started, order_cancelled...
+    trigger: { type: String, maxlength: 60 }, // delivery_approved, delivery_started, order_cancelled, stage_changed, order_reopened...
+    // Customer email once EasyOrders confirms: the status email (default), none
+    // (a step back, or a reopen after a failed attempt), or the "reactivated" email.
+    emailKind: { type: String, enum: ['status', 'none', 'reopened'], default: 'status' },
     review: { type: ObjectId, ref: 'DeliveryReview', default: null },
     requestedBy: { type: ObjectId, ref: 'User', default: null },
     state: { type: String, enum: SYNC_OPERATION_STATES, default: 'pending' },

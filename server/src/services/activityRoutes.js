@@ -124,11 +124,27 @@ on('PATCH /orders/:id/status', {
   // Frequent and already in the order timeline: kept 90 days, not a year (shows in the log, no alert).
   severity: 'normal',
   load: loadOrder,
+  describe: ({ body, pre: p, req, result }) => {
+    // Feature 1b: a reopen of a cancelled order waits for EasyOrders (or is refused by it).
+    let sentence = `تغيير حالة الطلب ${num(p)} من ${q(st(p?.deliveryStatus))} إلى ${q(st(body.status))}`;
+    if (result?.reopen === 'pending') sentence = `طلب إعادة فتح الطلب ${num(p)} (بانتظار موافقة EasyOrders على «تم التأكيد»)`;
+    else if (result?.reopen === 'failed') sentence = `محاولة إعادة فتح الطلب ${num(p)} رفضها EasyOrders، وبقي ${q(st(p?.deliveryStatus))}`;
+    const after = result?.reopen === 'failed' ? p?.deliveryStatus : result?.reopen === 'pending' ? 'reopen_pending' : body.status;
+    return { sentence: withReason(sentence, body.reason), targets: [orderT(p, req)], before: { status: p?.deliveryStatus }, after: { status: after } };
+  },
+});
+// Feature 1b: our stage before the courier (= the EasyOrders status sent).
+const STAGE_AR = { pending: 'بانتظار التأكيد', confirmed: 'تم التأكيد', processing: 'قيد التجهيز', waiting_for_pickup: 'جاهز للشحن', paid: 'مدفوع', canceled: 'ملغي في EasyOrders' };
+const stage = (v) => STAGE_AR[v] || v || '—';
+on('PATCH /orders/:id/stage', {
+  action: 'order.stage_changed',
+  severity: 'normal',
+  load: (req) => pre(Order, req.params.id, 'easyOrdersShortId easyOrdersId sourceStatus', null),
   describe: ({ body, pre: p, req }) => ({
-    sentence: withReason(`تغيير حالة الطلب ${num(p)} من ${q(st(p?.deliveryStatus))} إلى ${q(st(body.status))}`, body.reason),
+    sentence: `تغيير مرحلة الطلب ${num(p)} من ${q(stage(p?.sourceStatus))} إلى ${q(stage(body.stage))}`,
     targets: [orderT(p, req)],
-    before: { status: p?.deliveryStatus },
-    after: { status: body.status },
+    before: { stage: p?.sourceStatus },
+    after: { stage: body.stage },
   }),
 });
 on('POST /orders/:id/cancel-request/dismiss', { action: 'order.cancel_request_dismissed', load: loadOrder, describe: ({ pre: p, req }) => ({ sentence: `إغلاق طلب إلغاء العميل للطلب ${num(p)} دون إلغائه`, targets: [orderT(p, req)] }) });
