@@ -118,6 +118,18 @@ describe('courier balance', () => {
     expect((await courierPosition(courier._id)).balance).toBe(6500);
   });
 
+  it('shows where the balance comes from: cash in his hand vs. fees we hold (online-paid part apart)', async () => {
+    const { order, courier, courierApi } = await setup();
+    const prepaid = await createAssignedOrder(courier, await adminUser(), { payment_method: 'visa', status: 'paid' }, 'out_for_delivery');
+    await courierApi.post(`/api/courier/orders/${order._id}/delivery-report`, { collectedAmount: '1050' });
+    await courierApi.post(`/api/courier/orders/${prepaid._id}/delivery-report`, {});
+    const { parts, balance } = (await courierApi.get('/api/courier/cash')).body.position;
+    expect(parts.inHand).toBe(105000);
+    expect(parts.owed).toBe(13000);
+    expect(parts.feesOnline).toBe(6500);
+    expect(balance).toBe(parts.owed - parts.inHand);
+  });
+
   it('test orders never count, and a voided visit stops counting', async () => {
     const { order, courier, courierApi, adminApi } = await setup();
     await courierApi.patch(`/api/courier/orders/${order._id}/status`, { status: 'failed', reason: 'no_answer' });

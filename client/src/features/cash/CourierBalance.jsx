@@ -29,6 +29,42 @@ export function SignedMoney({ minor, big = false }) {
   );
 }
 
+/**
+ * Where the balance comes from (owner, 2026-12-16): the cash in the courier's hand
+ * (collected from cash customers, not handed over) vs. his fees we hold for him
+ * (on online-paid orders the customer paid us, so that money is with the management).
+ */
+function BalanceParts({ parts, balance, courierView }) {
+  if (!parts) return null;
+  const you = courierView;
+  return (
+    <dl className="balance-parts">
+      <div className="row-between">
+        <dt>{you ? 'في إيدك' : 'في إيده'} <span className="muted small">(اتحصّل من عملاء الدفع عند الاستلام ولسه ما اتسلّمش للإدارة)</span></dt>
+        <dd className={parts.inHand > 0 ? 'text-danger' : 'muted'}>{formatMoney(parts.inHand)}</dd>
+      </div>
+      <div className="row-between">
+        <dt>{you ? 'ليك مع الإدارة' : 'ليه معانا'} <span className="muted small">(أجر الزيارات اللي لسه ما اتدفعش)</span></dt>
+        <dd className={parts.owed > 0 ? 'text-success' : 'muted'}>{formatMoney(parts.owed)}</dd>
+      </div>
+      {parts.feesOnline > 0 && (
+        <p className="muted small">
+          منهم {formatMoney(parts.feesOnline)} من أوردرات اتدفعت أونلاين (فيزا / إنستا باي / محفظة): العميل دفع للإدارة، فالفلوس دي معانا.
+        </p>
+      )}
+      <div className="row-between">
+        <dt><strong>الصافي</strong> <span className="muted small">({you ? 'ليك' : 'ليه'} − {you ? 'اللي في إيدك' : 'اللي في إيده'})</span></dt>
+        <dd><SignedMoney minor={balance} /></dd>
+      </div>
+      {balance < 0 && (
+        <p className="small">
+          {you ? 'يعني عليك تسلّم' : 'يعني عليه يسلّم'} {formatMoney(-balance)} للإدارة، بعد خصم أجر الزيارات. أي أجر جديد بيقلل المبلغ ده.
+        </p>
+      )}
+    </dl>
+  );
+}
+
 export function CourierBalance({ position, courierView = false }) {
   const { balance, unpaid, week, weeks, payouts } = position;
   return (
@@ -37,6 +73,7 @@ export function CourierBalance({ position, courierView = false }) {
         <h2 className="panel__title">{courierView ? 'رصيدي' : 'رصيد المندوب'}</h2>
         <p><SignedMoney minor={balance} big /></p>
         <p className="muted">{balanceWords(balance, { courierView })}</p>
+        <BalanceParts parts={position.parts} balance={balance} courierView={courierView} />
         {unpaid > 0 && (
           <p className="small">منه {formatMoney(unpaid)} مستحق من أسابيع قفلت ولسه ما اتدفعش.</p>
         )}

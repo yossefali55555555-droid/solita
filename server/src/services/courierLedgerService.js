@@ -135,8 +135,18 @@ export async function ledgerSums(courierId, from, to) {
   const [visits, collected, handed, payouts] = await Promise.all([
     CourierVisit.aggregate([
       { $match: { courier, voidedAt: null, at: range } },
-      ...notTestOrder,
-      { $group: { _id: null, fees: { $sum: '$fee' }, n: { $sum: 1 } } },
+      // The order's payment decides who holds the visit fee: on an online-paid order the customer paid us, so the fee is «معانا».
+      { $lookup: { from: 'orders', localField: 'order', foreignField: '_id', as: 'o', pipeline: [{ $project: { isTest: 1, 'cod.isCod': 1, paymentStatus: 1 } }] } },
+      { $match: { 'o.isTest': { $ne: true } } },
+      { $unwind: { path: '$o', preserveNullAndEmptyArrays: true } },
+      {
+        $group: {
+          _id: null,
+          fees: { $sum: '$fee' },
+          n: { $sum: 1 },
+          feesOnline: { $sum: { $cond: [{ $or: [{ $ne: ['$o.cod.isCod', true] }, { $in: ['$o.paymentStatus', ['paid', 'refunded']] }] }, '$fee', 0] } },
+        },
+      },
     ]),
     DeliveryReview.aggregate([
       { $match: { courier, status: { $in: ['pending', 'approved'] }, submittedAt: range, collectedAmount: { $gt: 0 } } },
@@ -163,6 +173,7 @@ export async function ledgerSums(courierId, from, to) {
   const out = {
     visits: visits[0]?.n || 0,
     fees: visits[0]?.fees || 0,
+    feesOnline: visits[0]?.feesOnline || 0,
     collected: collected[0]?.amount || 0,
     handedOver: handed[0]?.amount || 0,
     payouts: payouts[0]?.amount || 0,
@@ -193,13 +204,14 @@ function weekStatus(week, unpaidNow) {
 export async function courierPosition(courierId, now = new Date()) {
   const start = await ledgerStart();
   const current = courierWeekOf(now);
-  const [balance, thisWeek, lastWeek, weeks, recentPayouts] = await Promise.all([
-    balanceUntil(courierId, now, start),
+  const [all, thisWeek, lastWeek, weeks, recentPayouts] = await Promise.all([
+    ledgerSums(courierId, start, now),
     ledgerSums(courierId, current.start > start ? current.start : start, now),
     CourierWeek.findOne({ courier: courierId, end: { $gte: start } }).sort({ end: -1 }).lean(),
     CourierWeek.find({ courier: courierId, end: { $gte: start } }).sort({ end: -1 }).limit(26).lean(),
     CourierPayout.find({ courier: courierId, at: { $gte: start } }).sort({ at: -1 }).limit(20).populate('by', 'name').lean(),
   ]);
+  const balance = all.movement;
   let owedAtClose = 0;
   if (lastWeek && lastWeek.closingBalance > 0) {
     const paidSince = recentPayouts.filter((p) => p.at > lastWeek.end).reduce((a, p) => a + p.amount, 0);
@@ -208,6 +220,16 @@ export async function courierPosition(courierId, now = new Date()) {
   const unpaid = Math.min(owedAtClose, Math.max(0, balance));
   return {
     balance,
+    // Where the balance comes from (owner, 2026-12-16): the cash in his hand vs. what we hold for him.
+    parts: {
+      inHand: all.collected - all.handedOver, // collected from customers, not handed over yet
+      owed: all.fees - all.payouts, // his visit fees we have not paid yet
+      feesOnline: all.feesOnline, // part of his fees from online-paid orders (that money is with us)
+      fees: all.fees,
+      collected: all.collected,
+      handedOver: all.handedOver,
+      payouts: all.payouts,
+    },
     unpaid,
     week: { label: current.label, start: current.start, end: current.end, shown: balance - unpaid, ...thisWeek },
     weeks: weeks.map((w) => ({ ...w, status: weekStatus(w, unpaid) })),
