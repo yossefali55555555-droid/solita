@@ -14,6 +14,7 @@ import { ACTIVE_STATUSES, actionsFor, isParticipant, loadTicketFor as loadTicket
 import { attachImages, deleteTicketImages, imageStates, imagesEnabled, takePending } from './ticketImageService.js';
 import { decodeCustomerKey, encodeCustomerKey } from './visibilityService.js';
 import { recordActivitySafely } from './activityService.js';
+import { loadComplaintFor } from './complaintAccess.js';
 import { emailAssigned, emailSolution } from './ticketMail.js';
 
 /**
@@ -58,7 +59,7 @@ function isUnread(ticket, user) {
   return !seen || new Date(ticket.lastActivityAt) > seen;
 }
 
-const LINK_PATHS = { order: (r) => `/admin/orders/${r}`, courier: (r) => `/admin/couriers/${r}`, customer: (r) => `/admin/customers/${r}` };
+const LINK_PATHS = { order: (r) => `/admin/orders/${r}`, courier: (r) => `/admin/couriers/${r}`, customer: (r) => `/admin/customers/${r}`, complaint: (r) => `/admin/complaints/${r}` };
 
 function person(doc, fallback = 'محذوف') {
   if (!doc) return { id: null, name: fallback, role: null };
@@ -121,7 +122,7 @@ const orderNumber = (o) => (o ? String(o.easyOrdersShortId ?? o.easyOrdersId ?? 
  */
 async function resolveLink(actor, link, viewerPhone) {
   if (!link) return undefined;
-  const needs = { order: 'orders', customer: 'customers', courier: 'couriers' }[link.type];
+  const needs = { order: 'orders', customer: 'customers', courier: 'couriers', complaint: 'complaints' }[link.type];
   if (!isAdmin(actor) && !hasSection(actor, needs, 'view')) throw forbidden('لا تملك صلاحية ربط هذا النوع');
   if (link.type === 'order') {
     const id = oid(link.ref);
@@ -134,6 +135,10 @@ async function resolveLink(actor, link, viewerPhone) {
     const courier = id && (await User.findOne({ _id: id, role: 'courier' }).select('name').lean());
     if (!courier) throw badRequest('المندوب غير موجود');
     return { type: 'courier', ref: String(courier._id), label: `مندوب ${courier.name}` };
+  }
+  if (link.type === 'complaint') {
+    const complaint = await loadComplaintFor(actor, link.ref);
+    return { type: 'complaint', ref: String(complaint._id), label: `شكوى ${complaint.number}` };
   }
   // Customer: the key is the phone itself for those who may see numbers, else already opaque. Only the opaque key is kept.
   const raw = String(link.ref).startsWith('c_') ? decodeCustomerKey(link.ref) : viewerPhone ? String(link.ref) : null;
@@ -175,7 +180,7 @@ function assertRoom(ticket) {
 
 // ---------------------------------------------------------------- create
 
-export async function createTicket(actor, { title, text, assigneeId, priority = 'normal', link }, { viewerPhone = false } = {}) {
+export async function createTicket(actor, { title, text, assigneeId, priority = 'normal', link }, { viewerPhone = false, approval } = {}) {
   const assignee = await recipientOrThrow(actor, assigneeId);
   const open = await Ticket.countDocuments({ creator: actor._id, status: { $in: ACTIVE_STATUSES } });
   if (open >= MAX_OPEN_PER_CREATOR) throw unprocessable('لديك عدد كبير من التذاكر المفتوحة، أغلق بعضها أولًا');
@@ -192,6 +197,7 @@ export async function createTicket(actor, { title, text, assigneeId, priority = 
         assignee: assignee._id,
         participants: [actor._id, assignee._id],
         link: resolved,
+        approval,
         lastActivityAt: now,
         lastActivityBy: actor._id,
         reads: { [String(actor._id)]: now },
@@ -380,6 +386,18 @@ export async function closeTicket(actor, id, { note = '' } = {}) {
   return getTicket(actor, ticket._id);
 }
 
+/** Feature 4: the administrator decided a request for approval, so its ticket is finished. */
+export async function closeApprovalTicket(ticket, admin, text) {
+  const now = new Date();
+  ticket.status = 'closed';
+  ticket.closedAt = now;
+  await addMessage(ticket, admin, { kind: 'system', text }, now);
+  markRead(ticket, admin, now);
+  await ticket.save();
+  await recordActivitySafely({ actor: admin, action: 'ticket.approval_decided', sentence: `القرار في طلب الموافقة بالتذكرة رقم ${ticket.number}: ${text}`, targets: [ticketTarget(ticket)] });
+  await after.closed(ticket, admin);
+}
+
 /** Administrator only: not accepted, so it goes back to work with a reason. */
 export async function rejectSolution(actor, id, { reason }) {
   const ticket = await loadTicket(actor, id);
@@ -441,6 +459,7 @@ export const TICKET_ACTIVITY = Object.freeze({
   'POST /:id/solution': 'ticket.solution_sent',
   'POST /:id/close-request': 'ticket.close_requested',
   'POST /:id/close': 'ticket.closed',
+  'POST /:id/decision': 'ticket.approval_decided',
   'POST /:id/reject': 'ticket.rejected',
   'POST /:id/reassign': 'ticket.reassigned',
   'POST /:id/reopen': 'ticket.reopened',

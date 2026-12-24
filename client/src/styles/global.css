@@ -1601,6 +1601,7 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
 .ticket-msg.is-mine { background: var(--surface-2); }
 .ticket-msg--solution { border-color: var(--success); }
 .ticket-msg--rejection { border-color: var(--danger); }
+.ticket-msg--note { border-style: dashed; background: var(--warning-bg); }
 .ticket-msg--system { background: var(--neutral-bg); font-size: 0.92rem; }
 .ticket-msg__head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ticket-msg__text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

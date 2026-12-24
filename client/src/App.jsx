@@ -25,6 +25,8 @@ import { SyncPage } from './pages/admin/SyncPage.jsx';
 import { ReturnsPage } from './pages/admin/ReturnsPage.jsx';
 import { CustomersPage } from './pages/admin/CustomersPage.jsx';
 import { CustomerDetailPage } from './pages/admin/CustomerDetailPage.jsx';
+import { ComplaintsPage } from './pages/admin/ComplaintsPage.jsx';
+import { ComplaintDetailPage } from './pages/admin/ComplaintDetailPage.jsx';
 import { FinancePage } from './pages/admin/FinancePage.jsx';
 import { LabelsPage } from './pages/admin/LabelsPage.jsx';
 import { AbandonedCartsPage } from './pages/admin/AbandonedCartsPage.jsx';
@@ -105,6 +107,8 @@ export function App() {
         <Route path="exchanges/:id" element={guard(['orders', 'warehouse', 'reviews'], <ExchangeDetailPage />)} />
         <Route path="customers" element={guard('customers', <CustomersPage />)} />
         <Route path="customers/:key" element={guard('customers', <CustomerDetailPage />)} />
+        <Route path="complaints" element={guard('complaints', <ComplaintsPage />)} />
+        <Route path="complaints/:id" element={guard('complaints', <ComplaintDetailPage />)} />
         <Route path="finance" element={guard('finance', <FinancePage />)} />
         <Route path="labels" element={guard('warehouse', <LabelsPage />)} />
         <Route path="abandoned-carts" element={guard('storefront', <AbandonedCartsPage />)} />

@@ -36,14 +36,17 @@ export function actionsFor(user, ticket) {
   const isCreator = same(ticket.creator, user._id);
   const isAssignee = same(ticket.assignee, user._id);
   const working = WORKING_STATUSES.includes(ticket.status);
+  // Feature 4: a request for approval ends with the administrator's decision, nothing else.
+  const approval = Boolean(ticket.approval);
   return {
     comment: !closed && (admin || isCreator || isAssignee),
     solve: !admin && isAssignee && working,
-    requestClose: !admin && isCreator && working,
-    close: admin && !closed,
+    requestClose: !admin && isCreator && working && !approval,
+    close: admin && !closed && !approval,
     reject: admin && ticket.status === 'awaiting_review',
-    reassign: admin && !closed,
-    reopen: admin && closed,
+    reassign: admin && !closed && !approval,
+    reopen: admin && closed && !approval,
+    decide: admin && !closed && approval,
     deleteImages: admin,
   };
 }

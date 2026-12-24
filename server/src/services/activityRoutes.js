@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { DELIVERY_STATUS_AR } from '../constants/activity.js';
-import { BlacklistEntry, CashRemittance, CourierVisit, CouponAssignment, CustomerScore, DeliveryReview, Exchange, ExchangeRequest, Expense, Founder, MissedOrder, Order, OrderRating, StorefrontCart, User } from '../models/index.js';
+import { BlacklistEntry, CashRemittance, Complaint, CourierVisit, CouponAssignment, CustomerScore, DeliveryReview, Exchange, ExchangeRequest, Expense, Founder, MissedOrder, Order, OrderRating, StorefrontCart, User } from '../models/index.js';
+import { APPROVAL_KINDS, COMPLAINT_SOURCES } from '../constants/complaints.js';
 import { SiteSettings } from '../models/index.js';
 import { mergeWithDefaults } from '../validators/siteSettings.js';
 import { parseParcelCode } from './labelService.js';
@@ -289,6 +290,23 @@ const correctionRoute = (key, model, part, action, what) =>
   });
 correctionRoute('POST /ratings/:id/correct', OrderRating, 'courierPart', 'courier.rating_corrected', 'تقييم العميل للمندوب');
 correctionRoute('POST /customer-scores/:id/correct', CustomerScore, 'score', 'order.customer_score_corrected', 'تقييم المندوب للعميل');
+// ---------------------------------------------------------------- feature 4: complaints and suggestions
+const complaintT = (c) => (c ? [{ type: 'complaint', id: c._id || c.id, label: c.number }] : []);
+const onComplaint = (key, action, sentence) =>
+  on(key, {
+    action,
+    load: (req) => pre(Complaint, req.params.id, 'number approvals'),
+    describe: ({ body, pre: c, req }) => ({ sentence: sentence(c?.number || '؟', body, c, req), targets: complaintT(c) }),
+  });
+on('POST /complaints', {
+  action: 'complaint.created',
+  describe: ({ body, result }) => ({ sentence: `تسجيل ${body.kind === 'idea' ? 'اقتراح' : 'شكوى'} ${result?.complaint?.number || ''} نيابة عن عميل (${COMPLAINT_SOURCES[body.source]})`, targets: complaintT(result?.complaint) }),
+});
+onComplaint('POST /complaints/:id/messages', 'complaint.message', (no, b) => `${{ reply: 'الرد على العميل في', customer: 'تسجيل كلام العميل في', note: 'إضافة ملاحظة داخلية على' }[b.kind]} الشكوى ${no}`);
+onComplaint('POST /complaints/:id/assign', 'complaint.assigned', (no) => `إسناد الشكوى ${no}`);
+onComplaint('POST /complaints/:id/move', 'complaint.moved', (no, b) => `${{ solve: 'حل', close: 'إغلاق', reopen: 'إعادة فتح', review: 'مراجعة' }[b.action]} ${b.action === 'review' ? 'الاقتراح' : 'الشكوى'} ${no}`);
+onComplaint('POST /complaints/:id/approvals', 'complaint.approval_asked', (no, b, _c, req) => `${req.user.role === 'admin' ? 'منح' : 'طلب موافقة على'} ${APPROVAL_KINDS[b.kind]}${b.value ? ` (${b.value})` : ''} في الشكوى ${no}`);
+onComplaint('POST /complaints/:id/approvals/:approvalId/tell', 'complaint.approval_told', (no) => `إبلاغ العميل بما وافقت عليه الإدارة في الشكوى ${no}`);
 on('POST /exchanges/print', { action: 'delivery.exchange_labels_printed', describe: ({ body }) => ({ sentence: `طباعة ملصقات ${body.ids?.length ?? 0} استبدال أو استرجاع` }) });
 
 // ---------------------------------------------------------------- sync

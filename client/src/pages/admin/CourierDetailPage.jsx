@@ -10,6 +10,7 @@ import { useToast } from '../../components/Toast.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
+import { ComplaintsCard } from '../../features/complaints/ComplaintsCard.jsx';
 import { CourierRatingsPanel } from '../../features/ratings/CourierRatingsPanel.jsx';
 import { CourierLedgerPanel } from '../../features/cash/CourierBalance.jsx';
 import { formatDateTime, formatMoney, toAsciiDigits, orderNumber } from '../../utils/format.js';
@@ -171,7 +172,7 @@ export function CourierDetailPage() {
 
 </> },
           perms.can('cash') && { key: 'balance', label: 'الرصيد والزيارات', content: <CourierLedgerPanel courierId={id} canVoid={perms.isAdmin && perms.can('cash', 'edit')} /> },
-          { key: 'ratings', label: 'التقييمات', content: <CourierRatingsPanel courierId={id} /> },
+          { key: 'ratings', label: 'التقييمات', content: <><CourierRatingsPanel courierId={id} /><ComplaintsCard filter={{ courier: id }} /></> },
           { key: 'account', label: 'سجل الحساب', content: <>
       <Card title="سجل الحساب">
         {events.data ? <Timeline events={events.data.items} /> : <LoadingState />}

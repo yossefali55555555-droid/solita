@@ -5,6 +5,7 @@ import { expireStaleCarts } from '../services/storefrontService.js';
 import { sendDueCustomerEmails } from '../services/customerEmailService.js';
 import { closeDueWeeks } from '../services/courierLedgerService.js';
 import { flagPaidCancellations } from '../services/orderMoneyService.js';
+import { runComplaintUpkeep } from '../services/complaintUpkeepService.js';
 import { logger } from '../utils/logger.js';
 
 /** Run one stage; a failure is logged and reported, never stops the stages after it. */
@@ -38,8 +39,10 @@ export async function processBackgroundWork({ timeBudgetMs = 20_000 } = {}) {
   // Feature 2: close finished courier weeks (Thursday 23:59 Cairo) and flag paid orders that were cancelled.
   const courierWeeks = await stage('courierWeeks', () => closeDueWeeks());
   const refunds = await stage('refunds', () => flagPaidCancellations());
+  // Feature 4: alerts for late complaints; solved ones close after a week.
+  const complaints = await stage('complaints', () => runComplaintUpkeep());
   // Customer status emails last: they are queued by the stages above.
   const emailBudget = Math.max(1000, timeBudgetMs - (Date.now() - started));
   const customerEmails = await stage('customerEmails', () => sendDueCustomerEmails({ timeBudgetMs: emailBudget }));
-  return { poll, webhooks, operations, storefront, courierWeeks, refunds, customerEmails, durationMs: Date.now() - started };
+  return { poll, webhooks, operations, storefront, courierWeeks, refunds, complaints, customerEmails, durationMs: Date.now() - started };
 }

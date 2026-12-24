@@ -12,6 +12,7 @@ const GROUPS = {
   account: 'إدارة الحسابات',
   order: 'الطلبات',
   courier: 'المناديب',
+  complaint: 'الشكاوى والمقترحات',
   delivery: 'التسليم والمرتجعات',
   cash: 'الخزنة',
   finance: 'الماليات',

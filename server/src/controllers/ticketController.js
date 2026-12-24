@@ -1,5 +1,6 @@
 import * as tickets from '../services/ticketService.js';
 import * as images from '../services/ticketImageService.js';
+import { approvalOfTicket, decideApproval } from '../services/complaintApprovalService.js';
 import { orderPhotoSummary } from '../services/orderPhotoService.js';
 
 /** Thin handlers: every rule lives in services/ticketService.js. */
@@ -13,7 +14,8 @@ export async function create(req, res) {
   res.status(201).json({ ticket: await tickets.createTicket(req.user, req.valid.body, { viewerPhone: Boolean(req.viewer?.phone) }) });
 }
 export async function get(req, res) {
-  res.json(await tickets.getTicket(req.user, req.valid.params.id));
+  const [data, approval] = await Promise.all([tickets.getTicket(req.user, req.valid.params.id), approvalOfTicket(req.user, req.valid.params.id)]);
+  res.json({ ...data, approval });
 }
 export async function message(req, res) {
   res.json(await tickets.postMessage(req.user, req.valid.params.id, req.valid.body));
@@ -26,6 +28,10 @@ export async function closeRequest(req, res) {
 }
 export async function close(req, res) {
   res.json(await tickets.closeTicket(req.user, req.valid.params.id, req.valid.body));
+}
+/** Feature 4: the administrator's answer to a discount or permission asked for in a complaint. */
+export async function decide(req, res) {
+  res.json({ approval: await decideApproval(req.user, req.valid.params.id, req.valid.body) });
 }
 export async function reject(req, res) {
   res.json(await tickets.rejectSolution(req.user, req.valid.params.id, req.valid.body));

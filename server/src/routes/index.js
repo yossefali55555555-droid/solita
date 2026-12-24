@@ -11,6 +11,8 @@ import * as courierMoney from '../controllers/courierMoneyController.js';
 import * as webhook from '../controllers/webhookController.js';
 import * as storefront from '../controllers/storefrontController.js';
 import { pageStatsQuery, importMissedBody, listMissedQuery, updateMissedBody, bulkMissedBody, addCouponsBody, assignCouponBody, couponDatesBody, couponSettingsBody, importCouponsBody, listCartsQuery, updateFounderBody } from '../validators/storefront.js';
+import * as cm from '../validators/complaints.js';
+import * as complaintCtl from '../controllers/complaintController.js';
 import * as couponCtl from '../controllers/couponController.js';
 import { siteSettingsSchema } from '../validators/siteSettings.js';
 import { sizeGuideSchema } from '../validators/sizeGuide.js';
@@ -83,7 +85,7 @@ export function buildRouter() {
 
   a.get('/overview', requirePermission('dashboard', 'view'), admin.overview);
   // Tab counts: each figure is only computed for the sections the viewer may open.
-  a.get('/nav-counts', requirePermission(['missedOrders', 'storefront', 'warehouse', 'reviews', 'cash', 'orders'], 'view'), admin.navCounts);
+  a.get('/nav-counts', requirePermission(['missedOrders', 'storefront', 'warehouse', 'reviews', 'cash', 'orders', 'complaints'], 'view'), admin.navCounts);
 
   a.post('/couriers', requirePermission('couriers', 'edit'), validate({ body: s.createCourierBody }), admin.createCourier);
   a.get('/couriers', requirePermission('couriers', 'view'), validate({ query: s.listCouriersQuery }), admin.listCouriers);
@@ -198,6 +200,18 @@ export function buildRouter() {
   a.get('/customers/export-meta', requirePermission('customers', 'view', { fields: ['export', 'customerPhone'] }), validate({ query: s.metaExportQuery }), admin.exportMetaFile);
   a.get('/customers/:key', requirePermission('customers', 'view'), validate({ params: s.customerKeyParams }), admin.getCustomer);
 
+  // Feature 4: complaints and suggestions. The figures and the list of one courier are the administrator's.
+  a.get('/complaints', requirePermission('complaints', 'view'), validate({ query: cm.listComplaintsQuery }), complaintCtl.list);
+  a.get('/complaints/stats', requirePermission('complaints', 'view', { adminOnlyAction: true }), validate({ query: cm.complaintStatsQuery }), complaintCtl.stats);
+  a.get('/complaints/handlers', requirePermission('complaints', 'edit'), complaintCtl.handlers);
+  a.post('/complaints', requirePermission('complaints', 'edit'), validate({ body: cm.createComplaintBody }), complaintCtl.create);
+  a.get('/complaints/:id', requirePermission('complaints', 'view'), id, complaintCtl.get);
+  a.post('/complaints/:id/messages', requirePermission('complaints', 'edit'), validate({ params: idParams, body: cm.complaintMessageBody }), complaintCtl.message);
+  a.post('/complaints/:id/assign', requirePermission('complaints', 'edit'), validate({ params: idParams, body: cm.assignComplaintBody }), complaintCtl.assign);
+  a.post('/complaints/:id/move', requirePermission('complaints', 'edit'), validate({ params: idParams, body: cm.moveComplaintBody }), complaintCtl.move);
+  a.post('/complaints/:id/approvals', requirePermission('complaints', 'edit'), validate({ params: idParams, body: cm.askApprovalBody }), complaintCtl.askApproval);
+  a.post('/complaints/:id/approvals/:approvalId/tell', requirePermission('complaints', 'edit'), validate({ params: cm.approvalParams, body: cm.tellCustomerBody }), complaintCtl.tell);
+
   a.get('/finance/summary', requirePermission('finance', 'view'), validate({ query: s.profitQuery }), admin.profitSummary);
   a.post('/finance/reset', requirePermission('finance', 'edit', { dangerous: 'resetFinance' }), validate({ body: s.financeResetBody }), admin.resetFinance);
   a.post('/finance/reset/undo', requirePermission('finance', 'edit', { dangerous: 'resetFinance', stepUp: 'recent' }), admin.undoFinanceReset);
@@ -236,7 +250,7 @@ export function buildRouter() {
   a.patch('/site-settings', requirePermission('siteSettings', 'edit'), validate({ body: siteSettingsSchema }), storefront.updateSiteSettings);
   // Phase 4/5: ready-made WhatsApp texts (everyone who may message customers reads them)
   // and the log of a WhatsApp button press.
-  const waSections = ['orders', 'storefront', 'missedOrders', 'coupons', 'founders'];
+  const waSections = ['orders', 'storefront', 'missedOrders', 'coupons', 'founders', 'complaints'];
   a.get('/wa-templates', requirePermission(waSections, 'view', { fields: ['customerPhone'] }), staffCtl.getWaTemplates);
   a.post('/wa/click', requirePermission(waSections, 'view', { fields: ['customerPhone'] }), validate({ body: st.waClickBody }), staffCtl.waClick);
   api.use('/admin', a);
@@ -290,6 +304,8 @@ export function buildRouter() {
   t.post('/:id/solution', ticketAccess(), validate({ params: idParams, body: tk.solutionBody }), ticketCtl.solution);
   t.post('/:id/close-request', ticketAccess(), validate({ params: idParams, body: tk.closeRequestBody }), ticketCtl.closeRequest);
   t.post('/:id/close', ticketAccess(), validate({ params: idParams, body: tk.closeBody }), ticketCtl.close);
+  // Feature 4: yes or no to what an employee asked for inside a complaint.
+  t.post('/:id/decision', adminOnly(), validate({ params: idParams, body: cm.decideApprovalBody }), ticketCtl.decide);
   t.post('/:id/reject', ticketAccess(), validate({ params: idParams, body: tk.rejectBody }), ticketCtl.reject);
   t.post('/:id/reassign', ticketAccess(), validate({ params: idParams, body: tk.reassignBody }), ticketCtl.reassign);
   t.post('/:id/reopen', ticketAccess(), validate({ params: idParams, body: tk.reopenBody }), ticketCtl.reopen);

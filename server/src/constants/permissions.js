@@ -24,6 +24,7 @@ export const SECTIONS = Object.freeze({
   reviews: { label: 'مراجعة التسليم' },
   warehouse: { label: 'الملصقات والمرتجعات' },
   customers: { label: 'العملاء' },
+  complaints: { label: 'الشكاوى والمقترحات' },
   cash: { label: 'الخزنة', lockedByDefault: true },
   finance: { label: 'الماليات', lockedByDefault: true },
   storefront: { label: 'سلوك المتجر' },
@@ -82,7 +83,7 @@ export const ADMIN_ONLY_CAPABILITIES = Object.freeze({
 export const DEFAULT_TEMPLATES = Object.freeze([
   {
     name: 'خدمة العملاء',
-    sections: { orders: 'edit', customers: 'view', storefront: 'edit', missedOrders: 'edit', coupons: 'edit', founders: 'view', dashboard: 'view' },
+    sections: { orders: 'edit', customers: 'view', complaints: 'edit', storefront: 'edit', missedOrders: 'edit', coupons: 'edit', founders: 'view', dashboard: 'view' },
     dangerous: ['changeOrderStatus'],
     fields: ['customerPhone'],
   },

@@ -47,9 +47,10 @@ describe('tickets: routes and rules coverage', () => {
   it('every ticket route starts with the ticket access metadata (default deny)', () => {
     expect(routes.length).toBeGreaterThan(8);
     const other = routes.filter((r) => !r.meta || r.meta.unmapped || r.meta.ticket !== true).map((r) => `${r.method} ${r.path}`);
-    // Only the picture-storage page is administrator-only; everything else is the ticket access check.
-    expect(other.sort()).toEqual(['GET /storage', 'POST /storage/delete-closed', 'POST /storage/delete-older']);
+    // Only the picture-storage page and the decision on a request (feature 4) are administrator-only; everything else is the ticket access check.
+    expect(other.sort()).toEqual(['GET /storage', 'POST /:id/decision', 'POST /storage/delete-closed', 'POST /storage/delete-older']);
     for (const r of routes.filter((x) => x.path.startsWith('/storage'))) expect(r.meta.adminOnly).toBe(true);
+    expect(routes.find((x) => x.path === '/:id/decision').meta.adminOnly).toBe(true);
   });
 
   it('every state-changing ticket route has an activity action, and no stale one', () => {
