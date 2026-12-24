@@ -173,14 +173,14 @@ export function publicRatingRateLimiter(name, limit) {
   });
 }
 
-/** Exchange requests from the storefront, per IP. `name` keeps the counters apart; the tight one is the order lookup (guessing). */
-export function publicExchangeRateLimiter(name, limit) {
+/** The customer's pages on the store (`group`: exchange, complaint), per IP. `name` keeps the counters apart; the tight ones are the lookups (guessing). */
+export function publicFormRateLimiter(group, name, limit) {
   return rateLimit({
     windowMs: 60 * 1000,
     limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    store: new MongoRateLimitStore(`public-exchange-${name}`),
+    store: new MongoRateLimitStore(`public-${group}-${name}`),
     message: tooMany('محاولات كثيرة. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.'),
     passOnStoreError: false,
   });

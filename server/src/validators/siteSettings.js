@@ -36,7 +36,7 @@ export const SUGGESTION_ORDERS = ['random', 'easyorders'];
 // The links in the store's header, in the order the store shows them until the owner changes it.
 // They are EasyOrders collections and pages; showing or hiding one is done there. A link that is not here stays last.
 // The policies are not here: the owner keeps them in the side menu and the footer only.
-export const HEADER_TABS = ['/collections/sneakers-for-men', '/pages/size-guide', '/pages/exchange', '/pages/my-orders'];
+export const HEADER_TABS = ['/collections/sneakers-for-men', '/pages/size-guide', '/pages/exchange', '/pages/my-orders', '/pages/complaints'];
 
 const feature = z.strictObject({ title: localized(60), text: localized(200) });
 

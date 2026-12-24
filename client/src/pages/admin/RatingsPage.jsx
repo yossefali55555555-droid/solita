@@ -1,10 +1,10 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { Badge, Button, Card, PageHeader, Pagination, StatCard } from '../../components/ui.jsx';
+import { Badge, Card, PageHeader, Pagination, StatCard } from '../../components/ui.jsx';
 import { PageTabs } from '../../components/PageTabs.jsx';
+import { SwitchCard } from '../../components/SwitchCard.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
-import { useToast } from '../../components/Toast.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
-import { useAction, useAsync } from '../../hooks/useAsync.js';
+import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDate, formatDateTime, orderNumber } from '../../utils/format.js';
 import { RatingAnswers, ScoreLine } from '../../features/ratings/RatingBits.jsx';
@@ -15,36 +15,6 @@ const SWITCHES = [
   ['customerRatings', 'تقييم العملاء', 'يظهر زر الإرسال داخل الطلب، والرابط في بريد «تم التسليم».'],
   ['courierScores', 'تقييم المندوبين للعملاء', 'يُطلب من المندوب بعد كل زيارة يقابل فيها العميل، قبل الطلب التالي.'],
 ];
-
-/** The owner's two switches. Test orders work even while they are off. */
-function Switches({ settings, onChanged }) {
-  const toast = useToast();
-  const [set, saving] = useAction(async (key, on) => {
-    try {
-      await api.patch('/admin/ratings/settings', { [key]: on });
-      toast.success(on ? 'تم التشغيل' : 'تم الإيقاف');
-      onChanged();
-    } catch (err) {
-      toast.error(err.message);
-    }
-  });
-  return (
-    <Card title="التشغيل">
-      <ul className="simple-list">
-        {SWITCHES.map(([key, title, hint]) => (
-          <li key={key}>
-            <div className="row-between">
-              <span><strong>{title}</strong> <Badge tone={settings[key] ? 'success' : 'muted'}>{settings[key] ? 'يعمل' : 'متوقف'}</Badge></span>
-              <Button size="sm" variant={settings[key] ? 'secondary' : 'primary'} disabled={saving} onClick={() => set(key, !settings[key])} aria-label={`${settings[key] ? 'إيقاف' : 'تشغيل'} ${title}`}>{settings[key] ? 'إيقاف' : 'تشغيل'}</Button>
-            </div>
-            <div className="muted small">{hint}</div>
-          </li>
-        ))}
-      </ul>
-      <p className="muted small">الطلبات التجريبية تعمل حتى مع الإيقاف، لتتمكن من التجربة أولًا.</p>
-    </Card>
-  );
-}
 
 /** Feature 3: everything customers and couriers said, for whoever may open the couriers' pages. */
 export function RatingsPage() {
@@ -79,7 +49,7 @@ export function RatingsPage() {
       </div>
       {loading && !data ? <LoadingState /> : error ? <ErrorState error={error} onRetry={reload} /> : (
         <>
-          {perms.isAdmin && <Switches settings={data.settings} onChanged={refresh} />}
+          {perms.isAdmin && <SwitchCard url="/admin/ratings/settings" switches={SWITCHES} settings={data.settings} note="الطلبات التجريبية تعمل حتى مع الإيقاف، لتتمكن من التجربة أولًا." onChanged={refresh} />}
           <div className="stats-grid">
             <StatCard label="تقييمات العملاء" value={data.summary.count} />
             <StatCard label="متوسط التجربة" value={data.summary.overall.average === null ? '—' : `${data.summary.overall.average} من 5`} />

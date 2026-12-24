@@ -96,6 +96,17 @@ function AssignDialog({ current, busy, onClose, onSubmit }) {
   );
 }
 
+function Photos({ complaint, ids }) {
+  return (
+    <div className="request-photos">
+      {ids.map((id, i) => {
+        const src = `/api/admin/complaints/${complaint}/photos/${id}`;
+        return <a key={id} href={src} target="_blank" rel="noopener noreferrer"><img src={src} alt={`صورة ${i + 1} من العميل`} loading="lazy" /></a>;
+      })}
+    </div>
+  );
+}
+
 /** One complaint or suggestion: the customer, the conversation, and what this person may do now (the server decides). */
 export function ComplaintDetailPage() {
   const { id } = useParams();
@@ -173,6 +184,7 @@ export function ComplaintDetailPage() {
                 <span className="muted">{formatDateTime(m.createdAt)}</span>
               </div>
               <p className="ticket-msg__text">{m.text}</p>
+              {m.photos.length > 0 && <Photos complaint={c.id} ids={m.photos} />}
               {m.kind === 'reply' && <div className="ticket-actions"><WhatsAppButton complaint={c} text={replyText(c, m.text)} /></div>}
             </li>
           ))}

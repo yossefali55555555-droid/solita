@@ -64,6 +64,19 @@ describe('the rating page offers a solution for a bad answer', () => {
     expect(messageOf('#q-courier')).toContain('المبلغ');
   });
 
+  it('offers a complaint about the same thing once its page is open', async () => {
+    const page = `${STORE}/pages/complaints`;
+    await open({ complaint: page });
+    pick('courier-1', 'onTime-late', 'size-small', 'ordering-hard');
+    expect(links('#q-courier')).toEqual([`${page}#type=courier&order=1012`, WA]);
+    expect(links('#q-onTime')).toEqual([`${page}#type=delivery&order=1012`, WA]);
+    expect(links('#q-ordering')[0]).toBe(`${page}#type=site&order=1012`);
+    expect(links('#q-size').some((l) => l.startsWith(page))).toBe(false); // an exchange solves it
+    pick('overall-5', 'called-yes', 'shoe-same', 'packaging-good', 'again-yes', 'send');
+    await flush();
+    expect(links('#rate').filter((l) => l.startsWith(page))).toEqual([`${page}#type=courier&order=1012`]);
+  });
+
   it('after sending: each button once, and one message with every complaint; in English too', async () => {
     await open();
     pick('overall-2', 'courier-5', 'called-no', 'onTime-late', 'shoe-same', 'size-small', 'packaging-good', 'ordering-easy', 'again-no', 'lang', 'send');

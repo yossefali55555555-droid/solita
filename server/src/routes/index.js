@@ -203,9 +203,11 @@ export function buildRouter() {
   // Feature 4: complaints and suggestions. The figures and the list of one courier are the administrator's.
   a.get('/complaints', requirePermission('complaints', 'view'), validate({ query: cm.listComplaintsQuery }), complaintCtl.list);
   a.get('/complaints/stats', requirePermission('complaints', 'view', { adminOnlyAction: true }), validate({ query: cm.complaintStatsQuery }), complaintCtl.stats);
+  a.patch('/complaints/settings', requirePermission('complaints', 'edit', { adminOnlyAction: true }), validate({ body: cm.complaintSettingsBody }), complaintCtl.settings);
   a.get('/complaints/handlers', requirePermission('complaints', 'edit'), complaintCtl.handlers);
   a.post('/complaints', requirePermission('complaints', 'edit'), validate({ body: cm.createComplaintBody }), complaintCtl.create);
   a.get('/complaints/:id', requirePermission('complaints', 'view'), id, complaintCtl.get);
+  a.get('/complaints/:id/photos/:photoId', requirePermission('complaints', 'view'), validate({ params: cm.complaintPhotoParams }), complaintCtl.photo);
   a.post('/complaints/:id/messages', requirePermission('complaints', 'edit'), validate({ params: idParams, body: cm.complaintMessageBody }), complaintCtl.message);
   a.post('/complaints/:id/assign', requirePermission('complaints', 'edit'), validate({ params: idParams, body: cm.assignComplaintBody }), complaintCtl.assign);
   a.post('/complaints/:id/move', requirePermission('complaints', 'edit'), validate({ params: idParams, body: cm.moveComplaintBody }), complaintCtl.move);

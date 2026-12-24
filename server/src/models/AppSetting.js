@@ -29,6 +29,8 @@ const appSettingSchema = new mongoose.Schema(
     // key "ratings" (feature 3): the owner's two switches. Off = only test orders use the feature.
     customerRatings: { type: Boolean, default: false },
     courierScores: { type: Boolean, default: false },
+    // key "complaints" (feature 4): the customer's page on the store. Off = only a test order can send one.
+    customerPage: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

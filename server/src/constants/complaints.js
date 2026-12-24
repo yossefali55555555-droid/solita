@@ -37,4 +37,8 @@ export const SOLVED_CLOSE_MS = 7 * 24 * HOUR_MS;
 export const COMPLAINT_KEEP_MS = 2 * 365 * 24 * HOUR_MS; // after closing
 
 export const MAX_COMPLAINT_TEXT = 2000;
+export const MAX_MESSAGE_PHOTOS = 3;
+
+/** The customer's page. Real use is a few a day; these only stop floods and guessing. */
+export const COMPLAINT_LIMITS = Object.freeze({ perContactDay: 5, perHour: 20, writesPerHour: 10, triesPerNumber: 12, triesPerContact: 12, missesPerHour: 300 });
 export const MAX_COMPLAINT_MESSAGES = 200;

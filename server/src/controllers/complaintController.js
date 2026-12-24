@@ -1,5 +1,6 @@
 import * as approvals from '../services/complaintApprovalService.js';
 import * as complaints from '../services/complaintService.js';
+import { followLink, getComplaintSettings, updateComplaintSettings } from '../services/complaintSettings.js';
 import { complaintStats } from '../services/complaintUpkeepService.js';
 import { paginated, paginationParams } from '../utils/pagination.js';
 
@@ -13,7 +14,12 @@ export async function list(req, res) {
 }
 
 export async function stats(req, res) {
-  res.json(await complaintStats(req.valid.query));
+  const [figures, page] = await Promise.all([complaintStats(req.valid.query), getComplaintSettings()]);
+  res.json({ ...figures, settings: page });
+}
+
+export async function settings(req, res) {
+  res.json(await updateComplaintSettings(req.valid.body));
 }
 
 export async function handlers(_req, res) {
@@ -23,11 +29,15 @@ export async function handlers(_req, res) {
 /** Only the number and the id: a complaint about our service disappears from whoever wrote it down. */
 export async function create(req, res) {
   const c = await complaints.createForCustomer(req.user, req.valid.body);
-  res.status(201).json({ complaint: { id: String(c._id), number: c.number, kind: c.kind, name: c.name, phone: c.phoneNormalized, emailed: Boolean(c.email) } });
+  res.status(201).json({ complaint: { id: String(c._id), number: c.number, kind: c.kind, name: c.name, phone: c.phoneNormalized, followLink: await followLink(c), emailed: Boolean(c.email) } });
 }
 
 export async function get(req, res) {
   res.json(await complaints.getComplaint(req.user, req.valid.params.id, req.viewer));
+}
+
+export async function photo(req, res) {
+  await complaints.showPhoto(req.user, req.valid.params.id, req.valid.params.photoId, res);
 }
 
 /** After a change the screen loads the complaint again. */

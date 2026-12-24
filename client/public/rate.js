@@ -6,6 +6,9 @@
 (() => {
   'use strict';
 
+  /** What the complaint page starts with, by the help shown. */
+  const COMPLAINT = { overall: 'other', courier: 'courier', money: 'payment', parcel: 'delivery', onTime: 'delivery', shoe: 'product', product: 'product', packaging: 'product', ordering: 'site', again: 'other' };
+
   const T = {
     ar: {
       dir: 'rtl', other: 'English', page: 'سوليتا | قيّموا تجربتكم',
@@ -13,7 +16,7 @@
       optional: '(اختياري، ويمكن اختيار أكثر من إجابة)', note: 'ملاحظات (اختياري)', noteFor: (q) => `ملاحظات على سؤال: ${q}`,
       send: 'إرسال التقييم', sending: 'جارٍ الإرسال…', need: (n) => `يُرجى الإجابة عن السؤال رقم ${n}`, star: (n) => `${n} من 5`,
       thanks: 'شكرًا لكم', sent: 'وصلنا تقييمكم، ونسعد بخدمتكم دائمًا.', already: 'وصلنا تقييمكم لهذا الطلب من قبل.',
-      loading: 'جارٍ التحميل…', wrong: 'الرابط غير صحيح أو انتهت مدته', helpTitle: 'قد يفيدكم أيضًا', go: { exchange: 'طلب استبدال أو استرجاع', sizes: 'جدول المقاسات', wa: 'التواصل عبر واتساب' },
+      loading: 'جارٍ التحميل…', wrong: 'الرابط غير صحيح أو انتهت مدته', helpTitle: 'قد يفيدكم أيضًا', go: { exchange: 'طلب استبدال أو استرجاع', complaint: 'تقديم شكوى', sizes: 'جدول المقاسات', wa: 'التواصل عبر واتساب' },
       waText: (n, topics) => `مرحبًا سوليتا، بخصوص الطلب رقم ${n}${topics.length ? `: ${topics.join('، ')}` : ''}.`,
       help: {
         overall: ['نعتذر عن ذلك. يسعدنا أن نسمع منكم ونساعدكم في حل المشكلة.', 'أود مشاركة ملاحظة عن تجربتي'],
@@ -53,7 +56,7 @@
       optional: '(optional, choose as many as you like)', note: 'Notes (optional)', noteFor: (q) => `Notes on: ${q}`,
       send: 'Send rating', sending: 'Sending…', need: (n) => `Please answer question ${n}`, star: (n) => `${n} of 5`,
       thanks: 'Thank you', sent: 'We received your rating.', already: 'We already received your rating for this order.',
-      loading: 'Loading…', wrong: 'This link is wrong or has expired', helpTitle: 'This may help', go: { exchange: 'Request an exchange or return', sizes: 'Size guide', wa: 'Contact us on WhatsApp' },
+      loading: 'Loading…', wrong: 'This link is wrong or has expired', helpTitle: 'This may help', go: { exchange: 'Request an exchange or return', complaint: 'File a complaint', sizes: 'Size guide', wa: 'Contact us on WhatsApp' },
       waText: (n, topics) => `Hello Solita, about order ${n}${topics.length ? `: ${topics.join(', ')}` : ''}.`,
       help: {
         overall: ['We are sorry. We would like to hear from you and help solve the problem.', 'I would like to share a note about my experience'],
@@ -118,37 +121,37 @@
     const a = state.answers;
     const has = (r) => state.reasons.has(r);
     const { sizeOpen, defectOpen } = state.order.help;
-    const back = (key) => (defectOpen ? [key, 'exchange', 'wa'] : ['product', 'wa']);
-    if (q === 'overall') return a.overall <= 2 ? [['overall', 'wa']] : [];
+    const back = (key) => (defectOpen ? [key, 'exchange', 'complaint', 'wa'] : ['product', 'complaint', 'wa']);
+    if (q === 'overall') return a.overall <= 2 ? [['overall', 'complaint', 'wa']] : [];
     if (q === 'courier') {
       if (!(a.courier <= 2)) return [];
-      const found = [has('money') && ['money', 'wa'], has('parcel') && back('parcel')].filter(Boolean);
-      return !found.length || ['attitude', 'rushed', 'other'].some(has) ? [['courier', 'wa'], ...found] : found;
+      const found = [has('money') && ['money', 'complaint', 'wa'], has('parcel') && back('parcel')].filter(Boolean);
+      return !found.length || ['attitude', 'rushed', 'other'].some(has) ? [['courier', 'complaint', 'wa'], ...found] : found;
     }
     const rules = {
       called: { no: ['called'] },
-      onTime: { late: ['onTime', 'wa'], very_late: ['onTime', 'wa'] },
+      onTime: { late: ['onTime', 'complaint', 'wa'], very_late: ['onTime', 'complaint', 'wa'] },
       shoe: { worse: back('shoe') },
       size: { small: sizeOpen ? ['size', 'exchange', 'sizes'] : ['sizeLate', 'sizes', 'wa'] },
-      packaging: { poor: ['packaging', 'wa'] },
-      ordering: { hard: ['ordering', 'wa'] },
-      again: { no: ['again', 'wa'] },
+      packaging: { poor: ['packaging', 'complaint', 'wa'] },
+      ordering: { hard: ['ordering', 'complaint', 'wa'] },
+      again: { no: ['again', 'complaint', 'wa'] },
     };
     rules.size.large = rules.size.small;
     const rule = rules[q]?.[a[q]];
     return rule ? [rule] : [];
   }
 
-  /** The buttons open in a new tab, so nothing he answered here is lost. */
-  function helpButtons(kinds, topics) {
-    const { store, whatsapp } = state.order.help;
-    const href = { exchange: `${store}/pages/exchange`, sizes: `${store}/pages/size-guide`, wa: `${whatsapp}?text=${encodeURIComponent(t().waText(state.order.number, topics))}` };
-    return el('div', { className: 'help__go' }, ...kinds.map((k) => el('a', { href: href[k], target: '_blank', rel: 'noopener', className: k === 'wa' ? 'wa' : '', textContent: t().go[k] })));
+  /** The buttons open in a new tab, so nothing he answered here is lost. `about` = the help keys they stand for. */
+  function helpButtons(kinds, about) {
+    const { store, whatsapp, complaint } = state.order.help;
+    const topics = about.map((key) => t().help[key][1]);
+    const href = { exchange: `${store}/pages/exchange`, sizes: `${store}/pages/size-guide`, complaint: complaint && `${complaint}#type=${COMPLAINT[about.find((key) => COMPLAINT[key])]}&order=${state.order.number}`, wa: `${whatsapp}?text=${encodeURIComponent(t().waText(state.order.number, topics))}` };
+    return el('div', { className: 'help__go' }, ...kinds.filter((k) => href[k]).map((k) => el('a', { href: href[k], target: '_blank', rel: 'noopener', className: k === 'wa' ? 'wa' : '', textContent: t().go[k] })));
   }
 
   function helpBox([key, ...kinds]) {
-    const [text, topic] = t().help[key];
-    const box = el('div', { className: 'help' }, el('p', { textContent: text }), kinds.length ? helpButtons(kinds, [topic]) : null);
+    const box = el('div', { className: 'help' }, el('p', { textContent: t().help[key][0] }), kinds.length ? helpButtons(kinds, [key]) : null);
     box.setAttribute('role', 'status');
     return box;
   }
@@ -157,8 +160,8 @@
   function helpAfter() {
     const found = questions().flatMap(helpFor).filter(([, ...kinds]) => kinds.length);
     if (!found.length) return null;
-    const kinds = ['exchange', 'sizes', 'wa'].filter((k) => found.some((f) => f.includes(k)));
-    return el('div', { className: 'help' }, el('p', { textContent: t().helpTitle }), helpButtons(kinds, found.filter((f) => f.includes('wa')).map(([key]) => t().help[key][1])));
+    const kinds = ['exchange', 'sizes', 'complaint', 'wa'].filter((k) => found.some((f) => f.includes(k)));
+    return el('div', { className: 'help' }, el('p', { textContent: t().helpTitle }), helpButtons(kinds, found.filter((f) => f.includes('wa')).map(([key]) => key)));
   }
 
   /** One button of a group; `aria-pressed` tells a screen reader what is chosen. */

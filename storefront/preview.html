@@ -1,10 +1,10 @@
 <!doctype html>
-<!-- Local demo only (npm run dev:mock → http://localhost:5173/storefront-preview): the customer's page against the demo data. Never published. -->
+<!-- Local demo only (npm run dev:mock → http://localhost:5173/storefront-preview): the customer's pages (?page=complaints for the second one) against the demo data. Never published. -->
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>تجربة صفحة الاستبدال والاسترجاع</title>
+    <title>تجربة صفحات العميل</title>
     <style>
       body { margin: 0; background: #f5f1e8; }
       html[data-sol-theme='dark'] body { background: #1c1c1a; }
@@ -13,14 +13,16 @@
       .bar a { color: inherit; } .bar button { min-height: 40px; padding: 0 14px; border: 1px solid #b7aa96; border-radius: 99px; background: none; color: inherit; font: inherit; cursor: pointer; }
     </style>
     <script>
-      window.SOL_XCH_PAGE = '/storefront-preview';
+      window[/page=complaints/.test(location.search) ? 'SOL_CMP_PAGE' : 'SOL_XCH_PAGE'] = '/storefront-preview';
       window.SOL_XCH_API = '/api/public/exchange';
+      window.SOL_CMP_API = '/api/public/complaints';
       window.__solLang = function () { return document.documentElement.lang; };
       function swap(key, a, b) { var h = document.documentElement; h.setAttribute(key, h.getAttribute(key) === a ? b : a); }
     </script>
     <script src="/storefront-preview/solita-exchange.js" defer></script>
+    <script src="/storefront-preview/solita-complaints.js" defer></script>
   </head>
   <body>
-    <div class="bar">نسخة تجربة <button onclick="swap('lang', 'en', 'ar')">عربي / English</button><button onclick="swap('data-sol-theme', 'dark', 'light')">فاتح / غامق</button><a href="/admin/exchanges?tab=requests" target="_blank">شاشة المشرف</a></div>
+    <div class="bar">نسخة تجربة <button onclick="swap('lang', 'en', 'ar')">عربي / English</button><button onclick="swap('data-sol-theme', 'dark', 'light')">فاتح / غامق</button><a href="/storefront-preview">الاستبدال</a><a href="/storefront-preview?page=complaints">الشكاوى</a><a href="/admin" target="_blank">شاشة المشرف</a></div>
   </body>
 </html>

@@ -302,6 +302,11 @@ on('POST /complaints', {
   action: 'complaint.created',
   describe: ({ body, result }) => ({ sentence: `تسجيل ${body.kind === 'idea' ? 'اقتراح' : 'شكوى'} ${result?.complaint?.number || ''} نيابة عن عميل (${COMPLAINT_SOURCES[body.source]})`, targets: complaintT(result?.complaint) }),
 });
+on('PATCH /complaints/settings', {
+  action: 'settings.complaints',
+  severity: 'danger',
+  describe: ({ body }) => ({ sentence: `${body.customerPage ? 'تشغيل' : 'إيقاف'} استقبال الشكاوى والمقترحات من الموقع`, targets: [{ type: 'setting', label: 'الشكاوى والمقترحات' }], after: body }),
+});
 onComplaint('POST /complaints/:id/messages', 'complaint.message', (no, b) => `${{ reply: 'الرد على العميل في', customer: 'تسجيل كلام العميل في', note: 'إضافة ملاحظة داخلية على' }[b.kind]} الشكوى ${no}`);
 onComplaint('POST /complaints/:id/assign', 'complaint.assigned', (no) => `إسناد الشكوى ${no}`);
 onComplaint('POST /complaints/:id/move', 'complaint.moved', (no, b) => `${{ solve: 'حل', close: 'إغلاق', reopen: 'إعادة فتح', review: 'مراجعة' }[b.action]} ${b.action === 'review' ? 'الاقتراح' : 'الشكوى'} ${no}`);

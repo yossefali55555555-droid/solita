@@ -35,6 +35,7 @@ const HEADER_TABS = {
   '/pages/size-guide': 'جدول المقاسات',
   '/pages/exchange': 'الاستبدال والاسترجاع',
   '/pages/my-orders': 'طلباتي',
+  '/pages/complaints': 'الشكاوى والمقترحات',
 };
 const FEATURES = [
   ['shipping', 'الشحن'],

@@ -9,14 +9,17 @@ const { ObjectId } = mongoose.Schema.Types;
  * 2026-12-16), or deleted earlier by the administrator.
  * Feature 2-4: also the photos a customer sends with an exchange request
  * (`customer: true`, no uploader).
+ * Feature 4: also the photos he adds to a complaint (`complaint`, no order).
  */
 const orderPhotoSchema = new mongoose.Schema(
   {
-    order: { type: ObjectId, ref: 'Order', required: true },
+    order: { type: ObjectId, ref: 'Order', default: null, required: [function needsOrder() { return !this.complaint; }, 'order is required'] },
     uploader: { type: ObjectId, ref: 'User', required: [function needsUploader() { return !this.customer; }, 'uploader is required'] },
     customer: { type: Boolean, default: false },
     request: { type: ObjectId, ref: 'ExchangeRequest', default: null }, // set when a customer's request carries it
     review: { type: ObjectId, ref: 'DeliveryReview', default: null }, // set when a report carries it
+    complaint: { type: ObjectId, ref: 'Complaint', default: null },
+    message: { type: ObjectId, ref: 'ComplaintMessage', default: null }, // the line of the complaint it came with
     pathname: { type: String, required: true, maxlength: 200 },
     bytes: { type: Number, required: true },
     contentType: { type: String, maxlength: 40, default: 'image/webp' },
