@@ -37,6 +37,8 @@ import { BlacklistEntry } from './BlacklistEntry.js';
 import { OrderPhoto } from './OrderPhoto.js';
 import { Exchange } from './Exchange.js';
 import { ExchangeRequest } from './ExchangeRequest.js';
+import { OrderRating } from './OrderRating.js';
+import { CustomerScore } from './CustomerScore.js';
 
 export {
   publicUser,
@@ -79,6 +81,8 @@ export {
   OrderPhoto,
   Exchange,
   ExchangeRequest,
+  OrderRating,
+  CustomerScore,
 };
 
 export const allModels = [
@@ -121,4 +125,6 @@ export const allModels = [
   OrderPhoto,
   Exchange,
   ExchangeRequest,
+  OrderRating,
+  CustomerScore,
 ];

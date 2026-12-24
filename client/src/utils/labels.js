@@ -162,6 +162,7 @@ export const EVENT_LABELS = {
   exchange_in_warehouse: 'شحنة الاستبدال وصلت المخزن',
   exchange_inspected: 'المخزن عاين الحذاء اللي رجع',
   exchange_stock_done: 'اتعدّل المخزون على الموقع',
+  customer_rated: 'قيّم العميل تجربته',
   customer_email_sent: 'رسالة بريد للعميل بالحالة',
   cancel_requested: 'العميل طلب إلغاء الطلب',
   cancel_request_dismissed: 'إغلاق طلب الإلغاء دون إلغاء الطلب',

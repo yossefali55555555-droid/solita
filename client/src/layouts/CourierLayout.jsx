@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { DemoBanner, Logo } from '../components/ui.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { api } from '../services/api.js';
+import { RateCustomerModal, RatingReminder } from '../features/ratings/CourierRating.jsx';
 
 export function CourierLayout() {
   const { user, logout, mockMode } = useAuth();
@@ -11,6 +13,15 @@ export function CourierLayout() {
   // Refresh the unread counter whenever the courier navigates.
   const { data } = useAsync(() => api.get('/auth/notifications'), [location.pathname]);
   const unread = data?.unread || 0;
+  // Feature 3: the customer he still has to rate, and a piece of advice for the orders page.
+  const rating = useAsync(() => api.get('/courier/rating'), [location.pathname]);
+  const pending = rating.data?.pending || null;
+  const [rateOpen, setRateOpen] = useState(false);
+  // A page calls this right after a report: the rating opens by itself if one is due.
+  const askRating = async () => {
+    const res = await rating.reload({ silent: true });
+    if (res?.pending) setRateOpen(true);
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -31,8 +42,17 @@ export function CourierLayout() {
       </header>
       {mockMode && <DemoBanner />}
       <main className="courier-content" id="main">
-        <Outlet />
+        <RatingReminder pending={pending} onOpen={() => setRateOpen(true)} />
+        <Outlet context={{ askRating, tip: rating.data?.tip || null }} />
       </main>
+      {rateOpen && pending && (
+        <RateCustomerModal
+          key={pending.id}
+          pending={pending}
+          onClose={() => setRateOpen(false)}
+          onSaved={() => { setRateOpen(false); rating.reload({ silent: true }); }}
+        />
+      )}
       <nav className="courier-nav" aria-label="قائمة المندوب">
         <NavLink to="/courier" end className={({ isActive }) => `courier-nav__link ${isActive ? 'is-active' : ''}`}>
           طلباتي

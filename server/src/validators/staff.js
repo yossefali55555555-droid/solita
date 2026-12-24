@@ -82,5 +82,6 @@ export const waTemplatesBody = z.strictObject({
   cartWhatsappTemplate: waText(1000),
   couponWhatsappTemplate: waText(1500),
   confirmWhatsappTemplate: waText(1500),
+  ratingWhatsappTemplate: waText(1500).refine((v) => v.includes('{link}'), 'لازم النص يكون فيه {link}').optional(), // feature 3
   exchangeMessages: exchangeMessagesSchema.optional(), // feature 2-4
 });

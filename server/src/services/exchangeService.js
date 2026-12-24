@@ -6,6 +6,7 @@ import { recordVisit } from './courierLedgerService.js';
 import { exchangeOptions, loadOrderForExchange, planExchange } from './exchangePlanService.js';
 import { MAX_PRINT_BATCH, orderLabelNumber } from './labelService.js';
 import { notify } from './notificationService.js';
+import { askForScore, assertNothingToRate, visitTip } from './customerScoreService.js';
 import { REFUNDS_OPEN, sendRefundAlert } from './orderMoneyService.js';
 import { FULL_VIEWER } from './visibilityService.js';
 
@@ -322,7 +323,8 @@ async function findOwned(courier, id) {
 export async function getCourierExchange(courier, id) {
   const x = await Exchange.findOne({ _id: id, courier: courier._id }).populate('order', ORDER_FIELDS).lean();
   if (!x) throw notFound('طلب الاستبدال غير موجود');
-  return courierView(x, courier);
+  const tip = COURIER_SCOPES.active.includes(x.status) ? await visitTip(x.order._id) : null; // feature 3
+  return { ...courierView(x, courier), tip };
 }
 
 const block = (message) => ({ kind: 'block', message });
@@ -383,6 +385,7 @@ export async function startExchange(courier, id) {
   if (!['open', 'failed'].includes(x.status)) throw unprocessable('مينفعش تبدأ في الحالة دي', 'INVALID_TRANSITION');
   if (!x.labels?.printedAt) throw unprocessable('لسه ماتطبعش ملصق للاستبدال ده. كلّم المشرف.', 'LABELS_NOT_PRINTED');
   if (!outgoing(x).every(heldByCourier)) throw unprocessable('امسح كل الملصقات من شاشة الاستلام قبل ما تتحرك', 'PARCELS_NOT_PICKED_UP');
+  await assertNothingToRate(courier); // feature 3
   const after = await change(x, { $set: { status: 'out' } });
   await log(x, 'exchange_started', courier);
   return courierView({ ...after, order: await orderOf(x) }, courier);
@@ -407,6 +410,7 @@ function scannedNames(x, order, codes) {
 export async function reportExchange(courier, id, { outcome, codes, amount, reason, note }) {
   const x = await findOwned(courier, id);
   if (x.status !== 'out') throw unprocessable('لازم تبدأ التوصيل الأول', 'INVALID_TRANSITION');
+  await assertNothingToRate(courier);
   const order = await orderOf(x);
   const names = scannedNames(x, order, codes);
   // Correcting a rejected report (a wrong amount, usually) is not a new visit: no labels to scan, no second fee.
@@ -439,7 +443,9 @@ export async function reportExchange(courier, id, { outcome, codes, amount, reas
   const report = { outcome, courier: courier._id, at: now, expected: outcome === 'done' ? x.amount : 0, amount: signed, note };
   const after = await change(x, { $set: { status: 'review' }, $push: { reports: report } });
   await log(x, 'exchange_reported', courier, { next: { outcome, amount: signed }, reason: note });
-  return { exchange: courierView({ ...after, order }, courier), visitFee: await pay(outcome === 'done' ? 'exchange' : 'exchange_refused') };
+  const visitFee = await pay(outcome === 'done' ? 'exchange' : 'exchange_refused');
+  if (names.size) await askForScore({ courier, orderId: x.order, exchange: x._id, at: now });
+  return { exchange: courierView({ ...after, order }, courier), visitFee };
 }
 
 // ---------------------------------------------------------------- supervisor

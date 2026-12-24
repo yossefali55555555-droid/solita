@@ -3,6 +3,8 @@ import { Card, DefinitionList, PageHeader, StatCard } from '../../components/ui.
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
 import { DeliveryStatusBadge, SourceStatusBadge } from '../../components/StatusBadges.jsx';
+import { usePermissions } from '../../features/auth/permissions.js';
+import { ScoreLine } from '../../features/ratings/RatingBits.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { FAILURE_REASON_LABELS, label } from '../../utils/labels.js';
@@ -10,11 +12,12 @@ import { formatDate, formatDateTime, formatMoney, formatNumber, orderNumber } fr
 
 export function CustomerDetailPage() {
   const { key } = useParams();
+  const perms = usePermissions();
   const { data, error, loading, reload } = useAsync(() => api.get(`/admin/customers/${encodeURIComponent(key)}`), [key]);
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  const { customer: c, orders } = data;
+  const { customer: c, orders, scores = [] } = data;
 
   return (
     <>
@@ -40,6 +43,17 @@ export function CustomerDetailPage() {
           ]}
         />
       </Card>
+      {scores.length > 0 && (
+        <Card title="تقييم المندوبين للعميل">
+          <ul className="simple-list">
+            {scores.map((s) => (
+              <ScoreLine key={s._id} score={s} canCorrect={perms.isAdmin} onChanged={() => reload({ silent: true })}>
+                <Link className="link mono" to={`/admin/orders/${s.order?._id}`}>{orderNumber(s.order)}</Link> ·{' '}
+              </ScoreLine>
+            ))}
+          </ul>
+        </Card>
+      )}
       <Card title="سجل الطلبات" padded={false}>
         {!orders.length ? (
           <EmptyState title="لا توجد طلبات" />

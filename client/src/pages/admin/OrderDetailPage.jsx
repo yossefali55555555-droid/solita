@@ -25,6 +25,7 @@ import { PrintPortal } from '../../features/labels/LabelSheets.jsx';
 import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
 import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButtons.jsx';
 import { OrderExchangesCard } from '../../features/exchanges/OrderExchangesCard.jsx';
+import { OrderRatingsCard } from '../../features/ratings/OrderRatingsCard.jsx';
 import { trackingUrl } from '../../features/whatsapp/orderMessages.js';
 import { CustomerRecordCard, NotesCard, SessionCard } from '../../features/orders/OrderInsights.jsx';
 
@@ -166,7 +167,7 @@ export function OrderDetailPage() {
   const couriers = useAsync(() => api.get('/admin/couriers-brief'), []);
   const settings = useAsync(() => api.get('/admin/wa-templates'), []);
   const waTemplates = settings.data?.templates
-    ? { coupon: settings.data.templates.couponWhatsappTemplate, confirm: settings.data.templates.confirmWhatsappTemplate }
+    ? { coupon: settings.data.templates.couponWhatsappTemplate, confirm: settings.data.templates.confirmWhatsappTemplate, rating: settings.data.templates.ratingWhatsappTemplate }
     : null;
 
   const [courierId, setCourierId] = useState('');
@@ -572,6 +573,7 @@ export function OrderDetailPage() {
       </div>
 
       {order.deliveryStatus === 'delivered' && <OrderExchangesCard order={order} canEdit={canEdit} />}
+      <OrderRatingsCard order={order} template={waTemplates?.rating} canEdit={canEdit} onChanged={refresh} />
 
       <PageTabs
         label="تفاصيل الطلب"

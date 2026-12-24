@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 /**
  * Run an async loader and track loading / error / data.
- * `deps` re-run the loader; `reload()` re-runs it manually.
+ * `deps` re-run the loader; `reload()` re-runs it manually and gives the new data (nothing when it failed).
  */
 export function useAsync(loader, deps = []) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
@@ -18,8 +18,10 @@ export function useAsync(loader, deps = []) {
     try {
       const data = await loaderRef.current();
       if (id === requestId.current) setState({ data, error: null, loading: false });
+      return data;
     } catch (error) {
       if (id === requestId.current) setState((s) => ({ ...s, error, loading: false }));
+      return undefined;
     }
   }, []);
 

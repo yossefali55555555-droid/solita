@@ -4,13 +4,14 @@ import { useToast } from '../../components/Toast.jsx';
 import { useAction } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDateTime } from '../../utils/format.js';
+import { reasonText, SCORE_REASONS } from '../ratings/ratingUi.js';
 
 const LEVELS = {
   new: { tone: 'neutral', text: 'عميل جديد', hint: 'لا توجد طلبات سابقة لهذا الرقم' },
   unknown: { tone: 'neutral', text: 'طلبات سابقة بدون نتيجة', hint: 'له طلبات سابقة لم تُسلَّم أو تُرفض بعد' },
   good: { tone: 'success', text: 'عميل موثوق', hint: 'استلم طلبات سابقة ولم يرفض أي طلب' },
-  moderate: { tone: 'warning', text: 'خطورة متوسطة', hint: 'رفض أو أُرجع طلب سابق' },
-  high: { tone: 'danger', text: 'خطورة عالية', hint: 'رفض أكثر من طلب أو نسبة استلامه ضعيفة' },
+  moderate: { tone: 'warning', text: 'خطورة متوسطة', hint: 'رفض أو أُرجع طلب سابق، أو قيّمه مندوب تقييمًا سيئًا' },
+  high: { tone: 'danger', text: 'خطورة عالية', hint: 'رفض أكثر من طلب، أو نسبة استلامه ضعيفة، أو تقييمات المندوبين له سيئة' },
 };
 
 /** Small badge for lists. Shows nothing for brand-new customers. */
@@ -20,9 +21,21 @@ export function CustomerRiskBadge({ history }) {
   if (!history || history.level === 'new') return null;
   const l = LEVELS[history.level];
   return (
-    <Badge tone={l.tone} title={`${l.hint} · استلم ${history.delivered} · رفض ${history.refused}`}>
+    <Badge tone={l.tone} title={`${l.hint} · استلم ${history.delivered} · رفض ${history.refused}${history.courierScores?.count ? ` · تقييم المندوبين ${history.courierScores.average} من 5` : ''}`}>
       {l.text}
     </Badge>
+  );
+}
+
+/** What the couriers said about him on his other orders (feature 3). */
+function CourierScores({ scores }) {
+  if (!scores?.count) return null;
+  const { last } = scores;
+  return (
+    <p>
+      <Badge tone={scores.bad ? 'warning' : 'success'}>تقييم المندوبين: {scores.average} من 5</Badge>{' '}
+      <span className="muted">({scores.count} تقييم{scores.bad ? `، منها ${scores.bad} سيئ` : ''}) آخرها {last.stars} من 5{last.reasons.length ? `: ${reasonText(SCORE_REASONS, last.reasons)}` : ''}{last.note ? ` «${last.note}»` : ''}</span>
+    </p>
   );
 }
 
@@ -34,6 +47,7 @@ export function CustomerRecordCard({ history }) {
       <p>
         <Badge tone={l.tone}>{l.text}</Badge> <span className="muted">{l.hint}</span>
       </p>
+      <CourierScores scores={history.courierScores} />
       {history.blacklisted && <p><Badge tone="danger">قائمة سودا</Badge> <span className="muted">الرقم ده رفض الاستلام من غير سبب قبل كده.</span></p>}
       <DefinitionList
         items={[

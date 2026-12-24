@@ -8,6 +8,7 @@ import { isUsingMockDatabase } from '../src/db/connect.js';
 import { CourierVisit, DeliveryReview, Order, User } from '../src/models/index.js';
 import { cairoDay } from '../src/utils/cairoTime.js';
 import { hashPassword } from '../src/services/passwordService.js';
+import { updateRatingSettings } from '../src/services/customerScoreService.js';
 import { upsertOrderFromSource } from '../src/services/sourceOrderService.js';
 import { normalizeEasyOrdersOrder } from '../src/integrations/easyorders/normalize.js';
 
@@ -120,6 +121,9 @@ export async function seedDemoData() {
     await DeliveryReview.create({ order: order._id, courier: courier._id, status: 'approved', submittedAt: at, reviewer: admin._id, reviewedAt: at, collectedAmount, expectedAmount: collectedAmount });
     await CourierVisit.create({ courier: courier._id, order: order._id, kind: 'delivered', day: cairoDay(at), fee: 6500, at });
   }
+
+  // Both ratings on (feature 3); on the real system they start off.
+  await updateRatingSettings({ customerRatings: true, courierScores: true });
 
   return { admin, courier, password: DEMO_PASSWORD };
 }

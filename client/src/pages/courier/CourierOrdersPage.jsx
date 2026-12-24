@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import { DeliveryStatusBadge, DemoBadge } from '../../components/StatusBadges.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -15,6 +15,7 @@ const TABS = [
 
 export function CourierOrdersPage() {
   const [params, setParams] = useSearchParams();
+  const { tip } = useOutletContext() || {};
   const scope = params.get('scope') || 'active';
   const { data, error, loading, reload } = useAsync(async () => {
     const [orders, exchanges] = await Promise.all([api.get('/courier/orders', { scope }), api.get('/courier/exchanges', { scope })]);
@@ -24,6 +25,7 @@ export function CourierOrdersPage() {
 
   return (
     <>
+      {tip && <div className="alert alert--info"><strong>نصيحة:</strong> {tip}</div>}
       <div className="seg" role="tablist" aria-label="تصنيف الطلبات">
         {TABS.map((t) => (
           <button

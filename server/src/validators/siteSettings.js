@@ -117,6 +117,7 @@ export const siteSettingsSchema = z.strictObject({
     cartWhatsappTemplate: text(1000),
     couponWhatsappTemplate: text(1500),
     confirmWhatsappTemplate: text(1500),
+    ratingWhatsappTemplate: text(1500),
   }),
   exchangeMessages: exchangeMessagesSchema,
 });
@@ -201,6 +202,8 @@ export const DEFAULT_SITE_SETTINGS = Object.freeze({
       'أهلاً {name}،\nمعاك فريق سوليتا. شكراً إنك اخترتنا، ويسعدنا إن أوردرك وصلك بالسلامة.\nجهّزنالك هدية: خصم 15% على أي أوردر تطلبه خلال 12 شهر.\nكود الخصم بتاعك: {code}\nبيشتغل من {start} لحد {end}، وتقدر تستخدمه أكتر من مرة خلال المدة دي.\nاكتبه في خانة الكوبون وانت بتكمّل طلبك على {store}\nالكود مخصوص لرقمك انت بس.\nWalk with character.',
     confirmWhatsappTemplate:
       'أهلاً {name}، معاك فريق سوليتا.\nوصلنا طلبك رقم {num}:\n{items}\nالإجمالي: {total} شامل الشحن.\n{payment}\nالعنوان: {address}\nممكن تأكدلنا إن البيانات دي صح؟ ولو في أي تعديل ابعتهولنا هنا.\nقيس الكوتش وامشي بيه خطوتين قبل ما تستلمه، لأن راحتك تهمنا وده حقك.',
+    ratingWhatsappTemplate:
+      'مرحبًا {name}،\nشكرًا لاختياركم سوليتا. نتمنى أن ينال طلبكم رقم {num} إعجابكم.\nرأيكم يساعدنا على تحسين تجربتكم القادمة، ولن يستغرق التقييم أكثر من دقيقة:\n{link}\nفريق سوليتا',
   },
   exchangeMessages: DEFAULT_EXCHANGE_MESSAGES,
 });

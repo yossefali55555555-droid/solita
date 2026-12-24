@@ -160,6 +160,19 @@ export function publicOrderCancelRateLimiter({ limit = 10 } = {}) {
   });
 }
 
+/** The customer's rating page, per IP. The link is signed, so this only stops floods. */
+export function publicRatingRateLimiter(name, limit) {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    store: new MongoRateLimitStore(`public-rating-${name}`),
+    message: tooMany('محاولات كثيرة. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.'),
+    passOnStoreError: false,
+  });
+}
+
 /** Exchange requests from the storefront, per IP. `name` keeps the counters apart; the tight one is the order lookup (guessing). */
 export function publicExchangeRateLimiter(name, limit) {
   return rateLimit({

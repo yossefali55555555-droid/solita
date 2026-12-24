@@ -102,7 +102,7 @@ export async function acceptInvite(req, res) {
 }
 
 // ---------------- WhatsApp: ready-made texts and the click log ----------------
-const WA_KEYS = ['cartWhatsappTemplate', 'couponWhatsappTemplate', 'confirmWhatsappTemplate'];
+const WA_KEYS = ['cartWhatsappTemplate', 'couponWhatsappTemplate', 'confirmWhatsappTemplate', 'ratingWhatsappTemplate'];
 
 /** Everyone who may send a WhatsApp message reads the texts; only the admin edits them. */
 export async function getWaTemplates(_req, res) {
@@ -123,7 +123,7 @@ export async function updateWaTemplates(req, res) {
     targets: [{ type: 'setting', label: 'نصوص واتساب' }],
     sessionId: req.authSession?._id || null,
   });
-  res.json({ templates, exchangeMessages });
+  res.json({ templates: Object.fromEntries(WA_KEYS.map((k) => [k, next.admin[k]])), exchangeMessages });
 }
 
 const KIND_SECTION = { order: 'orders', confirm: 'orders', coupon: 'coupons', cart: 'storefront', missed: 'missedOrders', founder: 'founders' };

@@ -23,6 +23,8 @@ import * as st from '../validators/staff.js';
 import * as exchangeCtl from '../controllers/exchangeController.js';
 import * as xreq from '../controllers/exchangeRequestController.js';
 import * as ex from '../validators/exchanges.js';
+import * as rating from '../controllers/ratingController.js';
+import * as rt from '../validators/ratings.js';
 import { courierActivityLog } from '../services/activityRoutes.js';
 
 export function buildRouter() {
@@ -177,6 +179,13 @@ export function buildRouter() {
   a.get('/orders/:id/exchanges', requirePermission('orders', 'view'), id, exchangeCtl.forOrder);
   a.get('/orders/:id/exchange-preview', requirePermission('orders', 'edit'), validate({ params: idParams, query: ex.exchangePreviewQuery }), exchangeCtl.preview);
   a.post('/orders/:id/exchanges', requirePermission('orders', 'edit'), validate({ params: idParams, body: ex.createExchangeBody }), exchangeCtl.create);
+  // Feature 3: the customer's rating and the couriers' ratings of customers. Correcting one is the administrator's.
+  a.get('/orders/:id/ratings', requirePermission('orders', 'view'), id, rating.forOrder);
+  a.post('/orders/:id/rating-link', requirePermission('orders', 'edit', { fields: ['customerPhone'] }), id, rating.sendLink);
+  a.get('/ratings', requirePermission('couriers', 'view'), validate({ query: rt.ratingsQuery }), rating.page);
+  a.patch('/ratings/settings', requirePermission('couriers', 'edit', { adminOnlyAction: true }), validate({ body: rt.ratingSettingsBody }), rating.settings);
+  a.post('/ratings/:id/correct', requirePermission('couriers', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: rt.correctRatingBody }), rating.correctRating);
+  a.post('/customer-scores/:id/correct', requirePermission('orders', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: rt.correctScoreBody }), rating.correctScore);
   a.get('/labels', requirePermission('warehouse', 'view'), validate({ query: s.labelQueueQuery }), admin.labelQueue);
   a.get('/labels/view', requirePermission('warehouse', 'view', { fields: ['customerPhone'] }), validate({ query: s.getLabelsQuery }), admin.getLabels);
   a.post('/labels/print', requirePermission('warehouse', 'edit', { fields: ['customerPhone'] }), validate({ body: s.printLabelsBody }), admin.printLabels);
@@ -300,6 +309,9 @@ export function buildRouter() {
   c.post('/exchanges/:id/start', courierActivityLog, validate({ params: idParams }), courier.startExchange);
   c.post('/exchanges/:id/report', courierActivityLog, validate({ params: idParams, body: ex.exchangeReportBody }), courier.reportExchange);
   c.post('/scan', courierActivityLog, validate({ body: s.scanBody }), courier.scanParcel);
+  // Feature 3: rating the customer after the visit.
+  c.get('/rating', courier.ratingState);
+  c.post('/ratings/:id', courierActivityLog, validate({ params: idParams, body: rt.courierScoreBody }), courier.rateCustomer);
   c.get('/cash', courier.cashSummary);
   c.post('/cash/remittances', courierActivityLog, validate({ body: s.courierDeclareRemittanceBody }), courier.declareRemittance);
   c.get('/cash/remittances/:id', validate({ params: idParams }), courier.getRemittance);
