@@ -257,6 +257,28 @@ textarea {
   align-items: center;
   margin-block-end: 16px;
 }
+.header-tabs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 440px;
+}
+.header-tabs li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+}
+.header-tabs li + li {
+  border-block-start: 1px solid var(--border);
+}
+.header-tabs li > span {
+  flex: 1;
+}
+.header-tabs .btn {
+  min-width: 44px;
+  min-height: 44px;
+}
 .badge-stack {
   display: flex;
   flex-wrap: wrap;

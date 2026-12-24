@@ -337,6 +337,7 @@ describe('site settings', () => {
     next.cards.speed = 'fast';
     next.announcement = { enabled: true, text: { ar: 'خصم على الشرابات', en: 'Socks offer' }, link: '/collections/socks' };
     next.toggles.sounds = false;
+    next.headerTabs = ['/pages/my-orders', '/pages/exchange'];
     const saved = await admin.patch('/api/admin/site-settings', next);
     expect(saved.status).toBe(200);
     expect(saved.body.revision).toBe(1);
@@ -348,6 +349,7 @@ describe('site settings', () => {
     expect(pub.body.settings.cards.speed).toBe('fast');
     expect(pub.body.settings.toggles.sounds).toBe(false);
     expect(pub.body.settings.announcement.enabled).toBe(true);
+    expect(pub.body.settings.headerTabs).toEqual(['/pages/my-orders', '/pages/exchange']);
   });
 
   it('validates settings strictly', async () => {
@@ -357,6 +359,8 @@ describe('site settings', () => {
       { ...base, extra: true },
       { ...base, shelf: { lines: base.shelf.lines.slice(0, 5) } },
       { ...base, cards: { speed: 'turbo' } },
+      { ...base, headerTabs: ['/pages/exchange', '/pages/exchange'] },
+      { ...base, headerTabs: ['/pages/unknown'] },
       { ...base, announcement: { ...base.announcement, link: 'javascript:alert(1)' } },
       { ...base, shelf: { lines: base.shelf.lines.map((l, i) => (i ? l : { sku: 'bad sku!', fallbacks: [] })) } },
     ];

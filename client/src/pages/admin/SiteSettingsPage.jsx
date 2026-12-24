@@ -30,6 +30,12 @@ const TOGGLES = [
   ['sounds', 'الأصوات'],
   ['trackingBubble', 'فقاعة تتبع الطلب'],
 ];
+const HEADER_TABS = {
+  '/collections/sneakers-for-men': 'أحذية رجالي',
+  '/pages/size-guide': 'جدول المقاسات',
+  '/pages/exchange': 'الاستبدال والاسترجاع',
+  '/pages/my-orders': 'طلباتي',
+};
 const FEATURES = [
   ['shipping', 'الشحن'],
   ['customerCare', 'خدمة العملاء'],
@@ -81,6 +87,34 @@ function LocalizedInput({ label, value, onChange, multiline = false, hint }) {
         </div>
       )}
     </Field>
+  );
+}
+
+function HeaderTabsCard({ value, all, onChange }) {
+  // A link added to the system after the last save goes last, where the store shows it.
+  const list = [...value, ...all.filter((k) => !value.includes(k))];
+  const move = (from, to) => {
+    const next = [...list];
+    next.splice(to, 0, ...next.splice(from, 1));
+    onChange(next);
+  };
+  return (
+    <Card title="ترتيب تابات الهيدر">
+      <p className="muted small">الأول هنا هو أول تاب على اليمين في الموقع. السياسات مش هنا لأنها في القايمة الجانبية والفوتر بس. لإخفاء تاب: EasyOrders ← الصفحات ← «ظهور في الهيدر».</p>
+      <ol className="header-tabs">
+        {list.map((key, i) => (
+          <li key={key}>
+            <span>{HEADER_TABS[key] || key}</span>
+            <Button size="sm" variant="ghost" disabled={i === 0} aria-label={`قدّم ${HEADER_TABS[key] || key}`} onClick={() => move(i, i - 1)}>
+              ↑
+            </Button>
+            <Button size="sm" variant="ghost" disabled={i === list.length - 1} aria-label={`أخّر ${HEADER_TABS[key] || key}`} onClick={() => move(i, i + 1)}>
+              ↓
+            </Button>
+          </li>
+        ))}
+      </ol>
+    </Card>
   );
 }
 
@@ -176,6 +210,7 @@ export function SiteSettingsPage() {
           </Toggle>
         ))}
       </Card>
+      <HeaderTabsCard value={form.headerTabs} all={data.defaults.headerTabs} onChange={set(['headerTabs'])} />
 </> },
           { key: 'products', label: 'المنتجات', content: (
           <PageTabs
