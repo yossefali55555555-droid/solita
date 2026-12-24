@@ -20,6 +20,8 @@ import * as staffCtl from '../controllers/staffController.js';
 import * as ticketCtl from '../controllers/ticketController.js';
 import * as tk from '../validators/tickets.js';
 import * as st from '../validators/staff.js';
+import * as exchangeCtl from '../controllers/exchangeController.js';
+import * as ex from '../validators/exchanges.js';
 import { courierActivityLog } from '../services/activityRoutes.js';
 
 export function buildRouter() {
@@ -78,7 +80,7 @@ export function buildRouter() {
 
   a.get('/overview', requirePermission('dashboard', 'view'), admin.overview);
   // Tab counts: each figure is only computed for the sections the viewer may open.
-  a.get('/nav-counts', requirePermission(['missedOrders', 'storefront', 'warehouse', 'reviews', 'cash'], 'view'), admin.navCounts);
+  a.get('/nav-counts', requirePermission(['missedOrders', 'storefront', 'warehouse', 'reviews', 'cash', 'orders'], 'view'), admin.navCounts);
 
   a.post('/couriers', requirePermission('couriers', 'edit'), validate({ body: s.createCourierBody }), admin.createCourier);
   a.get('/couriers', requirePermission('couriers', 'view'), validate({ query: s.listCouriersQuery }), admin.listCouriers);
@@ -150,6 +152,23 @@ export function buildRouter() {
   a.post('/order-photos/delete-older', requirePermission('reviews', 'edit', { adminOnlyAction: true }), validate({ body: s.deleteOlderPhotosBody }), courierMoney.deleteOlderOrderPhotos);
   a.post('/order-photos/:id/delete', requirePermission('reviews', 'edit', { adminOnlyAction: true }), id, courierMoney.deleteOrderPhoto);
   a.post('/blacklist/:id/remove', requirePermission('customers', 'edit'), validate({ params: idParams, body: s.blacklistRemoveBody }), courierMoney.removeFromBlacklist);
+  // Feature 2-3: exchanges and returns of delivered orders. Creating and assigning = orders; the courier's
+  // report = reviews; labels and the inspection = warehouse; the money sent back = cash.
+  const exchangeView = ['orders', 'warehouse', 'reviews'];
+  a.get('/exchanges', requirePermission(exchangeView, 'view'), validate({ query: ex.listExchangesQuery }), exchangeCtl.list);
+  a.get('/exchanges/products', requirePermission('orders', 'edit'), exchangeCtl.products);
+  a.post('/exchanges/print', requirePermission('warehouse', 'edit', { fields: ['customerPhone'] }), validate({ body: ex.printExchangesBody }), exchangeCtl.print);
+  a.get('/exchanges/:id', requirePermission(exchangeView, 'view'), id, exchangeCtl.get);
+  a.patch('/exchanges/:id/assignment', requirePermission('orders', 'edit'), validate({ params: idParams, body: ex.assignExchangeBody }), exchangeCtl.assign);
+  a.post('/exchanges/:id/cancel', requirePermission('orders', 'edit'), validate({ params: idParams, body: ex.exchangeReasonBody }), exchangeCtl.cancel);
+  a.post('/exchanges/:id/approve', requirePermission('reviews', 'edit'), id, exchangeCtl.approve);
+  a.post('/exchanges/:id/reject', requirePermission('reviews', 'edit'), validate({ params: idParams, body: ex.exchangeReasonBody }), exchangeCtl.reject);
+  a.post('/exchanges/:id/inspect', requirePermission('warehouse', 'edit'), validate({ params: idParams, body: ex.inspectExchangeBody }), exchangeCtl.inspect);
+  a.post('/exchanges/:id/stock-done', requirePermission('orders', 'edit'), validate({ params: idParams, body: ex.stockTaskBody }), exchangeCtl.stockDone);
+  a.post('/exchanges/:id/refund-done', requirePermission('cash', 'edit'), validate({ params: idParams, body: s.refundDoneBody }), exchangeCtl.refundDone);
+  a.get('/orders/:id/exchanges', requirePermission('orders', 'view'), id, exchangeCtl.forOrder);
+  a.get('/orders/:id/exchange-preview', requirePermission('orders', 'edit'), validate({ params: idParams, query: ex.exchangePreviewQuery }), exchangeCtl.preview);
+  a.post('/orders/:id/exchanges', requirePermission('orders', 'edit'), validate({ params: idParams, body: ex.createExchangeBody }), exchangeCtl.create);
   a.get('/labels', requirePermission('warehouse', 'view'), validate({ query: s.labelQueueQuery }), admin.labelQueue);
   a.get('/labels/view', requirePermission('warehouse', 'view', { fields: ['customerPhone'] }), validate({ query: s.getLabelsQuery }), admin.getLabels);
   a.post('/labels/print', requirePermission('warehouse', 'edit', { fields: ['customerPhone'] }), validate({ body: s.printLabelsBody }), admin.printLabels);
@@ -268,6 +287,10 @@ export function buildRouter() {
   c.post('/orders/:id/delivery-report', courierActivityLog, validate({ params: idParams, body: s.deliveryReportBody }), courier.deliveryReport);
   c.get('/orders/:id/partial-preview', validate({ params: idParams, query: s.partialPreviewQuery }), courier.partialPreview);
   c.post('/orders/:id/photos', courierActivityLog, validate({ params: idParams }), express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '420kb' }), courier.uploadPhoto);
+  c.get('/exchanges', validate({ query: ex.courierExchangesQuery }), courier.listExchanges);
+  c.get('/exchanges/:id', validate({ params: idParams }), courier.getExchange);
+  c.post('/exchanges/:id/start', courierActivityLog, validate({ params: idParams }), courier.startExchange);
+  c.post('/exchanges/:id/report', courierActivityLog, validate({ params: idParams, body: ex.exchangeReportBody }), courier.reportExchange);
   c.post('/scan', courierActivityLog, validate({ body: s.scanBody }), courier.scanParcel);
   c.get('/cash', courier.cashSummary);
   c.post('/cash/remittances', courierActivityLog, validate({ body: s.courierDeclareRemittanceBody }), courier.declareRemittance);

@@ -2,17 +2,20 @@ import * as ledger from '../services/courierLedgerService.js';
 import * as money from '../services/orderMoneyService.js';
 import { BlacklistEntry, Order } from '../models/index.js';
 import * as photos from '../services/orderPhotoService.js';
+import { listExchangeRefunds } from '../services/exchangeService.js';
 import { listWrongItems, markWrongItemChecked } from '../services/partialDeliveryService.js';
 
 // Feature 2: courier fees and balances, refunds owed, the blacklist (administrator side).
 
 export async function courierBalances(_req, res) {
-  const [couriers, fees, refunds] = await Promise.all([
+  const [couriers, fees, orderRefunds, exchangeRefunds] = await Promise.all([
     ledger.allCourierPositions(),
     ledger.getCourierFees(),
     // Refunds owed to customers who paid online (order number and amount only).
     Order.find(money.REFUNDS_OPEN).sort({ 'refundDue.at': 1 }).limit(100).select('easyOrdersShortId easyOrdersId refundDue').lean(),
+    listExchangeRefunds(),
   ]);
+  const refunds = [...orderRefunds, ...exchangeRefunds].sort((a, b) => new Date(a.refundDue.at) - new Date(b.refundDue.at));
   res.json({ couriers, fees: { visitFee: fees.visitFee, freeShippingFee: fees.freeShippingFee }, refunds });
 }
 

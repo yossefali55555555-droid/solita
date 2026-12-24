@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { AppSetting, CashRemittance, CourierPayout, CourierVisit, CourierWeek, DeliveryReview, User } from '../models/index.js';
+import { AppSetting, CashRemittance, CourierPayout, CourierVisit, CourierWeek, DeliveryReview, Exchange, User } from '../models/index.js';
 import { conflict, isDuplicateKeyError, notFound, unprocessable } from '../utils/errors.js';
 import { cairoDay, cairoMidnight, courierWeekOf } from '../utils/cairoTime.js';
 import { logger } from '../utils/logger.js';
@@ -94,14 +94,14 @@ export function extraShippingFee(order, fees) {
 // ---------------------------------------------------------------- visits
 
 /**
- * Record a visit (idempotent per order + courier + Cairo day). Never throws:
+ * Record a visit (idempotent per order or exchange + courier + Cairo day). Never throws:
  * the courier's action already happened, a ledger problem must not undo it.
  * Returns the visit, or null when this visit was already counted today.
  */
-export async function recordVisit({ courier, order, kind, at = new Date() }) {
+export async function recordVisit({ courier, order, kind, exchange = null, at = new Date() }) {
   try {
     const { visitFee } = await getCourierFees();
-    return await CourierVisit.create({ courier: courier._id, order: order._id, kind, day: cairoDay(at), fee: visitFee, at });
+    return await CourierVisit.create({ courier: courier._id, order: order._id, exchange, kind, day: cairoDay(at), fee: visitFee, at });
   } catch (err) {
     if (!isDuplicateKeyError(err)) logger.error('Could not record a courier visit', { order: String(order._id), error: err.message });
     return null;
@@ -132,7 +132,7 @@ const notTestOrder = [
 export async function ledgerSums(courierId, from, to) {
   const courier = asId(courierId);
   const range = { $gte: from, $lte: to };
-  const [visits, collected, handed, payouts] = await Promise.all([
+  const [visits, collected, handed, payouts, exchanged] = await Promise.all([
     CourierVisit.aggregate([
       { $match: { courier, voidedAt: null, at: range } },
       // The order's payment decides who holds the visit fee: on an online-paid order the customer paid us, so the fee is «معانا».
@@ -169,12 +169,26 @@ export async function ledgerSums(courierId, from, to) {
       { $group: { _id: null, amount: { $sum: '$amount' } } },
     ]),
     CourierPayout.aggregate([{ $match: { courier, at: range } }, { $group: { _id: null, amount: { $sum: '$amount' } } }]),
+    // Feature 2-3: cash at an exchange, signed (negative = he paid the customer). A rejected report counts for nothing.
+    Exchange.aggregate([
+      { $match: { isTest: { $ne: true }, 'reports.courier': courier } },
+      { $unwind: '$reports' },
+      { $match: { 'reports.courier': courier, 'reports.status': { $in: ['pending', 'approved'] }, 'reports.at': range, 'reports.amount': { $ne: 0 } } },
+      {
+        $group: {
+          _id: null,
+          net: { $sum: '$reports.amount' },
+          paid: { $sum: { $cond: [{ $lt: ['$reports.amount', 0] }, { $multiply: ['$reports.amount', -1] }, 0] } },
+        },
+      },
+    ]),
   ]);
   const out = {
     visits: visits[0]?.n || 0,
     fees: visits[0]?.fees || 0,
     feesOnline: visits[0]?.feesOnline || 0,
-    collected: collected[0]?.amount || 0,
+    collected: (collected[0]?.amount || 0) + (exchanged[0]?.net || 0), // cash from customers minus cash paid to them
+    paidToCustomers: exchanged[0]?.paid || 0,
     handedOver: handed[0]?.amount || 0,
     payouts: payouts[0]?.amount || 0,
   };
@@ -227,6 +241,7 @@ export async function courierPosition(courierId, now = new Date()) {
       feesOnline: all.feesOnline, // part of his fees from online-paid orders (that money is with us)
       fees: all.fees,
       collected: all.collected,
+      paidToCustomers: all.paidToCustomers, // already taken off `collected`
       handedOver: all.handedOver,
       payouts: all.payouts,
     },
@@ -256,6 +271,7 @@ export async function listVisits(courierId, { limit = 100 } = {}) {
     .sort({ at: -1 })
     .limit(Math.min(limit, 200))
     .populate('order', 'easyOrdersShortId easyOrdersId isTest')
+    .populate('exchange', 'kind seq settledAmount')
     .populate('voidedBy', 'name')
     .lean();
 }

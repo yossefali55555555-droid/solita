@@ -16,6 +16,9 @@ const cashRemittanceSchema = new mongoose.Schema(
   {
     courier: { type: ObjectId, ref: 'User', required: true },
     orders: [{ type: ObjectId, ref: 'Order', required: true }],
+    // Feature 2-3: exchanges settled here too, with their signed amounts (negative = he paid the customer).
+    exchanges: [{ type: ObjectId, ref: 'Exchange' }],
+    exchangeAmounts: [{ type: Number }],
     expectedAmount: { ...intMoney, required: true },
     declaredAmount: { ...intMoney, default: null }, // courier declaration
     handedOverAmount: { ...intMoney, default: null }, // actual cash received by admin

@@ -5,7 +5,8 @@
  */
 import { getConfig } from '../src/config/env.js';
 import { isUsingMockDatabase } from '../src/db/connect.js';
-import { Order, User } from '../src/models/index.js';
+import { CourierVisit, DeliveryReview, Order, User } from '../src/models/index.js';
+import { cairoDay } from '../src/utils/cairoTime.js';
 import { hashPassword } from '../src/services/passwordService.js';
 import { upsertOrderFromSource } from '../src/services/sourceOrderService.js';
 import { normalizeEasyOrdersOrder } from '../src/integrations/easyorders/normalize.js';
@@ -82,6 +83,38 @@ export async function seedDemoData() {
     order.assignedAt = new Date();
     order.deliveryStatus = 'assigned';
     await order.save();
+  }
+
+  // Delivered orders, for trying exchanges and returns: cash, paid online, and one from 20 days ago.
+  const paidOnline = { 'cod.isCod': false, 'cod.expectedAmount': 0, paymentStatus: 'paid', paymentMethod: 'instapay' };
+  const delivered = [
+    { id: 'demo-0009', daysAgo: 0 },
+    { id: 'demo-0011', daysAgo: 3, set: paidOnline },
+    { id: 'demo-0012', daysAgo: 20, set: paidOnline },
+  ];
+  for (const { id, daysAgo, set } of delivered) {
+    const order = await Order.findOne({ easyOrdersId: id }).lean();
+    const units = order.items.flatMap((item) => Array.from({ length: item.quantity }, () => item.name));
+    const at = new Date(Date.now() - daysAgo * 86_400_000);
+    await Order.updateOne(
+      { _id: order._id },
+      {
+        $set: {
+          assignedTo: courier._id,
+          assignedBy: admin._id,
+          assignedAt: at,
+          deliveryStatus: 'delivered',
+          sourceStatus: 'delivered',
+          deliveredAt: at,
+          labels: { printedAt: at, printCount: 1, total: units.length },
+          parcels: units.map((content, i) => ({ n: i + 1, content, pickedUpAt: at, pickedUpBy: courier._id })),
+          ...set,
+        },
+      },
+    );
+    const collectedAmount = set ? 0 : order.cod.expectedAmount;
+    await DeliveryReview.create({ order: order._id, courier: courier._id, status: 'approved', submittedAt: at, reviewer: admin._id, reviewedAt: at, collectedAmount, expectedAmount: collectedAmount });
+    await CourierVisit.create({ courier: courier._id, order: order._id, kind: 'delivered', day: cairoDay(at), fee: 6500, at });
   }
 
   return { admin, courier, password: DEMO_PASSWORD };

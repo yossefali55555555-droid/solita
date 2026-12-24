@@ -22,8 +22,8 @@ import { forbidden, notFound } from '../utils/errors.js';
 import { hasDangerous, isAdmin } from '../services/permissionService.js';
 import { lastEditors } from '../services/activityService.js';
 import { serializeFor } from '../services/visibilityService.js';
-import { Order, OrderEvent } from '../models/index.js';
-import { REFUNDS_OPEN } from '../services/orderMoneyService.js';
+import { OrderEvent } from '../models/index.js';
+import { countRefundsDue, parseExchangeCode, warehouseScanExchange } from '../services/exchangeService.js';
 
 // ---------- Overview ----------
 export async function overview(req, res) {
@@ -250,7 +250,7 @@ export async function processDue(_req, res) {
 
 // ---------- Cash ----------
 export async function cashOverview(_req, res) {
-  const [overview, refundsDue] = await Promise.all([cash.cashOverview(), Order.countDocuments(REFUNDS_OPEN)]);
+  const [overview, refundsDue] = await Promise.all([cash.cashOverview(), countRefundsDue()]);
   res.json({ ...overview, refundsDue }); // feature 2: refunds owed to customers (tab count)
 }
 
@@ -263,7 +263,8 @@ export async function undoCashReset(req, res) {
 }
 
 export async function eligibleOrders(req, res) {
-  res.json({ items: await cash.listEligibleOrders(req.valid.query.courier) });
+  const [items, exchanges] = await Promise.all([cash.listEligibleOrders(req.valid.query.courier), cash.listEligibleExchanges(req.valid.query.courier)]);
+  res.json({ items, exchanges });
 }
 
 export async function listRemittances(req, res) {
@@ -374,5 +375,7 @@ export async function getLabels(req, res) {
 }
 
 export async function warehouseScan(req, res) {
-  res.json(await labels.warehouseScan(req.user, req.valid.body.code));
+  const { code } = req.valid.body;
+  const exchange = parseExchangeCode(code); // feature 2-3: E / R labels
+  res.json(exchange ? await warehouseScanExchange(req.user, exchange) : await labels.warehouseScan(req.user, code));
 }

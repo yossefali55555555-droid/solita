@@ -156,6 +156,11 @@ const SHAPERS = {
     if (!v.can('sync')) delete stats.sync;
     if (!v.can('cash')) delete stats.cash;
     if (!v.can('warehouse')) delete stats.wrongItems; // feature 2-2
+    if (stats.exchanges) {
+      stats.exchanges = { ...stats.exchanges };
+      if (!v.can('orders')) delete stats.exchanges.waiting; // feature 2-3
+      if (!v.can('warehouse') && !v.can('orders')) delete stats.exchanges.inspection;
+    }
     const out = { stats };
     if (v.admin || v.can('sync')) out.system = d.system;
     return out;

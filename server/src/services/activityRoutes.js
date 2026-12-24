@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 import { DELIVERY_STATUS_AR } from '../constants/activity.js';
-import { BlacklistEntry, CashRemittance, CourierVisit, CouponAssignment, DeliveryReview, Expense, Founder, MissedOrder, Order, StorefrontCart, User } from '../models/index.js';
+import { BlacklistEntry, CashRemittance, CourierVisit, CouponAssignment, DeliveryReview, Exchange, Expense, Founder, MissedOrder, Order, StorefrontCart, User } from '../models/index.js';
 import { SiteSettings } from '../models/index.js';
 import { mergeWithDefaults } from '../validators/siteSettings.js';
 import { parseParcelCode } from './labelService.js';
+import { parseExchangeCode } from './exchangeService.js';
 import { raiseAlert } from './alertService.js';
 import { cairoDate, recordActivity } from './activityService.js';
 import { logger } from '../utils/logger.js';
@@ -166,6 +167,8 @@ on('POST /labels/print', { action: 'delivery.labels_printed', describe: ({ body 
 on('POST /returns/scan', {
   action: 'delivery.parcel_scanned',
   describe: async ({ body }) => {
+    const x = parseExchangeCode(body.code);
+    if (x) return { sentence: `مسح ملصق ${x.type}${x.n} راجع بالمخزن (استبدال الطلب ${x.number})` };
     const parsed = parseParcelCode(body.code);
     return { sentence: parsed ? `مسح طرد راجع بالمخزن للطلب ${parsed.number} (طرد ${parsed.n} من ${parsed.total})` : 'مسح طرد راجع بالمخزن' };
   },
@@ -210,6 +213,42 @@ on('POST /blacklist/:id/remove', {
 on('POST /orders/:id/wrong-item-checked', { action: 'order.wrong_item_checked', load: loadOrder, describe: ({ pre: p, req }) => ({ sentence: `مراجعة «منتج غلط» في الطلب ${num(p)} (اتراجعت)`, targets: [orderT(p, req)] }) });
 on('POST /order-photos/:id/delete', { action: 'order.photos_deleted', severity: 'danger', describe: () => ({ sentence: 'حذف صورة عيب يدويًا' }) });
 on('POST /order-photos/delete-older', { action: 'order.photos_deleted', severity: 'danger', describe: ({ body, result }) => ({ sentence: `حذف صور العيوب الأقدم من ${body.days} يومًا (${result?.removed ?? 0} صورة)` }) });
+
+// ---------------------------------------------------------------- feature 2-3: exchanges and returns
+const XKIND = { exchange: 'استبدال', return: 'استرجاع' };
+const loadExchange = async (req) => {
+  const x = await pre(Exchange, req.params.id, 'order kind amount refundAmount refund.amount', null);
+  return x ? { x, order: await pre(Order, x.order, 'easyOrdersShortId easyOrdersId') } : null;
+};
+const exchangeRoute = (key, d, text) =>
+  on(key, {
+    load: loadExchange,
+    ...d,
+    describe: async (ctx) => {
+      const { pre: p } = ctx;
+      return { sentence: withReason(await text(`${XKIND[p?.x?.kind] || 'استبدال'} الطلب ${num(p?.order)}`, ctx), ctx.body.reason || ctx.body.note), targets: p?.order ? [orderT(p.order, {})] : [] };
+    },
+  });
+on('POST /orders/:id/exchanges', {
+  action: 'order.exchange_created',
+  load: loadOrder,
+  describe: ({ body, pre: p, req, result }) => ({
+    sentence: withReason(`تسجيل ${XKIND[body.kind]} للطلب ${num(p)} (${body.pairs.length} حذاء)`, body.note),
+    targets: [orderT(p, req)],
+    after: { kind: body.kind, amount: result?.exchange?.amount, refundAmount: result?.exchange?.refundAmount },
+  }),
+});
+exchangeRoute('PATCH /exchanges/:id/assignment', { action: 'order.exchange_assigned' }, async (what, { body }) => {
+  const c = body.courierId ? await pre(User, body.courierId, 'name') : null;
+  return body.courierId ? `إسناد ${what} إلى المندوب ${q(c?.name || '؟')}` : `إلغاء إسناد ${what}`;
+});
+exchangeRoute('POST /exchanges/:id/cancel', { action: 'order.exchange_cancelled' }, (what) => `إلغاء ${what}`);
+exchangeRoute('POST /exchanges/:id/approve', { action: 'delivery.exchange_approved' }, (what) => `اعتماد تقرير ${what}`);
+exchangeRoute('POST /exchanges/:id/reject', { action: 'delivery.exchange_rejected' }, (what) => `رفض تقرير ${what}`);
+exchangeRoute('POST /exchanges/:id/inspect', { action: 'delivery.exchange_inspected' }, (what, { body }) => `معاينة حذاء راجع من ${what}${body.refundApproved === false ? ' (المبلغ لا يُرد)' : ''}`);
+exchangeRoute('POST /exchanges/:id/stock-done', { action: 'order.exchange_stock_done' }, (what) => `تأكيد تعديل المخزون على الموقع بسبب ${what}`);
+exchangeRoute('POST /exchanges/:id/refund-done', { action: 'order.refund_done', severity: 'danger' }, (what, { pre: p }) => `تسجيل رد ${egp(p?.x?.refund?.amount)} لعميل ${what}`);
+on('POST /exchanges/print', { action: 'delivery.exchange_labels_printed', describe: ({ body }) => ({ sentence: `طباعة ملصقات ${body.ids?.length ?? 0} استبدال أو استرجاع` }) });
 
 // ---------------------------------------------------------------- sync
 on('POST /sync/process-due', { action: 'sync.process_due', describe: () => ({ sentence: 'تشغيل المزامنة المعلّقة يدويًا' }) });
@@ -367,11 +406,23 @@ const COURIER = {
   'POST /scan': {
     action: 'delivery.courier_scan',
     describe: ({ body }) => {
+      const x = parseExchangeCode(body.code);
+      if (x) return { sentence: `مسح ملصق ${x.type}${x.n} لاستبدال الطلب ${x.number}` };
       const parsed = parseParcelCode(body.code);
       return { sentence: parsed ? `مسح طرد الطلب ${parsed.number} (طرد ${parsed.n} من ${parsed.total})` : 'مسح طرد' };
     },
   },
   'POST /orders/:id/photos': { action: 'delivery.photo_uploaded', load: courierOrder, describe: ({ pre: p, req }) => ({ sentence: `رفع صورة عيب للطلب ${num(p)}`, targets: [orderT(p, req)] }) },
+  'POST /exchanges/:id/start': { action: 'delivery.exchange_started', load: loadExchange, describe: ({ pre: p }) => ({ sentence: `بدء توصيل ${XKIND[p?.x?.kind] || 'استبدال'} الطلب ${num(p?.order)}`, targets: p?.order ? [orderT(p.order, {})] : [] }) },
+  'POST /exchanges/:id/report': {
+    action: 'delivery.exchange_reported',
+    load: loadExchange,
+    describe: ({ body, pre: p }) => ({
+      sentence: withReason(`تقرير ${XKIND[p?.x?.kind] || 'استبدال'} الطلب ${num(p?.order)}: ${{ done: 'تم', refused: 'العميل رفض', failed: 'لم يتم' }[body.outcome]}`, body.note),
+      targets: p?.order ? [orderT(p.order, {})] : [],
+      after: { outcome: body.outcome, amount: body.amount },
+    }),
+  },
   'POST /cash/remittances': { action: 'cash.courier_declared', describe: ({ body }) => ({ sentence: `إعلان تسليم نقدية بمبلغ ${egp(body.declaredAmount)} عن ${body.orderIds?.length ?? 0} طلب`, after: { amount: body.declaredAmount } }) },
 };
 
