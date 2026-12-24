@@ -1,4 +1,5 @@
 import { getConfig } from '../config/env.js';
+import { isCareProduct } from '../constants/exchanges.js';
 import { serviceUnavailable } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { toMinorOrZero } from '../utils/money.js';
@@ -11,7 +12,7 @@ import { toMinorOrZero } from '../utils/money.js';
  */
 
 const URL_BASE = 'https://api.easy-orders.net/api/v1/products';
-const FIELDS = 'id,name,thumb,price,sale_price,quantity,track_stock,disable_orders_for_no_stock,hidden';
+const FIELDS = 'id,name,sku,thumb,price,sale_price,quantity,track_stock,disable_orders_for_no_stock,hidden';
 const JOIN = 'Variations.Props,Variants.VariationProps'; // case-sensitive
 const FRESH_MS = 5 * 60 * 1000;
 const STALE_MS = 6 * 60 * 60 * 1000; // after a failed read, an older list may still be shown (never used to price)
@@ -39,7 +40,7 @@ function priceOf(row, fallback) {
 }
 
 export function normalizeProduct(p) {
-  if (!p?.id || !p?.name || p.hidden === true) return null;
+  if (!p?.id || !p?.name || p.hidden === true || Number(p.price) < 0) return null;
   const strict = p.track_stock === true && p.disable_orders_for_no_stock === true;
   const available = (q) => !strict || Number(q) > 0;
   const base = { price: toMinorOrZero(p.price), sale: toMinorOrZero(p.sale_price) };
@@ -47,6 +48,7 @@ export function normalizeProduct(p) {
   const thumb = typeof p.thumb === 'string' && /^https:\/\//.test(p.thumb) ? p.thumb : '';
   return {
     id: String(p.id),
+    ...(isCareProduct(p) ? { care: true } : {}),
     name: String(p.name).slice(0, 300),
     image: thumb,
     price: priceOf(p),
@@ -59,7 +61,7 @@ function demoProducts() {
   const sizes = (price, out = []) =>
     [40, 41, 42, 43, 44].map((s) => ({ id: `demo-variant-${price}-${s}`, price, quantity: out.includes(s) ? 0 : 5, variation_props: [{ variation: 'المقاس', variation_prop: String(s) }] }));
   const row = (i, name, price, out) => ({ id: `demo-product-${i}`, name, price, track_stock: true, disable_orders_for_no_stock: true, variants: sizes(price, out) });
-  return [row(0, 'حذاء جلد كلاسيك (تجريبي)', 1250, [44]), row(1, 'صندل صيفي (تجريبي)', 650), row(2, 'سنيكرز رياضي (تجريبي)', 980)];
+  return [row(0, 'حذاء جلد كلاسيك (تجريبي)', 1250, [44]), row(1, 'صندل صيفي (تجريبي)', 650), row(2, 'سنيكرز رياضي (تجريبي)', 980), { ...row(3, 'فوم تنظيف (تجريبي)', 200), sku: 'ADDON-DEMO', quantity: 5, variants: [] }];
 }
 
 async function fetchAll() {
@@ -77,7 +79,10 @@ async function fetchAll() {
   return out;
 }
 
-/** Products on sale now. `fresh: true` (when money depends on it) refuses an old list. */
+/** The shoes to choose a replacement from. */
+export const listShoes = async () => (await listProducts()).filter((p) => !p.care);
+
+/** Products on sale now, shoe-care included. `fresh: true` (when money depends on it) refuses an old list. */
 export async function listProducts({ fresh = false } = {}) {
   const now = Date.now();
   if (cache && now - cache.at < FRESH_MS) return cache.products;
@@ -94,10 +99,10 @@ export async function listProducts({ fresh = false } = {}) {
   }
 }
 
-/** One product and size, or null when it is not on the site. */
-export async function findProduct(productId, variantId) {
+/** One product and size, or null when it is not on the site. Shoe-care products only when asked for. */
+export async function findProduct(productId, variantId, { care = false } = {}) {
   const products = await listProducts({ fresh: true });
-  const product = products.find((p) => p.id === String(productId));
+  const product = products.find((p) => p.id === String(productId) && Boolean(p.care) === care);
   if (!product) return null;
   if (!product.sizes.length) return variantId ? null : { productId: product.id, variantId: '', name: product.name, size: '', price: product.price, available: product.available };
   const size = product.sizes.find((s) => s.variantId === String(variantId || ''));

@@ -7,7 +7,7 @@ import { CourierCashPage } from '../../pages/courier/CourierCashPage.jsx';
 import { api } from '../../services/api.js';
 import { LabelSheets } from '../labels/LabelSheets.jsx';
 import { NewExchangeModal } from './NewExchangeModal.jsx';
-import { courierMoney, exchangePairs, moneySentence, pairsQuery, windowPassed } from './exchangeUi.js';
+import { courierMoney, exchangePairs, moneySentence, pairsQuery, reasonFits, windowPassed } from './exchangeUi.js';
 
 vi.mock('../labels/QrScanner.jsx', () => ({ QrScanner: ({ onCode }) => <input aria-label="scan" onChange={(e) => onCode(e.target.value)} /> }));
 
@@ -48,6 +48,9 @@ describe('exchange words and rules', () => {
     expect(exchangePairs({ ...form, kind: 'return' }, [])).toEqual([{ ref: 'P1' }]);
     expect(windowPassed(options.units[0], 'size', options.windows)).toBe(true);
     expect(windowPassed(options.units[0], 'defect', options.windows)).toBe(false);
+    const foam = { days: 3, care: true, windows: { defect: 14, wrong_item: 14 } };
+    expect([reasonFits(foam, 'size'), windowPassed(foam, 'size', options.windows), windowPassed(foam, 'defect', options.windows)]).toEqual([false, true, false]);
+    expect(exchangePairs({ kind: 'exchange', reason: 'defect', picks: { P2: { productId: 'foam', care: true } } }, [])).toEqual([{ ref: 'P2', productId: 'foam' }]);
   });
 });
 

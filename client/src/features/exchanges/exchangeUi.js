@@ -33,6 +33,9 @@ export const STATUS_TONES = {
   open: 'info', out: 'indigo', review: 'warning', returning: 'info', inspection: 'warning',
   done: 'success', failed: 'danger', refused: 'muted', cancelled: 'muted',
 };
+/** Feature 2-4: a request the customer sent from the site. */
+export const REQUEST_STATUS_LABELS = { pending: 'مستني ردك', approved: 'اتوافق عليه', rejected: 'اترفض' };
+export const REQUEST_STATUS_TONES = { pending: 'warning', approved: 'success', rejected: 'danger' };
 export const OUTCOME_LABELS = { done: 'تم', refused: 'العميل رفض' };
 export const CONDITION_LABELS = { good: 'سليم', damaged: 'تالف أو ملبوس' };
 
@@ -68,7 +71,10 @@ export function differenceText(minor) {
   return minor > 0 ? `أغلى بـ ${formatMoney(minor)}` : `أرخص بـ ${formatMoney(-minor)}`;
 }
 
-export const windowPassed = (unit, reason, windows) => Boolean(reason && windows && unit.days > windows[reason]);
+/** Days allowed. Shoe-care units carry their own list: only a defect or a wrong item. */
+const daysFor = (unit, reason, windows) => (unit.windows || windows || {})[reason];
+export const reasonFits = (unit, reason, windows) => !reason || !unit.windows || daysFor(unit, reason, windows) > 0;
+export const windowPassed = (unit, reason, windows) => Boolean(reason && windows && !(unit.days <= daysFor(unit, reason, windows)));
 
 /**
  * The form → what the server is asked. null while something is still missing.
@@ -80,6 +86,10 @@ export function exchangePairs({ kind, reason, picks }, products = []) {
   if (kind === 'return') return rows.map(([ref]) => ({ ref }));
   const pairs = [];
   for (const [ref, pick] of rows) {
+    if (pick.care) {
+      pairs.push({ ref, productId: pick.productId }); // the same product again
+      continue;
+    }
     const product = products.find((p) => p.id === pick.productId);
     if (!product || (product.sizes.length && !pick.variantId)) return null;
     pairs.push({ ref, productId: product.id, ...(pick.variantId ? { variantId: pick.variantId } : {}) });

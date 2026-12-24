@@ -18,6 +18,7 @@ import { CouriersPage } from './pages/admin/CouriersPage.jsx';
 import { CourierDetailPage } from './pages/admin/CourierDetailPage.jsx';
 import { CashPage } from './pages/admin/CashPage.jsx';
 import { ExchangesPage } from './pages/admin/ExchangesPage.jsx';
+import { ExchangeRequestPage } from './pages/admin/ExchangeRequestPage.jsx';
 import { ExchangeDetailPage } from './pages/admin/ExchangeDetailPage.jsx';
 import { SyncPage } from './pages/admin/SyncPage.jsx';
 import { ReturnsPage } from './pages/admin/ReturnsPage.jsx';
@@ -98,6 +99,7 @@ export function App() {
         <Route path="sync" element={guard('sync', <SyncPage />)} />
         <Route path="returns" element={guard('warehouse', <ReturnsPage />)} />
         <Route path="exchanges" element={guard('orders', <ExchangesPage />)} />
+        <Route path="exchanges/requests/:id" element={guard('orders', <ExchangeRequestPage />)} />
         <Route path="exchanges/:id" element={guard(['orders', 'warehouse', 'reviews'], <ExchangeDetailPage />)} />
         <Route path="customers" element={guard('customers', <CustomersPage />)} />
         <Route path="customers/:key" element={guard('customers', <CustomerDetailPage />)} />

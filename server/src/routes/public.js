@@ -3,12 +3,14 @@ import cors from 'cors';
 import { getConfig } from '../config/env.js';
 import { connectDb } from '../db/connect.js';
 import { notFoundHandler } from '../middleware/errorHandler.js';
-import { publicConfigRateLimiter, publicCouponCheckRateLimiter, publicEventsRateLimiter, publicOrderCancelRateLimiter } from '../middleware/rateLimit.js';
+import { publicConfigRateLimiter, publicCouponCheckRateLimiter, publicEventsRateLimiter, publicExchangeRateLimiter, publicOrderCancelRateLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { badRequest, forbidden } from '../utils/errors.js';
 import { couponCheckBody, eventsEnvelopeSchema, orderCancelBody, PUBLIC_BODY_LIMIT } from '../validators/storefront.js';
+import { exchangeLookupBody, requestPlanBody, sendRequestBody } from '../validators/exchanges.js';
 import * as pub from '../controllers/publicController.js';
 import * as couponCtl from '../controllers/couponController.js';
+import * as xreq from '../controllers/exchangeRequestController.js';
 
 const normalizeOrigin = (o) => String(o || '').replace(/\/+$/, '');
 
@@ -23,7 +25,9 @@ const normalizeOrigin = (o) => String(o || '').replace(/\/+$/, '');
  */
 export function buildPublicRouter() {
   const config = getConfig();
-  const isStorefront = (origin) => config.storefrontOrigins.includes(normalizeOrigin(origin));
+  // Local demo (never in production): the storefront page is tried from the dashboard's own address.
+  const origins = config.mockMode ? [...config.storefrontOrigins, ...config.clientOrigins] : config.storefrontOrigins;
+  const isStorefront = (origin) => origins.includes(normalizeOrigin(origin));
   const r = Router();
 
   r.use((_req, res, next) => {
@@ -37,7 +41,7 @@ export function buildPublicRouter() {
       },
       credentials: false,
       methods: ['GET', 'POST', 'OPTIONS'],
-      allowedHeaders: ['Content-Type'],
+      allowedHeaders: ['Content-Type', 'X-Exchange-Pass'],
       maxAge: 600,
     }),
   );
@@ -85,6 +89,16 @@ export function buildPublicRouter() {
     validate({ body: orderCancelBody }),
     pub.postOrderCancel,
   );
+
+  // Feature 2-4: exchange and return requests. The order is proven once (lookup); the signed pass it
+  // returns is checked again by every other call. A photo is sent as the raw image, one per call.
+  const exchange = (path, name, limit, ...rest) => r.post(`/exchange/${path}`, requireStorefrontOrigin, publicExchangeRateLimiter(name, limit), ...rest);
+  r.get('/exchange/products', publicConfigRateLimiter(), xreq.publicProducts);
+  exchange('lookup', 'lookup', 10, validate({ body: exchangeLookupBody }), xreq.publicLookup);
+  exchange('plan', 'plan', 60, validate({ body: requestPlanBody }), xreq.publicPlan);
+  exchange('photos', 'photos', 15, xreq.requirePass, express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '420kb' }), xreq.publicPhoto);
+  exchange('requests', 'send', 6, validate({ body: sendRequestBody }), xreq.publicSend);
+
   r.use(notFoundHandler);
   return r;
 }

@@ -1,4 +1,4 @@
-import { listProducts } from '../services/catalogService.js';
+import { listShoes } from '../services/catalogService.js';
 import * as exchanges from '../services/exchangeService.js';
 import { paginated, paginationParams } from '../utils/pagination.js';
 
@@ -15,7 +15,7 @@ export async function get(req, res) {
 }
 
 export async function products(_req, res) {
-  res.json({ products: await listProducts() });
+  res.json({ products: await listShoes() });
 }
 
 export async function forOrder(req, res) {

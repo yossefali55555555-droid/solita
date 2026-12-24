@@ -32,3 +32,17 @@ export const EXCHANGE_TABS = Object.freeze({
 export const EXCHANGE_FAILURE_REASONS = Object.freeze(['no_answer', 'reschedule_requested', 'address_not_found', 'other']);
 
 export const MAX_EXCHANGE_PAIRS = 6;
+
+/**
+ * Shoe-care products (foam, spray, packs) come back only when the mistake is ours: a defect or a
+ * wrong item, told within 14 days. They are swapped for the same product or refunded, and never
+ * offered as a replacement for a shoe (owner, 2026-12-24). On the store they all have an ADDON- SKU;
+ * the name is the fallback for an order line without one. Their discount line has a price below zero.
+ */
+export const CARE_WINDOW_DAYS = Object.freeze({ defect: 14, wrong_item: 14 });
+export const isCareProduct = ({ sku, name, price } = {}) => (sku ? /^addon-/i.test(sku) : /فوم|سبراي|خصم الباك/.test(name || '')) || Number(price) < 0;
+
+// Feature 2-4: requests the customer sends from the storefront. A supervisor approves or rejects each one.
+export const EXCHANGE_REQUEST_STATUSES = Object.freeze(['pending', 'approved', 'rejected']);
+export const MAX_REQUEST_PHOTOS = 3;
+export const MAX_REQUESTS_PER_ORDER = 5;

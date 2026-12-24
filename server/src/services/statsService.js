@@ -47,7 +47,7 @@ export async function getOverview(viewer = FULL_VIEWER) {
     };
   }
   if (pendingReviews !== null) stats.pendingReviews = pendingReviews + exchanges.review;
-  if (exchanges) stats.exchanges = { waiting: exchanges.waiting, inspection: exchanges.inspection };
+  if (exchanges) stats.exchanges = { waiting: exchanges.waiting, inspection: exchanges.inspection, requests: exchanges.requests };
   if (wrongItems !== null) stats.wrongItems = wrongItems;
   if (syncFailures !== null) stats.sync = { failures: syncFailures, webhookFailures };
   if (cash) {
@@ -95,8 +95,8 @@ export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = 
   if (abandonedCarts !== null) counts.abandonedCarts = abandonedCarts;
   if (labels) counts.labels = labels.pending + labels.reprint + exchanges.print;
   if (reviews !== null) counts.reviews = reviews + exchanges.review;
-  // Feature 2-3: without a courier, not met, or in the warehouse waiting to be checked.
-  if (viewer.can('orders')) counts.exchanges = exchanges.waiting + exchanges.inspection;
+  // Feature 2-3: without a courier, not met, or in the warehouse waiting to be checked; 2-4: customers waiting for an answer.
+  if (viewer.can('orders')) counts.exchanges = exchanges.requests + exchanges.waiting + exchanges.inspection;
   if (returns !== null) counts.returns = returns;
   if (cashDeclared !== null) counts.cashDeclared = cashDeclared;
   return counts;

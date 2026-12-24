@@ -1,5 +1,5 @@
 import { EXCHANGE_STATUSES, EXCHANGE_TABS } from '../constants/exchanges.js';
-import { Exchange, Order, User } from '../models/index.js';
+import { Exchange, ExchangeRequest, Order, User } from '../models/index.js';
 import { badRequest, conflict, forbidden, isDuplicateKeyError, notFound, unprocessable } from '../utils/errors.js';
 import { recordEvent, SYSTEM_ACTOR, userActor } from './auditService.js';
 import { recordVisit } from './courierLedgerService.js';
@@ -91,8 +91,11 @@ function moneyLine(x) {
 
 export async function getOrderExchanges(orderId) {
   const { order, exchanges } = await loadOrderForExchange(orderId);
-  const items = await Exchange.find({ order: orderId }).sort({ seq: -1 }).populate('courier', 'name').lean();
-  return { ...(await exchangeOptions(order, exchanges)), exchanges: items };
+  const [items, requests] = await Promise.all([
+    Exchange.find({ order: orderId }).sort({ seq: -1 }).populate('courier', 'name').lean(),
+    ExchangeRequest.find({ order: orderId, status: { $ne: 'approved' } }).sort({ createdAt: -1 }).limit(10).select('kind reason status pairs createdAt rejectionReason').lean(),
+  ]);
+  return { ...(await exchangeOptions(order, exchanges)), exchanges: items, requests };
 }
 
 export async function previewExchange(orderId, input) {
@@ -100,10 +103,13 @@ export async function previewExchange(orderId, input) {
   return planExchange(order, exchanges, input);
 }
 
-/** `shown` = { amount, refundAmount } in piasters as the screen showed them: refused if the server gets anything else. */
-export async function createExchange(admin, orderId, { shown, note, ...input }) {
+/**
+ * `shown` = { amount, refundAmount } in piasters as the screen showed them: refused if the server gets anything else.
+ * From a customer's request (feature 2-4): `now` = when he sent it, so waiting for our answer never costs him the window.
+ */
+export async function createExchange(admin, orderId, { shown, note, ...input }, { request = null, now } = {}) {
   const { order, exchanges } = await loadOrderForExchange(orderId);
-  const plan = await planExchange(order, exchanges, input);
+  const plan = await planExchange(order, exchanges, input, now);
   if (shown.amount !== plan.amount || shown.refundAmount !== plan.refundAmount) {
     throw conflict('المبلغ اتغيّر عن اللي ظاهر قدامك. راجعه وسجّل تاني.', 'AMOUNT_CHANGED', { amount: plan.amount, refundAmount: plan.refundAmount });
   }
@@ -122,6 +128,7 @@ export async function createExchange(admin, orderId, { shown, note, ...input }) 
       isTest: Boolean(order.isTest),
       parcels,
       stockTasks,
+      request,
       createdBy: admin._id,
     });
   } catch (err) {
@@ -240,13 +247,14 @@ export async function listExchanges({ tab = 'active', status }, { skip, limit },
   if (tab === 'review') query = { status: 'review' };
   if (tab === 'print') query = EXCHANGE_PRINT_PENDING;
   if (status && EXCHANGE_STATUSES.includes(status)) query = { status };
-  const [items, total, active, inspection] = await Promise.all([
+  const [items, total, active, inspection, requests] = await Promise.all([
     Exchange.find(query).sort(tab === 'finished' ? { updatedAt: -1 } : { createdAt: 1, _id: 1 }).skip(skip).limit(limit).populate('order', orderFieldsFor(viewer)).populate('courier', 'name').lean(),
     Exchange.countDocuments(query),
     Exchange.countDocuments({ status: { $in: EXCHANGE_TABS.active }, ...NOT_TEST_X }),
     Exchange.countDocuments({ status: 'inspection', ...NOT_TEST_X }),
+    viewer.can('orders') ? countPendingRequests() : undefined,
   ]);
-  return { items, total, counts: { active, inspection } };
+  return { items, total, counts: { requests, active, inspection } };
 }
 
 export async function getExchange(id, viewer = FULL_VIEWER) {
@@ -256,19 +264,25 @@ export async function getExchange(id, viewer = FULL_VIEWER) {
     .populate('createdBy inspection.by reports.courier reports.reviewer refund.resolvedBy cancellation.by stockTasks.doneBy', 'name')
     .lean();
   if (!x) throw notFound('طلب الاستبدال غير موجود');
+  // The number the customer asked us to follow up on (hidden like every phone without the grant).
+  if (x.request) x.contact = { phone: (await ExchangeRequest.findById(x.request).select('phone').lean())?.phone };
   return x;
 }
+
+/** Customers' requests nobody has answered yet (feature 2-4). */
+export const countPendingRequests = () => ExchangeRequest.countDocuments({ status: 'pending', ...NOT_TEST_X });
 
 /** Numbers for the tabs and «محتاجك». Test exchanges are left out. */
 export async function exchangeCounts() {
   const count = (q) => Exchange.countDocuments({ ...q, ...NOT_TEST_X });
-  const [waiting, inspection, review, print] = await Promise.all([
+  const [waiting, inspection, review, print, requests] = await Promise.all([
     count({ $or: [{ status: 'open', courier: null }, { status: 'failed' }] }),
     count({ status: 'inspection' }),
     count({ status: 'review' }),
     Exchange.countDocuments(EXCHANGE_PRINT_PENDING),
+    countPendingRequests(),
   ]);
-  return { waiting, inspection, review, print };
+  return { waiting, inspection, review, print, requests };
 }
 
 // ---------------------------------------------------------------- courier

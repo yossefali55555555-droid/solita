@@ -11,6 +11,8 @@ import { usePrintLabels } from '../../features/labels/usePrintLabels.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
+import { exchangeContext } from '../../features/exchanges/exchangeMessages.js';
+import { MessagesCard } from '../../features/exchanges/MessagesCard.jsx';
 import { ExchangeKindBadge, ExchangeStatusBadge, PairLines } from '../../features/exchanges/ExchangeBits.jsx';
 import { CONDITION_LABELS, courierMoney, differenceText, FAILURE_LABELS, KIND_LABELS, moneySentence, OUTCOME_LABELS, REASON_LABELS, shoeText } from '../../features/exchanges/exchangeUi.js';
 
@@ -206,6 +208,7 @@ export function ExchangeDetailPage() {
   const c = x.order?.customer || {};
   const before = ['open', 'failed'].includes(x.status);
   const canOrders = perms.can('orders', 'edit');
+  const canOrdersView = perms.can('orders');
   const canPrint = perms.can('warehouse', 'edit') && perms.field('customerPhone') && ['open', 'out', 'failed'].includes(x.status);
   const report = x.reports.at(-1);
 
@@ -246,6 +249,7 @@ export function ExchangeDetailPage() {
             items={[
               ['السبب', REASON_LABELS[x.reason]],
               x.note && ['ملاحظة', x.note],
+              x.request && canOrdersView && ['طلب العميل', <Link key="r" className="link" to={`/admin/exchanges/requests/${x.request}`}>شوف الطلب والصور</Link>],
               ['الفلوس', <strong key="money">{moneySentence(x)}</strong>],
               x.kind === 'exchange' && ['فرق السعر', differenceText(x.difference)],
               ['التوصيل', x.fee > 0 ? `على العميل ${formatMoney(x.fee)}` : 'على سوليتا'],
@@ -269,6 +273,8 @@ export function ExchangeDetailPage() {
 
       {canOrders && before && <AssignCard x={x} act={act} busy={busy} />}
       {!before && x.courier && <p className="muted">المندوب: {x.courier.name}</p>}
+
+      {canOrdersView && c.phone && !['cancelled', 'refused'].includes(x.status) && <MessagesCard key={x.status} context={exchangeContext(x)} phone={x.contact?.phone || c.phone} />}
 
       <Card title="الملصقات">
         <ul className="simple-list">

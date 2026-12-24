@@ -146,6 +146,8 @@ export const EVENT_LABELS = {
   partial_delivery_applied: 'تسليم جزء: اتشال تمن الطرود اللي رجعت',
   wrong_item_checked: 'اتراجع «منتج غلط» (غلطة تجهيز)',
   // Phase 1a feature 2-3
+  exchange_requested: 'العميل طلب استبدال أو استرجاع من الموقع',
+  exchange_request_rejected: 'اترفض طلب العميل للاستبدال أو الاسترجاع',
   exchange_created: 'اتسجل استبدال أو استرجاع',
   exchange_assigned: 'اتعيّن مندوب للاستبدال',
   exchange_unassigned: 'اتشال مندوب الاستبدال',

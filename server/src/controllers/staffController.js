@@ -107,12 +107,13 @@ const WA_KEYS = ['cartWhatsappTemplate', 'couponWhatsappTemplate', 'confirmWhats
 /** Everyone who may send a WhatsApp message reads the texts; only the admin edits them. */
 export async function getWaTemplates(_req, res) {
   const { settings } = await getSiteSettings();
-  res.json({ templates: Object.fromEntries(WA_KEYS.map((k) => [k, settings.admin[k]])) });
+  res.json({ templates: Object.fromEntries(WA_KEYS.map((k) => [k, settings.admin[k]])), exchangeMessages: settings.exchangeMessages });
 }
 
 export async function updateWaTemplates(req, res) {
   const { settings } = await getSiteSettings();
-  const next = { ...settings, admin: { ...settings.admin, ...req.valid.body } };
+  const { exchangeMessages = settings.exchangeMessages, ...templates } = req.valid.body;
+  const next = { ...settings, admin: { ...settings.admin, ...templates }, exchangeMessages };
   await updateSiteSettings(req.user, next);
   await activity.recordActivity({
     actor: req.user,
@@ -122,7 +123,7 @@ export async function updateWaTemplates(req, res) {
     targets: [{ type: 'setting', label: 'نصوص واتساب' }],
     sessionId: req.authSession?._id || null,
   });
-  res.json({ templates: req.valid.body });
+  res.json({ templates, exchangeMessages });
 }
 
 const KIND_SECTION = { order: 'orders', confirm: 'orders', coupon: 'coupons', cart: 'storefront', missed: 'missedOrders', founder: 'founders' };

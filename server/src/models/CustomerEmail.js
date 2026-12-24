@@ -21,6 +21,8 @@ const customerEmailSchema = new mongoose.Schema(
   {
     order: { type: ObjectId, ref: 'Order', required: true },
     status: { type: String, required: true, maxlength: 60 },
+    /** Feature 2-4: an answer to an exchange request goes to the email written in it. */
+    request: { type: ObjectId, ref: 'ExchangeRequest', default: null },
     dedupeKey: { type: String, required: true, maxlength: 200 },
     state: { type: String, enum: CUSTOMER_EMAIL_STATES, default: 'pending' },
     // Mode at send time (test = sent to the test inbox only).

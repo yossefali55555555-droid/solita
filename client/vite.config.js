@@ -1,11 +1,26 @@
+import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+
+// `npm run dev:mock` only: the customer's page (storefront/, published on EasyOrders) tried against the
+// demo data at /storefront-preview. Not part of the build.
+const storefrontPreview = {
+  name: 'storefront-preview',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use('/storefront-preview', async (req, res) => {
+      const js = req.url.startsWith('/solita-exchange.js');
+      res.setHeader('Content-Type', js ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
+      res.end(await readFile(new URL(js ? '../storefront/solita-exchange.js' : '../storefront/preview.html', import.meta.url)));
+    });
+  },
+};
 
 // In development the API runs on :4000 and is proxied, so the browser sees a
 // single origin (same as production on Vercel, where /api is served by the
 // serverless function on the same domain).
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), storefrontPreview],
   server: {
     port: 5173,
     proxy: {

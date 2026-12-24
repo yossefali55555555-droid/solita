@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ACTIVITY_GROUPS, SEVERITIES } from '../constants/activity.js';
 import { DANGEROUS_KEYS, FIELD_KEYS, LEVELS, SECTION_KEYS } from '../constants/permissions.js';
 import { egyptianMobile, objectId, pageQuery, password, trimmed } from './common.js';
+import { exchangeMessagesSchema } from './siteSettings.js';
 
 /** Permission set as the editor sends it; the service normalizes and checks the rules (dangerous needs edit, etc.). */
 export const permissionsInput = z.strictObject({
@@ -81,4 +82,5 @@ export const waTemplatesBody = z.strictObject({
   cartWhatsappTemplate: waText(1000),
   couponWhatsappTemplate: waText(1500),
   confirmWhatsappTemplate: waText(1500),
+  exchangeMessages: exchangeMessagesSchema.optional(), // feature 2-4
 });

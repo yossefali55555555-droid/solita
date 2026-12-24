@@ -10,6 +10,7 @@ import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDateTime, toAsciiDigits } from '../../utils/format.js';
 
+import { EXCHANGE_MESSAGES, MESSAGE_PLACEHOLDERS } from '../../features/exchanges/exchangeMessages.js';
 import { STATUS_TONE } from '../../features/staff/status.js';
 
 /** The administrator's staff page: accounts, permission templates, ready-made WhatsApp texts. */
@@ -393,7 +394,7 @@ function WhatsAppTextsTab() {
   const toast = useToast();
   const state = useAsync(() => api.get('/admin/wa-templates'), []);
   const [draft, setDraft] = useState(null);
-  const value = draft || state.data?.templates;
+  const value = draft || (state.data && { ...state.data.templates, exchangeMessages: state.data.exchangeMessages });
 
   const [save, saving] = useAction(async () => {
     try {
@@ -414,6 +415,13 @@ function WhatsAppTextsTab() {
       {WA_FIELDS.map(([key, label, hint]) => (
         <Field key={key} label={label} hint={`المتغيرات: ${hint}`}>
           {(id) => <textarea id={id} className="input" rows={6} value={value[key]} onChange={(e) => setDraft({ ...value, [key]: e.target.value })} />}
+        </Field>
+      ))}
+      <h3>رسايل الاستبدال والاسترجاع</h3>
+      <p className="muted small">المتغيرات: {MESSAGE_PLACEHOLDERS}</p>
+      {EXCHANGE_MESSAGES.map(([key, label]) => (
+        <Field key={key} label={label}>
+          {(id) => <textarea id={id} className="input" rows={5} maxLength={1000} value={value.exchangeMessages[key]} onChange={(e) => setDraft({ ...value, exchangeMessages: { ...value.exchangeMessages, [key]: e.target.value } })} />}
         </Field>
       ))}
     </Card>

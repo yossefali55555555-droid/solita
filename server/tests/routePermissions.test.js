@@ -78,9 +78,9 @@ describe('route permission metadata (default deny)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('maps all 124 admin routes: requirePermission everywhere, adminOnly only for init-db', () => {
+  it('maps all 130 admin routes: requirePermission everywhere, adminOnly only for init-db', () => {
     // main's 89 (85 original + export + size-guide x2 + nav-counts) + WhatsApp texts read and click log (2, phase 5) + Meta Ads export (1) + reopen a reviewed cash settlement (1) + resolve a cash difference (1) + dismiss a customer cancel request (1, phase 1a feature 1) + courier fees, balances, payouts, visit void, no-show fee, refund done, blacklist list/remove (9, phase 1a feature 2) + defect photo show/delete/delete-older (3, feature 2-2) + wrong items list/checked (2).
-    expect(staffRoutes).toHaveLength(124);
+    expect(staffRoutes).toHaveLength(130);
     for (const r of staffRoutes) {
       expect(r.meta?.unmapped, `${r.method} ${r.path}`).toBeFalsy();
       expect(r.meta?.adminOnly === true, `${r.method} ${r.path}`).toBe(r.path === '/system/init-db');
@@ -161,7 +161,7 @@ describe('phase 2: every route x (none / view / edit / edit + grants)', () => {
       const res = await send(api, r, { role: 'admin', isAdmin: true, permissions: allGrants }).set('x-role', 'admin');
       expect(forbidden(res), `${r.method} ${r.path} -> ${res.status}`).toBe(true);
     }
-  });
+  }, 120_000); // every route once; 30 s is too tight next to the rest of the suite
 
   it('follows each route plan: view / edit without grants / edit with grants', async () => {
     const moderator = await createUser('moderator');

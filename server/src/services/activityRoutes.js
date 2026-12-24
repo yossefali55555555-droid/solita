@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { DELIVERY_STATUS_AR } from '../constants/activity.js';
-import { BlacklistEntry, CashRemittance, CourierVisit, CouponAssignment, DeliveryReview, Exchange, Expense, Founder, MissedOrder, Order, StorefrontCart, User } from '../models/index.js';
+import { BlacklistEntry, CashRemittance, CourierVisit, CouponAssignment, DeliveryReview, Exchange, ExchangeRequest, Expense, Founder, MissedOrder, Order, StorefrontCart, User } from '../models/index.js';
 import { SiteSettings } from '../models/index.js';
 import { mergeWithDefaults } from '../validators/siteSettings.js';
 import { parseParcelCode } from './labelService.js';
@@ -248,6 +248,19 @@ exchangeRoute('POST /exchanges/:id/reject', { action: 'delivery.exchange_rejecte
 exchangeRoute('POST /exchanges/:id/inspect', { action: 'delivery.exchange_inspected' }, (what, { body }) => `معاينة حذاء راجع من ${what}${body.refundApproved === false ? ' (المبلغ لا يُرد)' : ''}`);
 exchangeRoute('POST /exchanges/:id/stock-done', { action: 'order.exchange_stock_done' }, (what) => `تأكيد تعديل المخزون على الموقع بسبب ${what}`);
 exchangeRoute('POST /exchanges/:id/refund-done', { action: 'order.refund_done', severity: 'danger' }, (what, { pre: p }) => `تسجيل رد ${egp(p?.x?.refund?.amount)} لعميل ${what}`);
+// ---------------------------------------------------------------- feature 2-4: customers' requests
+const XREASON = { size: 'المقاس', defect: 'عيب', wrong_item: 'منتج غلط', changed_mind: 'تغيير رأي', other: 'سبب آخر' };
+const requestRoute = (key, action, text) =>
+  on(key, {
+    action,
+    load: async (req) => {
+      const r = await pre(ExchangeRequest, req.params.id, 'order kind reason', null);
+      return r ? { r, order: await pre(Order, r.order, 'easyOrdersShortId easyOrdersId') } : null;
+    },
+    describe: ({ pre: p, body }) => ({ sentence: text(`طلب العميل ${XKIND[p?.r?.kind] || 'استبدال'} الطلب ${num(p?.order)}`, body, p?.r), targets: p?.order ? [orderT(p.order, {})] : [] }),
+  });
+requestRoute('POST /exchange-requests/:id/approve', 'order.exchange_request_approved', (what, body, r) => `الموافقة على ${what} (السبب: ${XREASON[body.reason]}${r && r.reason !== body.reason ? `، وكان ${XREASON[r.reason]}` : ''})`);
+requestRoute('POST /exchange-requests/:id/reject', 'order.exchange_request_rejected', (what, body) => withReason(`رفض ${what}`, body.reason));
 on('POST /exchanges/print', { action: 'delivery.exchange_labels_printed', describe: ({ body }) => ({ sentence: `طباعة ملصقات ${body.ids?.length ?? 0} استبدال أو استرجاع` }) });
 
 // ---------------------------------------------------------------- sync

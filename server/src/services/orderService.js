@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { DeliveryReview, Exchange, Order, SyncOperation, User } from '../models/index.js';
+import { DeliveryReview, Exchange, ExchangeRequest, Order, SyncOperation, User } from '../models/index.js';
 import { PREP_STAGES, STAGE_EDITABLE_DELIVERY, STAGES_AFTER_PAID, canTransition, stageRank } from '../constants/statuses.js';
 import { conflict, notFound, unprocessable } from '../utils/errors.js';
 import { escapeRegex } from '../utils/sanitize.js';
@@ -483,7 +483,8 @@ export async function setTestFlag(admin, orderId, isTest) {
     { returnDocument: 'after' },
   ).lean();
   if (!updated) throw notFound('الطلب غير موجود');
-  await Exchange.updateMany({ order: updated._id }, { $set: { isTest } }); // feature 2-3: same rule for its exchanges
+  // Features 2-3 and 2-4: same rule for its exchanges and the customer's requests.
+  await Promise.all([Exchange, ExchangeRequest].map((Model) => Model.updateMany({ order: updated._id }, { $set: { isTest } })));
   await recordEvent({
     order: updated._id,
     type: isTest ? 'order_marked_test' : 'order_unmarked_test',
