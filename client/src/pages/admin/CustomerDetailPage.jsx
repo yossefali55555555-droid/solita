@@ -4,6 +4,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States.js
 import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
 import { DeliveryStatusBadge, SourceStatusBadge } from '../../components/StatusBadges.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
+import { ComplaintsCard } from '../../features/complaints/ComplaintsCard.jsx';
 import { ScoreLine } from '../../features/ratings/RatingBits.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
@@ -54,6 +55,7 @@ export function CustomerDetailPage() {
           </ul>
         </Card>
       )}
+      {String(key).startsWith('c_') && <ComplaintsCard filter={{ customerKey: key }} from={{ customerKey: key }} />}
       <Card title="سجل الطلبات" padded={false}>
         {!orders.length ? (
           <EmptyState title="لا توجد طلبات" />

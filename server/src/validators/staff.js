@@ -72,7 +72,7 @@ export const activityQuery = z.object({
 export const inviteAcceptBody = z.strictObject({ token: z.string().min(20).max(200), password });
 
 export const waClickBody = z.strictObject({
-  kind: z.enum(['order', 'confirm', 'coupon', 'cart', 'missed', 'founder']),
+  kind: z.enum(['order', 'confirm', 'coupon', 'cart', 'missed', 'founder', 'complaint']),
   id: objectId,
   text: z.string().max(3000).default(''),
 });

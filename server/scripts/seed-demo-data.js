@@ -5,9 +5,10 @@
  */
 import { getConfig } from '../src/config/env.js';
 import { isUsingMockDatabase } from '../src/db/connect.js';
-import { CourierVisit, DeliveryReview, Order, User } from '../src/models/index.js';
+import { CouponAssignment, CourierVisit, DeliveryReview, Order, User } from '../src/models/index.js';
 import { cairoDay } from '../src/utils/cairoTime.js';
 import { hashPassword } from '../src/services/passwordService.js';
+import { createForCustomer } from '../src/services/complaintService.js';
 import { updateRatingSettings } from '../src/services/customerScoreService.js';
 import { upsertOrderFromSource } from '../src/services/sourceOrderService.js';
 import { normalizeEasyOrdersOrder } from '../src/integrations/easyorders/normalize.js';
@@ -121,6 +122,18 @@ export async function seedDemoData() {
     await DeliveryReview.create({ order: order._id, courier: courier._id, status: 'approved', submittedAt: at, reviewer: admin._id, reviewedAt: at, collectedAmount, expectedAmount: collectedAmount });
     await CourierVisit.create({ courier: courier._id, order: order._id, kind: 'delivered', day: cairoDay(at), fee: 6500, at });
   }
+
+  // Feature 4: a customer-service employee, two complaints and a free discount code.
+  const agent = await User.findOneAndUpdate(
+    { phone: '01000000004' },
+    { $setOnInsert: { name: 'خدمة عملاء تجريبي', phone: '01000000004', passwordHash, role: 'moderator', isDemo: true, permissions: { sections: { complaints: 'edit', orders: 'view', customers: 'view' }, dangerous: [], fields: [{ key: 'customerPhone', until: null }] } } },
+    { upsert: true, returnDocument: 'after' },
+  );
+  const about = await Order.findOne({ easyOrdersId: 'demo-0009' }).select('_id').lean();
+  await createForCustomer(agent, { kind: 'complaint', type: 'delivery', source: 'call', orderId: String(about._id), text: 'الطلب تأخر يومين عن الموعد (تجريبي)' });
+  await createForCustomer(agent, { kind: 'complaint', type: 'courier', source: 'whatsapp', orderId: String(about._id), text: 'المندوب لم يتصل قبل الوصول (تجريبي)' });
+  await createForCustomer(agent, { kind: 'idea', type: 'product', source: 'instagram', phone: '01000000099', text: 'أتمنى لونًا أسود من نفس الموديل (تجريبي)' });
+  await CouponAssignment.updateOne({ code: 'demo-0001' }, { $setOnInsert: { seq: 9001, eo: { value: 15, value_type: 'percentage' } } }, { upsert: true });
 
   // Both ratings on (feature 3); on the real system they start off.
   await updateRatingSettings({ customerRatings: true, courierScores: true });

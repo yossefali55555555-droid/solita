@@ -22,7 +22,7 @@ export const TICKET_PRIORITIES = Object.freeze(['normal', 'urgent']);
 export const TICKET_PRIORITY_AR = Object.freeze({ normal: 'عادي', urgent: 'عاجل' });
 
 export const MESSAGE_KINDS = Object.freeze(['comment', 'solution', 'close_request', 'rejection', 'system']);
-export const LINK_TYPES = Object.freeze(['order', 'customer', 'courier']);
+export const LINK_TYPES = Object.freeze(['order', 'customer', 'courier', 'complaint']);
 
 /** A ticket with no activity for this long (and not closed) is shown as late. */
 export const OVERDUE_MS = 48 * 60 * 60 * 1000;

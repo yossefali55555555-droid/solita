@@ -1,6 +1,7 @@
 import { CashRemittance, DeliveryReview, MissedOrder, Order, StorefrontCart, SyncOperation, WebhookEvent } from '../models/index.js';
 import { NOT_TEST } from '../models/Order.js';
 import { getConfig } from '../config/env.js';
+import { countWaitingForUs } from './complaintService.js';
 import { afterResetOrLive, cashOverview, getCashResetAt } from './cashService.js';
 import { printQueueCounts } from './labelService.js';
 import { PENDING_RETURNS } from './returnService.js';
@@ -76,7 +77,7 @@ async function countDeclaredRemittances() {
 
 export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = {}) {
   const none = Promise.resolve(null);
-  const [missedOrders, abandonedCarts, labels, reviews, returns, cashDeclared, exchanges] = await Promise.all([
+  const [missedOrders, abandonedCarts, labels, reviews, returns, cashDeclared, exchanges, complaints] = await Promise.all([
     // Missed orders nobody has contacted or dismissed yet.
     viewer.can('missedOrders') ? MissedOrder.countDocuments({ isTest: false, contactedAt: null, dismissedAt: null }) : none,
     // Abandoned carts of the last 7 days not contacted yet.
@@ -89,6 +90,8 @@ export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = 
     // Cash settlements a courier has declared and nobody has received yet (same window as the cash page list).
     viewer.can('cash') ? countDeclaredRemittances() : none,
     viewer.can('orders') || viewer.can('warehouse') || viewer.can('reviews') ? exchangeCounts() : none,
+    // Feature 4: customers waiting for our answer.
+    viewer.can('complaints') ? countWaitingForUs(viewer.user) : none,
   ]);
   const counts = {};
   if (missedOrders !== null) counts.missedOrders = missedOrders;
@@ -99,6 +102,7 @@ export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = 
   if (viewer.can('orders')) counts.exchanges = exchanges.requests + exchanges.waiting + exchanges.inspection;
   if (returns !== null) counts.returns = returns;
   if (cashDeclared !== null) counts.cashDeclared = cashDeclared;
+  if (complaints !== null) counts.complaints = complaints;
   return counts;
 }
 

@@ -1,4 +1,4 @@
-import { CustomerEmail, Exchange, ExchangeRequest, Order } from '../models/index.js';
+import { Complaint, ComplaintMessage, CustomerEmail, Exchange, ExchangeRequest, Order } from '../models/index.js';
 import { CUSTOMER_EMAIL_RETENTION_DAYS } from '../models/CustomerEmail.js';
 import { getConfig } from '../config/env.js';
 import { isDuplicateKeyError } from '../utils/errors.js';
@@ -71,7 +71,7 @@ const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 const SENDING_LEASE_MS = 2 * 60_000;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const EMAIL_RE = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]{2,}$/;
+export const EMAIL_RE = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]{2,}$/;
 
 export function customerEmailMode() {
   return getConfig().customerEmails.mode;
@@ -99,9 +99,12 @@ export function buildCustomerEmail(order, status, { test = false, rateLink = nul
 /** `m.lines` = extra paragraphs (plain text, escaped here). `rateLink` = the customer's rating page (feature 3). */
 function layout(order, m, { test = false, greetByName = true, rateLink = null } = {}) {
   const no = orderNumber(order);
-  const link = trackLink(order);
+  return frame(m, { test, rateLink, no, ref: `رقم الطلب: ${no}`, link: trackLink(order), name: greetByName ? order.customer?.name : '' });
+}
+
+function frame(m, { test, no, ref, name: rawName, link = null, rateLink = null }) {
   const lines = (m.lines || []).filter(Boolean);
-  const name = greetByName ? String(order.customer?.name || '').trim().slice(0, 80) : '';
+  const name = String(rawName || '').trim().slice(0, 80);
   const subject = `${test ? '[تجربة] ' : ''}${m.subject.replace('{no}', no)}`;
   const hello = name ? `مرحباً ${name}،` : 'مرحباً،';
   const wa = WHATSAPP
@@ -113,15 +116,15 @@ function layout(order, m, { test = false, greetByName = true, rateLink = null } 
     '<div style="font-size:20px;font-weight:700;letter-spacing:.5px;margin-bottom:14px">Solita</div>' +
     `<p style="margin:0 0 4px;font-size:15px">${escapeHtml(hello)}</p>` +
     `<h2 style="margin:6px 0 8px;font-size:18px">${m.head}</h2>` +
-    `<p style="margin:0 0 6px;font-size:15px">${m.body}</p>` +
+    (m.body ? `<p style="margin:0 0 6px;font-size:15px">${m.body}</p>` : '') +
     lines.map((l) => `<p style="margin:0 0 6px;font-size:15px">${escapeHtml(l)}</p>`).join('') +
-    `<p style="margin:0 0 18px;font-size:14px;color:#4A5140">رقم الطلب: ${escapeHtml(no)}</p>` +
-    `<a href="${escapeHtml(link)}" style="display:inline-block;background:#4A5140;color:#F5F1E8;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">تابع طلبك</a>` +
+    `<p style="margin:0 0 18px;font-size:14px;color:#4A5140">${escapeHtml(ref)}</p>` +
+    (link ? `<a href="${escapeHtml(link)}" style="display:inline-block;background:#4A5140;color:#F5F1E8;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">تابع طلبك</a>` : '') +
     (rateLink ? `<p style="margin:14px 0 0"><a href="${escapeHtml(rateLink)}" style="display:inline-block;background:#A65F45;color:#fff;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">قيّموا تجربتكم</a></p>` : '') +
     wa +
     '<p style="margin:22px 0 0;font-size:12px;color:#8a7f6c">شكراً لثقتكم بسوليتا.</p>' +
     '</div></div>';
-  const text = `${hello}\n${[m.head, m.body, ...lines].join('\n')}\nرقم الطلب: ${no}\nتابع طلبك: ${link}${rateLink ? `\nقيّموا تجربتكم: ${rateLink}` : ''}\n\nشكراً لثقتكم بسوليتا.`;
+  const text = `${hello}\n${[m.head, m.body, ...lines].filter(Boolean).join('\n')}\n${ref}${link ? `\nتابع طلبك: ${link}` : ''}${rateLink ? `\nقيّموا تجربتكم: ${rateLink}` : ''}\n\nشكراً لثقتكم بسوليتا.`;
   return { subject, text, html };
 }
 
@@ -196,6 +199,64 @@ export async function queueRequestEmail(request, event) {
   }
 }
 
+// ---------------------------------------------------------------- feature 4: complaints and suggestions
+
+/** Pure. event: received | reply | solved. `text` = what our staff wrote (escaped in frame). */
+export function buildComplaintEmail(c, event, text = '', { test = false } = {}) {
+  const idea = c.kind === 'idea';
+  const lines = text.split('\n').map((l) => l.trim());
+  const m = {
+    received: idea
+      ? { subject: 'وصلنا اقتراحكم رقم {no}', head: 'شكرًا على اقتراحكم', body: 'سيراجعه فريقنا، ونسعد بمشاركتكم.' }
+      : { subject: 'وصلتنا شكواكم رقم {no}', head: 'وصلتنا شكواكم', body: 'سيراجعها فريقنا، ونرد عليكم خلال 48 ساعة.' },
+    reply: { subject: `رد على ${idea ? 'اقتراحكم' : 'شكواكم'} رقم {no}`, head: 'رد فريق سوليتا', body: '', lines },
+    solved: { subject: 'بخصوص حل شكواكم رقم {no}', head: 'تم حل الشكوى', body: '', lines: [...lines, 'إن ظلت المشكلة قائمة، تواصلوا معنا خلال 7 أيام لإعادة فتحها.'] },
+  }[event];
+  return m ? frame(m, { test, no: c.number, ref: `${idea ? 'رقم الاقتراح' : 'رقم الشكوى'}: ${c.number}`, name: c.name }) : null;
+}
+
+/** Queue one email about a complaint, when the customer left an address. Never throws. */
+export async function queueComplaintEmail(c, event, message = null) {
+  try {
+    if (!c.email || customerEmailMode() === 'off') return null;
+    return await CustomerEmail.create({
+      complaint: c._id,
+      message: message?._id || null,
+      status: `complaint_${event}`,
+      dedupeKey: `complaint:${c._id}:${message?._id || event}`,
+      expiresAt: new Date(Date.now() + CUSTOMER_EMAIL_RETENTION_DAYS * DAY_MS),
+    });
+  } catch (err) {
+    if (!isDuplicateKeyError(err)) logger.warn('Complaint email could not be queued', { error: err.message });
+    return null;
+  }
+}
+
+/** What to send for a complaint, or the reason not to. */
+async function complaintMail(job, test) {
+  const c = await Complaint.findById(job.complaint).select('number kind name email isTest').lean();
+  if (!c) return { skip: 'complaint_missing' };
+  if (!test && c.isTest) return { skip: 'test_order' };
+  const message = job.message ? await ComplaintMessage.findById(job.message).select('text').lean() : null;
+  if (job.message && !message) return { skip: 'message_missing' };
+  return { email: c.email, mail: buildComplaintEmail(c, job.status.replace(/^complaint_/, ''), message?.text, { test }) };
+}
+
+async function orderMail(job, test) {
+  const order = await Order.findById(job.order).select('easyOrdersId easyOrdersShortId customer.name customer.email isTest isDemo').lean();
+  if (!order) return { skip: 'order_missing' };
+  if (order.isDemo) return { skip: 'demo_order' };
+  if (!test && order.isTest) return { skip: 'test_order' };
+  const request = job.request ? await ExchangeRequest.findById(job.request).lean() : null;
+  if (job.request && !request) return { skip: 'request_missing' };
+  if (request) {
+    const money = request.exchange ? await Exchange.findById(request.exchange).select('kind amount refundAmount').lean() : null;
+    return { order, email: request.email, mail: buildRequestEmail(order, request, job.status.replace(/^exchange_/, ''), { test, money }) };
+  }
+  const rateLink = job.status === 'delivered' ? await ratingLinkForEmail(order._id) : null;
+  return { order, rateLink, email: order.customer?.email, mail: buildCustomerEmail(order, job.status, { test, rateLink }) };
+}
+
 async function finish(job, set) {
   await CustomerEmail.updateOne({ _id: job._id, state: 'sending' }, { $set: { lockedUntil: null, ...set } });
 }
@@ -206,27 +267,17 @@ async function capReached() {
 }
 
 async function sendOne(job, mode) {
-  const order = await Order.findById(job.order).select('easyOrdersId easyOrdersShortId customer.name customer.email isTest isDemo').lean();
-  if (!order) return finish(job, { state: 'skipped', reason: 'order_missing' });
-  if (order.isDemo) return finish(job, { state: 'skipped', reason: 'demo_order' });
-  if (mode === 'live' && order.isTest) return finish(job, { state: 'skipped', reason: 'test_order' });
-
-  const request = job.request ? await ExchangeRequest.findById(job.request).lean() : null;
-  if (job.request && !request) return finish(job, { state: 'skipped', reason: 'request_missing' });
-  const customerEmail = String((request ? request.email : order.customer?.email) || '').trim();
+  const test = mode !== 'live';
+  const { skip, order, rateLink, email, mail } = await (job.complaint ? complaintMail(job, test) : orderMail(job, test));
+  if (skip) return finish(job, { state: 'skipped', reason: skip });
+  const customerEmail = String(email || '').trim();
   if (!EMAIL_RE.test(customerEmail)) return finish(job, { state: 'skipped', reason: 'no_email' });
   // Without a unique index (db:init not run yet) a second queue entry could exist: never send it twice.
   const twin = await CustomerEmail.exists({ dedupeKey: job.dedupeKey, _id: { $ne: job._id }, state: { $in: ['sending', 'sent', 'unknown'] } });
   if (twin) return finish(job, { state: 'skipped', reason: 'duplicate' });
 
-  const to = mode === 'live' ? customerEmail : getConfig().customerEmails.testTo || (await adminAlertEmail());
+  const to = test ? getConfig().customerEmails.testTo || (await adminAlertEmail()) : customerEmail;
   if (!to) return finish(job, { state: 'skipped', reason: 'no_test_inbox' });
-
-  const test = mode !== 'live';
-  const rateLink = !request && job.status === 'delivered' ? await ratingLinkForEmail(order._id) : null;
-  const mail = request
-    ? buildRequestEmail(order, request, job.status.replace(/^exchange_/, ''), { test, money: request.exchange ? await Exchange.findById(request.exchange).select('kind amount refundAmount').lean() : null })
-    : buildCustomerEmail(order, job.status, { test, rateLink });
   if (!mail) return finish(job, { state: 'skipped', reason: 'no_template' });
 
   await bumpCounter('custmail:hour', HOUR_MS);
@@ -235,6 +286,7 @@ async function sendOne(job, mode) {
   if (result.ok) {
     await finish(job, { state: 'sent', mode, sentAt: new Date(), reason: null });
     if (rateLink) await markRatingEmailed(order._id, order.isTest);
+    if (!order) return null;
     await recordEvent({
       order: order._id,
       type: 'customer_email_sent',

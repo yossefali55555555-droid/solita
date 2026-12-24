@@ -26,6 +26,7 @@ export const ACTIVITY_GROUPS = Object.freeze({
   finance: 'الماليات',
   coupon: 'الكوبونات',
   ticket: 'التذاكر',
+  complaint: 'الشكاوى والمقترحات',
   whatsapp: 'واتساب',
   storefront: 'المتجر والطلبات الفائتة',
   settings: 'الإعدادات',
@@ -34,7 +35,7 @@ export const ACTIVITY_GROUPS = Object.freeze({
   other: 'أخرى',
 });
 
-export const ACTIVITY_TARGET_TYPES = Object.freeze(['order', 'customer', 'courier', 'user', 'coupon', 'expense', 'remittance', 'cart', 'missed', 'founder', 'template', 'setting', 'review', 'ticket', 'other']);
+export const ACTIVITY_TARGET_TYPES = Object.freeze(['order', 'customer', 'courier', 'user', 'coupon', 'expense', 'remittance', 'cart', 'missed', 'founder', 'template', 'setting', 'review', 'ticket', 'complaint', 'other']);
 
 export const DELIVERY_STATUS_AR = Object.freeze({
   new: 'جديد',

@@ -24,6 +24,7 @@ import { PARTIAL_REASONS } from '../courier/partialDelivery.js';
 import { PrintPortal } from '../../features/labels/LabelSheets.jsx';
 import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
 import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButtons.jsx';
+import { ComplaintsCard } from '../../features/complaints/ComplaintsCard.jsx';
 import { OrderExchangesCard } from '../../features/exchanges/OrderExchangesCard.jsx';
 import { OrderRatingsCard } from '../../features/ratings/OrderRatingsCard.jsx';
 import { trackingUrl } from '../../features/whatsapp/orderMessages.js';
@@ -573,6 +574,7 @@ export function OrderDetailPage() {
       </div>
 
       {order.deliveryStatus === 'delivered' && <OrderExchangesCard order={order} canEdit={canEdit} />}
+      <ComplaintsCard filter={{ order: order._id }} from={{ orderId: order._id }} />
       <OrderRatingsCard order={order} template={waTemplates?.rating} canEdit={canEdit} onChanged={refresh} />
 
       <PageTabs

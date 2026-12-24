@@ -30,6 +30,8 @@ const ticketSchema = new mongoose.Schema(
     // Who may see it besides the administrator: the creator and the assignee (and the admin once he replies).
     participants: { type: [ObjectId], default: [] },
     link: { type: linkSchema, default: undefined },
+    // Feature 4: a discount or permission asked for inside a complaint (`item` = its row in `approvals`).
+    approval: { type: new mongoose.Schema({ complaint: { type: ObjectId, ref: 'Complaint', required: true }, item: { type: ObjectId, required: true } }, { _id: false }), default: undefined },
     reopenCount: { type: Number, default: 0 },
     messageCount: { type: Number, default: 0 },
     lastActivityAt: { type: Date, default: Date.now },

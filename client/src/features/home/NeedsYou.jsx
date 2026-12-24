@@ -13,6 +13,8 @@ export function NeedsYou({ stats }) {
   const missed = useAsync(() => quietly(perms.can('missedOrders'), '/admin/missed-orders', { limit: 1 }), []);
   const storefront = useAsync(() => quietly(perms.can('storefront'), '/admin/storefront/summary'), []);
 
+  const counts = useAsync(() => quietly(perms.can('complaints'), '/admin/nav-counts'), []);
+
   const { orders, sync, pendingReviews, cash, wrongItems, exchanges } = stats;
   // `count` is undefined when the user may not see that figure.
   const rows = [
@@ -21,6 +23,7 @@ export function NeedsYou({ stats }) {
     { section: 'warehouse', title: 'اتبعت منتج غلط', hint: 'العميل رجّعه في تسليم جزء، راجع التجهيز', count: wrongItems, to: '/admin/returns#wrong', action: 'راجع' },
     { section: 'cash', title: 'فلوس لازم ترجع لعملاء', hint: 'طلبات مدفوعة أونلاين واتلغت أو رجع منها جزء', count: cash?.refundsDue, to: '/admin/cash?tab=refunds', action: 'شوف' },
     { section: 'warehouse', title: 'مرتجع محتاج معاينة', hint: 'رجع من استبدال أو استرجاع، شوف حالته', count: exchanges?.inspection, to: '/admin/returns#inspection', action: 'عاين' },
+    { section: 'complaints', title: 'شكاوى مستنية رد', hint: 'عملاء مستنيين ردنا خلال 24 ساعة', count: counts.data?.counts?.complaints, to: '/admin/complaints', action: 'رد' },
     { section: 'orders', title: 'طلبات استبدال واسترجاع', hint: 'عملاء بعتوها من الموقع ومستنيين رد', count: exchanges?.requests, to: '/admin/exchanges?tab=requests', action: 'رد' },
     { section: 'orders', title: 'استبدال مستني خطوة', hint: 'من غير مندوب، أو المحاولة ماتمتش', count: exchanges?.waiting, to: '/admin/exchanges', action: 'افتح' },
     { section: 'orders', title: 'طلبات من غير مندوب', hint: 'محتاجة تتعيّن', count: orders?.unassigned, to: '/admin/orders?courier=unassigned', action: 'عيّن' },
@@ -29,8 +32,8 @@ export function NeedsYou({ stats }) {
     { section: 'sync', title: 'أخطاء المزامنة', hint: 'تحديثات ما وصلتش EasyOrders', count: sync ? sync.failures + sync.webhookFailures : undefined, to: '/admin/sync', action: 'شوف' },
   ].filter((r) => perms.can(r.section) && r.count > 0);
 
-  const loading = missed.loading || storefront.loading;
-  const failed = missed.error || storefront.error;
+  const loading = missed.loading || storefront.loading || counts.loading;
+  const failed = missed.error || storefront.error || counts.error;
 
   return (
     <Card title="محتاجك">

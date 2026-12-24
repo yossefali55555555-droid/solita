@@ -39,6 +39,8 @@ import { Exchange } from './Exchange.js';
 import { ExchangeRequest } from './ExchangeRequest.js';
 import { OrderRating } from './OrderRating.js';
 import { CustomerScore } from './CustomerScore.js';
+import { Complaint } from './Complaint.js';
+import { ComplaintMessage } from './ComplaintMessage.js';
 
 export {
   publicUser,
@@ -83,6 +85,8 @@ export {
   ExchangeRequest,
   OrderRating,
   CustomerScore,
+  Complaint,
+  ComplaintMessage,
 };
 
 export const allModels = [
@@ -127,4 +131,6 @@ export const allModels = [
   ExchangeRequest,
   OrderRating,
   CustomerScore,
+  Complaint,
+  ComplaintMessage,
 ];

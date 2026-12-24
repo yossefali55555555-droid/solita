@@ -2,6 +2,7 @@ import { sendDailyDigest } from '../services/alertService.js';
 import { sweepImages } from '../services/ticketImageService.js';
 import { sweepOrderPhotos } from '../services/orderPhotoService.js';
 import { purgeOldClosedTickets } from '../services/ticketRetention.js';
+import { purgeOldComplaints } from '../services/complaintUpkeepService.js';
 import { getConfig } from '../config/env.js';
 import { receiveWebhook } from '../services/webhookService.js';
 import { processBackgroundWork } from '../jobs/processBackgroundWork.js';
@@ -82,5 +83,6 @@ export async function cronDigest(req, res) {
   const orderPhotos = await sweepOrderPhotos().catch((err) => ({ error: err.message }));
   // Then closed tickets older than six months go (after their pictures, so no file is left without a record).
   const purged = await purgeOldClosedTickets().catch((err) => ({ error: err.message }));
-  res.json({ ...digest, images, orderPhotos, purged });
+  const complaints = await purgeOldComplaints().catch((err) => ({ error: err.message }));
+  res.json({ ...digest, images, orderPhotos, purged, complaints });
 }

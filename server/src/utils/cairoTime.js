@@ -47,6 +47,16 @@ export function cairoDay(date = new Date()) {
   return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
 }
 
+/** The same time of day, `days` working days later (Sunday to Thursday, Cairo). */
+export function addWorkingDays(date, days) {
+  let t = new Date(date).getTime();
+  for (let left = days; left > 0; ) {
+    t += DAY_MS;
+    if (parts(t).weekday < 5) left -= 1;
+  }
+  return new Date(t);
+}
+
 /** The courier week that contains `date`: { start, end, label } (label = the Friday it starts, Cairo day). */
 export function courierWeekOf(date = new Date()) {
   const p = parts(date);

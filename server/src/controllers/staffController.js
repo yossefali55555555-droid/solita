@@ -7,6 +7,7 @@ import { getConfig } from '../config/env.js';
 import * as staff from '../services/staffService.js';
 import * as templates from '../services/templateService.js';
 import * as activity from '../services/activityService.js';
+import { loadComplaintFor } from '../services/complaintAccess.js';
 import { orderLabelNumber } from '../services/labelService.js';
 import { getSiteSettings, updateSiteSettings } from '../services/siteSettingsService.js';
 import { effectivePermissions, hasSection } from '../services/permissionService.js';
@@ -126,10 +127,14 @@ export async function updateWaTemplates(req, res) {
   res.json({ templates: Object.fromEntries(WA_KEYS.map((k) => [k, next.admin[k]])), exchangeMessages });
 }
 
-const KIND_SECTION = { order: 'orders', confirm: 'orders', coupon: 'coupons', cart: 'storefront', missed: 'missedOrders', founder: 'founders' };
+const KIND_SECTION = { order: 'orders', confirm: 'orders', coupon: 'coupons', cart: 'storefront', missed: 'missedOrders', founder: 'founders', complaint: 'complaints' };
 const q = (x) => `«${x}»`;
 
-async function waTarget(kind, id) {
+async function waTarget(kind, id, user) {
+  if (kind === 'complaint') {
+    const c = await loadComplaintFor(user, id);
+    return { name: c.name, ref: `شكوى ${c.number}`, target: { type: 'complaint', id: c._id, label: c.number } };
+  }
   if (kind === 'order' || kind === 'confirm') {
     const o = await Order.findById(id).select('easyOrdersShortId easyOrdersId customer.name').lean();
     if (!o) return null;
@@ -159,7 +164,7 @@ async function waTarget(kind, id) {
 export async function waClick(req, res) {
   const { kind, id, text } = req.valid.body;
   if (!hasSection(req.user, KIND_SECTION[kind], 'view')) throw forbidden();
-  const target = await waTarget(kind, id);
+  const target = await waTarget(kind, id, req.user);
   if (!target) throw notFound('العنصر غير موجود');
   const label = kind === 'confirm' ? 'فتح واتساب لتأكيد البيانات مع العميل' : 'فتح واتساب للعميل';
   await activity.recordActivity({

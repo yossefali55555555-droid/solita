@@ -48,6 +48,7 @@ export const ADMIN_PAGES = [
   { to: '/admin/couriers', section: 'couriers' },
   { to: '/admin/cash', section: 'cash' },
   { to: '/admin/customers', section: 'customers' },
+  { to: '/admin/complaints', section: 'complaints' },
   { to: '/admin/abandoned-carts', section: 'storefront' },
   { to: '/admin/finance', section: 'finance' },
   { to: '/admin/page-time', section: 'storefront' },

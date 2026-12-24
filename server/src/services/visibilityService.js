@@ -21,6 +21,7 @@ import { hasField, hasSection, isAdmin } from './permissionService.js';
 export function viewerFor(user, now = new Date()) {
   return Object.freeze({
     admin: isAdmin(user),
+    user, // feature 4: some complaints are visible to one person only
     phone: hasField(user, 'customerPhone', now),
     money: hasField(user, 'moneyFigures', now),
     export: hasField(user, 'export', now),
@@ -31,6 +32,7 @@ export function viewerFor(user, now = new Date()) {
 /** Result shown to nobody: used where a request has no staff user (tests, scripts). */
 export const FULL_VIEWER = Object.freeze({
   admin: true,
+  user: Object.freeze({ role: 'admin' }),
   phone: true,
   money: true,
   export: true,

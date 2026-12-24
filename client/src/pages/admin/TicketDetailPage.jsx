@@ -4,6 +4,7 @@ import { Badge, Button, Card, ConfirmDialog, Field, Modal, PageHeader } from '..
 import { ErrorState, LoadingState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { ImagePicker } from '../../features/tickets/ImagePicker.jsx';
+import { DecisionCard } from '../../features/complaints/Approvals.jsx';
 import { StatusBadge, TicketFlags } from '../../features/tickets/ticketUi.jsx';
 import { uploadPicked } from '../../features/tickets/uploadPicked.js';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -41,7 +42,7 @@ export function TicketDetailPage() {
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  const { ticket, messages, imagesEnabled } = data;
+  const { ticket, messages, imagesEnabled, approval } = data;
   const act = ticket.actions;
   const hasPictures = messages.some((m) => m.images.some((i) => i.available));
 
@@ -112,6 +113,8 @@ export function TicketDetailPage() {
           {act.deleteImages && hasPictures && <Button variant="secondary" onClick={() => setDialog('deleteImages')}>حذف الصور</Button>}
         </div>
       </Card>
+
+      {approval && <DecisionCard key={approval.state} approval={approval} canDecide={act.decide && approval.state === 'waiting'} busy={busy} onDecide={(body) => run('decision', body, body.approve ? 'تمت الموافقة' : 'رُفض الطلب')} />}
 
       <Card padded={false} className="ticket-chat">
         <ul className="ticket-messages">

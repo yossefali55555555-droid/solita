@@ -19,7 +19,10 @@ export const CUSTOMER_EMAIL_RETENTION_DAYS = 90;
 
 const customerEmailSchema = new mongoose.Schema(
   {
-    order: { type: ObjectId, ref: 'Order', required: true },
+    order: { type: ObjectId, ref: 'Order', default: null, required: [function needsOrder() { return !this.complaint; }, 'order is required'] },
+    /** Feature 4: about a complaint; `message` = the answer it carries. Goes to the email left in the complaint. */
+    complaint: { type: ObjectId, ref: 'Complaint', default: null },
+    message: { type: ObjectId, ref: 'ComplaintMessage', default: null },
     status: { type: String, required: true, maxlength: 60 },
     /** Feature 2-4: an answer to an exchange request goes to the email written in it. */
     request: { type: ObjectId, ref: 'ExchangeRequest', default: null },
