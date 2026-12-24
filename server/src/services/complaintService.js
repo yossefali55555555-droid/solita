@@ -15,8 +15,10 @@ import { escapeRegex } from '../utils/sanitize.js';
 import { scrubSentence } from './activityService.js';
 import { raiseAlert } from './alertService.js';
 import { complaintActions, hasWaitingApproval, loadComplaintFor, visibleTo } from './complaintAccess.js';
+import { followLink } from './complaintSettings.js';
 import { EMAIL_RE, queueComplaintEmail } from './customerEmailService.js';
 import { orderLabelNumber } from './labelService.js';
+import { complaintPhotos, streamOrderPhoto } from './orderPhotoService.js';
 import { hasSection, isAdmin } from './permissionService.js';
 import { assertCanSearch, decodeCustomerKey } from './visibilityService.js';
 
@@ -64,6 +66,13 @@ function stopWaiting(c, now) {
   c.waitedMs += ms;
   if (c.solveDue) c.solveDue = new Date(c.solveDue.getTime() + ms);
   c.waitingSince = null;
+}
+
+/** The customer said something, here or to one of us. */
+export function heard(c, now) {
+  stopWaiting(c, now);
+  if (c.status === 'waiting') c.status = 'reviewing';
+  startReplyClock(c, now);
 }
 
 /** We answered: his wait is over and he may be reminded about the next deadline separately. */
@@ -255,13 +264,14 @@ export const countWaitingForUs = (user) => Complaint.countDocuments({ $and: [vis
 export async function getComplaint(user, id, viewer) {
   const c = await loadComplaintFor(user, id);
   const messages = await ComplaintMessage.find({ complaint: c._id }).sort({ createdAt: 1, _id: 1 }).lean();
+  const photosOf = await complaintPhotos(c._id);
   await c.populate([...PEOPLE, { path: 'approvals.by', select: 'name' }]);
   // Free text may hold a number: hide it from whoever may not see the customer's own.
   const clean = (text) => (viewer.phone ? text : text.split('\n').map((l) => scrubSentence(l, 3000)).join('\n'));
   return {
-    complaint: shapeComplaint(c, viewer),
+    complaint: { ...shapeComplaint(c, viewer), followLink: await followLink(c) },
     actions: complaintActions(user, c, hasSection(user, 'complaints', 'edit')),
-    messages: messages.map((m) => ({ id: String(m._id), kind: m.kind, text: clean(m.text), author: m.authorName || null, createdAt: m.createdAt })),
+    messages: messages.map((m) => ({ id: String(m._id), kind: m.kind, text: clean(m.text), author: m.authorName || null, photos: photosOf(m._id), createdAt: m.createdAt })),
     approvals: c.approvals.map((a) => ({
       id: String(a._id),
       kind: a.kind,
@@ -278,6 +288,12 @@ export async function getComplaint(user, id, viewer) {
       toldAt: a.toldAt,
     })),
   };
+}
+
+/** One photo of a complaint he may see. */
+export async function showPhoto(user, id, photoId, res) {
+  const c = await loadComplaintFor(user, id);
+  await streamOrderPhoto(photoId, res, { complaint: c._id });
 }
 
 // ---------------------------------------------------------------- what our staff do
@@ -301,9 +317,7 @@ export async function addMessage(user, id, { kind, text, wait }) {
       c.waitingSince = now;
     }
   } else if (kind === 'customer') {
-    stopWaiting(c, now);
-    if (c.status === 'waiting') c.status = 'reviewing';
-    startReplyClock(c, now);
+    heard(c, now);
   }
   const [message] = await commit(c, [line(user, kind, text)], now);
   if (kind === 'reply') await queueComplaintEmail(c, 'reply', message);
@@ -337,10 +351,11 @@ async function solve(user, c, text, now) {
   await queueComplaintEmail(c, 'solved', message);
 }
 
-async function reopen(user, c, text, now) {
+/** Not solved after all: `lines` say who reopened it and why. */
+export async function reopen(c, lines, now) {
   Object.assign(c, { status: 'reviewing', solvedAt: null, closedAt: null, stars: null, reopenCount: c.reopenCount + 1, solveDue: addWorkingDays(now, SOLVE_TARGET_DAYS), lateAlertedAt: null });
   startReplyClock(c, now);
-  await commit(c, [line(user, 'system', `أعاد فتح الشكوى: ${text}`)], now);
+  return commit(c, lines, now);
 }
 
 async function close(user, c, now) {
@@ -354,7 +369,7 @@ async function review(user, c, now) {
   await commit(c, [line(user, 'system', 'راجع الاقتراح')], now);
 }
 
-const STEPS = { solve, reopen, close: (u, c, _t, now) => close(u, c, now), review: (u, c, _t, now) => review(u, c, now) };
+const STEPS = { solve, reopen: (u, c, text, now) => reopen(c, [line(u, 'system', `أعاد فتح الشكوى: ${text}`)], now), close: (u, c, _t, now) => close(u, c, now), review: (u, c, _t, now) => review(u, c, now) };
 
 export async function moveComplaint(user, id, { action, text }) {
   const c = await loadAllowed(user, id, action);

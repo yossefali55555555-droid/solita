@@ -1,6 +1,4 @@
-import crypto from 'node:crypto';
 import { EXCHANGE_WINDOW_DAYS, MAX_REQUESTS_PER_ORDER, MAX_REQUEST_PHOTOS } from '../constants/exchanges.js';
-import { getConfig } from '../config/env.js';
 import { Exchange, ExchangeRequest, Order } from '../models/index.js';
 import { AppError, conflict, isDuplicateKeyError, notFound, serviceUnavailable, unauthorized, unprocessable } from '../utils/errors.js';
 import { normalizePhone } from '../utils/phone.js';
@@ -14,6 +12,7 @@ import { queueRequestEmail } from './customerEmailService.js';
 import { exchangeOptions, planExchange } from './exchangePlanService.js';
 import { orderLabelNumber } from './labelService.js';
 import { attachCustomerPhotos, checkCustomerPhotos, uploadCustomerPhoto } from './orderPhotoService.js';
+import { countKey, signedPass } from './publicPass.js';
 
 /**
  * Feature 2-4: exchange and return requests from the storefront.
@@ -32,7 +31,6 @@ import { attachCustomerPhotos, checkCustomerPhotos, uploadCustomerPhoto } from '
  */
 
 const HOUR_MS = 60 * 60 * 1000;
-const PASS_MS = HOUR_MS;
 export const REQUEST_LIMITS = Object.freeze({ triesPerNumber: 12, triesPerPhone: 12, missesPerHour: 300, requestsPerHour: 40 });
 
 const CUSTOMER_TEXT = {
@@ -74,22 +72,7 @@ async function forCustomer(work) {
 
 // ---------------------------------------------------------------- the pass
 
-const sign = (payload) => crypto.createHmac('sha256', getConfig().sessionSecret).update(`solita.exchange-request.v1|${payload}`).digest('base64url');
-
-export function issuePass(orderId, now = Date.now()) {
-  const payload = `${orderId}.${(now + PASS_MS).toString(36)}`;
-  return `${payload}.${sign(payload)}`;
-}
-
-/** The order id inside a pass we signed and that is still valid, or null. */
-export function readPass(pass, now = Date.now()) {
-  const m = /^([a-f\d]{24})\.([a-z\d]{1,12})\.([\w-]{43})$/.exec(String(pass || ''));
-  if (!m) return null;
-  const given = Buffer.from(m[3]);
-  const wanted = Buffer.from(sign(`${m[1]}.${m[2]}`));
-  if (given.length !== wanted.length || !crypto.timingSafeEqual(given, wanted)) return null;
-  return parseInt(m[2], 36) > now ? m[1] : null;
-}
+export const { issue: issuePass, read: readPass } = signedPass('solita.exchange-request.v1');
 
 async function orderOfPass(pass) {
   const id = readPass(pass);
@@ -100,16 +83,14 @@ async function orderOfPass(pass) {
 
 // ---------------------------------------------------------------- finding the order
 
-const secretKey = (kind, value) => `xreq:${kind}:${crypto.createHmac('sha256', getConfig().sessionSecret).update(`${kind}|${value}`).digest('hex').slice(0, 32)}`;
-
-const orderPhones = (o) => [o.customer?.phone, o.customer?.alternativePhone].filter(Boolean).map(normalizePhone);
+export const orderPhones = (o) => [o.customer?.phone, o.customer?.alternativePhone].filter(Boolean).map(normalizePhone);
 
 async function findOrder({ id, number, phone }) {
   if (id) return Order.findOne({ easyOrdersId: id }).lean();
   // Counted before looking, so the answer never tells whether the order exists.
   const [byNumber, byPhone, misses] = await Promise.all([
-    bumpCounter(secretKey('number', number), HOUR_MS),
-    bumpCounter(secretKey('phone', phone), HOUR_MS),
+    bumpCounter(countKey('xreq', 'number', number), HOUR_MS),
+    bumpCounter(countKey('xreq', 'phone', phone), HOUR_MS),
     readCounter('xreq:misses', HOUR_MS),
   ]);
   if (byNumber > REQUEST_LIMITS.triesPerNumber || byPhone > REQUEST_LIMITS.triesPerPhone || misses >= REQUEST_LIMITS.missesPerHour) {

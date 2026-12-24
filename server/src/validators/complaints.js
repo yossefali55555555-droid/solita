@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { APPROVAL_KINDS, COMPLAINT_KINDS, COMPLAINT_TYPES, MAX_COMPLAINT_TEXT, STAFF_SOURCES, TYPE_KEYS } from '../constants/complaints.js';
 import { COMPLAINT_TABS } from '../services/complaintService.js';
+import { EMAIL_RE } from '../services/customerEmailService.js';
 import { toAsciiDigits } from '../utils/phone.js';
-import { egyptianMobile, objectId, pageQuery, trimmed } from './common.js';
+import { egyptianMobile, objectId, pageQuery, trimmed, typedOrderNumber } from './common.js';
 
 // Feature 4. Queries are z.object: Vercel's rewrite adds `path` to them.
 
@@ -49,3 +50,37 @@ export const tellCustomerBody = z.strictObject({ text });
 export const decideApprovalBody = z
   .strictObject({ approve: z.boolean(), value, code: value, reason: trimmed(500).default('') })
   .refine((v) => v.approve || v.reason.length >= 2, { path: ['reason'], message: 'اكتب سبب الرفض ليعرفه الموظف' });
+export const complaintSettingsBody = z.strictObject({ customerPage: z.boolean() });
+export const complaintPhotoParams = z.object({ id: objectId, photoId: objectId });
+
+// ---------------------------------------------------------------- the customer's page (public)
+
+const EMAIL = z.string().trim().toLowerCase().max(160).regex(EMAIL_RE, 'البريد الإلكتروني غير صحيح');
+/** It goes into an email we send: letters only, so a stranger cannot put a link or a message in it. */
+const plainName = z.string().max(80).transform((v) => v.replace(/[^\p{L}\p{M}' -]+/gu, ' ').replace(/\s+/g, ' ').trim());
+const pass = z.string().min(20).max(120);
+const ownText = trimmed(MAX_COMPLAINT_TEXT).min(5, 'اكتب التفاصيل');
+
+export const sendComplaintBody = z
+  .strictObject({
+    kind: z.enum(COMPLAINT_KINDS),
+    type: z.enum(TYPE_KEYS),
+    text: ownText,
+    name: optional(plainName),
+    phone: optional(egyptianMobile),
+    email: optional(EMAIL),
+    orderNumber: optional(typedOrderNumber),
+    extra: z.literal('').optional(), // a field people do not see: only robots fill it
+  })
+  .refine((v) => Object.hasOwn(COMPLAINT_TYPES[v.kind], v.type), { path: ['type'], message: 'اختر النوع' })
+  .refine((v) => v.phone || v.email, { path: ['phone'], message: 'اكتب رقم الهاتف أو البريد الإلكتروني' });
+
+export const trackComplaintBody = z.strictObject({
+  number: z.string().max(20).transform((v) => toAsciiDigits(v).replace(/[\s#-]|^\s*st/gi, '')).pipe(z.string().regex(/^\d{5}$/, 'رقم الشكوى غير صحيح')).transform((v) => `ST-${v}`),
+  contact: z.union([EMAIL, egyptianMobile]),
+});
+export const passBody = z.strictObject({ pass });
+export const customerReplyBody = z.strictObject({ pass, text: trimmed(MAX_COMPLAINT_TEXT).min(2, 'اكتب النص') });
+export const answerSolutionBody = z
+  .strictObject({ pass, solved: z.boolean(), stars: z.number().int().min(1).max(5).optional(), text: trimmed(MAX_COMPLAINT_TEXT).default('') })
+  .refine((v) => v.solved || v.text.length >= 5, { path: ['text'], message: 'اكتب ما لم يُحل' });

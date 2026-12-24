@@ -1,4 +1,5 @@
 import { SiteSettings } from '../models/index.js';
+import { getComplaintSettings } from './complaintSettings.js';
 import { publicFounderCounter } from './founderService.js';
 import { DEFAULT_SITE_SETTINGS, mergeWithDefaults, publicSiteConfig } from '../validators/siteSettings.js';
 import { forbidden } from '../utils/errors.js';
@@ -43,6 +44,7 @@ export async function getPublicSiteConfig() {
   const settings = publicSiteConfig(mergeWithDefaults(doc?.settings));
   // Founders counter: live numbers only (no customer data); the stored section holds the rules.
   settings.founders = await publicFounderCounter();
+  settings.complaints = { open: (await getComplaintSettings()).customerPage }; // whether to show its link
   return {
     revision: doc?.revision || 0,
     updatedAt: doc?.updatedAt || null,

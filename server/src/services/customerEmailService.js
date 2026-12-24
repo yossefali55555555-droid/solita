@@ -5,6 +5,7 @@ import { isDuplicateKeyError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { SYSTEM_ACTOR, recordEvent } from './auditService.js';
 import { adminAlertEmail } from './alertService.js';
+import { followLink } from './complaintSettings.js';
 import { bumpCounter, readCounter } from './counterService.js';
 import { sendMail } from './mailService.js';
 import { markRatingEmailed, ratingLinkForEmail } from './ratingService.js';
@@ -102,7 +103,7 @@ function layout(order, m, { test = false, greetByName = true, rateLink = null } 
   return frame(m, { test, rateLink, no, ref: `رقم الطلب: ${no}`, link: trackLink(order), name: greetByName ? order.customer?.name : '' });
 }
 
-function frame(m, { test, no, ref, name: rawName, link = null, rateLink = null }) {
+function frame(m, { test, no, ref, name: rawName, link = null, linkText = 'تابع طلبك', rateLink = null }) {
   const lines = (m.lines || []).filter(Boolean);
   const name = String(rawName || '').trim().slice(0, 80);
   const subject = `${test ? '[تجربة] ' : ''}${m.subject.replace('{no}', no)}`;
@@ -119,12 +120,12 @@ function frame(m, { test, no, ref, name: rawName, link = null, rateLink = null }
     (m.body ? `<p style="margin:0 0 6px;font-size:15px">${m.body}</p>` : '') +
     lines.map((l) => `<p style="margin:0 0 6px;font-size:15px">${escapeHtml(l)}</p>`).join('') +
     `<p style="margin:0 0 18px;font-size:14px;color:#4A5140">${escapeHtml(ref)}</p>` +
-    (link ? `<a href="${escapeHtml(link)}" style="display:inline-block;background:#4A5140;color:#F5F1E8;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">تابع طلبك</a>` : '') +
+    (link ? `<a href="${escapeHtml(link)}" style="display:inline-block;background:#4A5140;color:#F5F1E8;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">${linkText}</a>` : '') +
     (rateLink ? `<p style="margin:14px 0 0"><a href="${escapeHtml(rateLink)}" style="display:inline-block;background:#A65F45;color:#fff;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">قيّموا تجربتكم</a></p>` : '') +
     wa +
     '<p style="margin:22px 0 0;font-size:12px;color:#8a7f6c">شكراً لثقتكم بسوليتا.</p>' +
     '</div></div>';
-  const text = `${hello}\n${[m.head, m.body, ...lines].filter(Boolean).join('\n')}\n${ref}${link ? `\nتابع طلبك: ${link}` : ''}${rateLink ? `\nقيّموا تجربتكم: ${rateLink}` : ''}\n\nشكراً لثقتكم بسوليتا.`;
+  const text = `${hello}\n${[m.head, m.body, ...lines].filter(Boolean).join('\n')}\n${ref}${link ? `\n${linkText}: ${link}` : ''}${rateLink ? `\nقيّموا تجربتكم: ${rateLink}` : ''}\n\nشكراً لثقتكم بسوليتا.`;
   return { subject, text, html };
 }
 
@@ -201,8 +202,8 @@ export async function queueRequestEmail(request, event) {
 
 // ---------------------------------------------------------------- feature 4: complaints and suggestions
 
-/** Pure. event: received | reply | solved. `text` = what our staff wrote (escaped in frame). */
-export function buildComplaintEmail(c, event, text = '', { test = false } = {}) {
+/** Pure. event: received | reply | solved. `text` = what our staff wrote (escaped in frame). `link` = his follow-up page, when it is open. */
+export function buildComplaintEmail(c, event, text = '', { test = false, link = null } = {}) {
   const idea = c.kind === 'idea';
   const lines = text.split('\n').map((l) => l.trim());
   const m = {
@@ -210,9 +211,9 @@ export function buildComplaintEmail(c, event, text = '', { test = false } = {}) 
       ? { subject: 'وصلنا اقتراحكم رقم {no}', head: 'شكرًا على اقتراحكم', body: 'سيراجعه فريقنا، ونسعد بمشاركتكم.' }
       : { subject: 'وصلتنا شكواكم رقم {no}', head: 'وصلتنا شكواكم', body: 'سيراجعها فريقنا، ونرد عليكم خلال 48 ساعة.' },
     reply: { subject: `رد على ${idea ? 'اقتراحكم' : 'شكواكم'} رقم {no}`, head: 'رد فريق سوليتا', body: '', lines },
-    solved: { subject: 'بخصوص حل شكواكم رقم {no}', head: 'تم حل الشكوى', body: '', lines: [...lines, 'إن ظلت المشكلة قائمة، تواصلوا معنا خلال 7 أيام لإعادة فتحها.'] },
+    solved: { subject: 'بخصوص حل شكواكم رقم {no}', head: 'تم حل الشكوى', body: '', lines: [...lines, link ? 'يمكنكم تأكيد الحل أو إعادة فتح الشكوى من صفحة المتابعة خلال 7 أيام.' : 'إن ظلت المشكلة قائمة، تواصلوا معنا خلال 7 أيام لإعادة فتحها.'] },
   }[event];
-  return m ? frame(m, { test, no: c.number, ref: `${idea ? 'رقم الاقتراح' : 'رقم الشكوى'}: ${c.number}`, name: c.name }) : null;
+  return m ? frame(m, { test, no: c.number, ref: `${idea ? 'رقم الاقتراح' : 'رقم الشكوى'}: ${c.number}`, name: c.name, link, linkText: idea ? 'متابعة الاقتراح' : 'متابعة الشكوى' }) : null;
 }
 
 /** Queue one email about a complaint, when the customer left an address. Never throws. */
@@ -239,7 +240,7 @@ async function complaintMail(job, test) {
   if (!test && c.isTest) return { skip: 'test_order' };
   const message = job.message ? await ComplaintMessage.findById(job.message).select('text').lean() : null;
   if (job.message && !message) return { skip: 'message_missing' };
-  return { email: c.email, mail: buildComplaintEmail(c, job.status.replace(/^complaint_/, ''), message?.text, { test }) };
+  return { email: c.email, mail: buildComplaintEmail(c, job.status.replace(/^complaint_/, ''), message?.text, { test, link: await followLink(c) }) };
 }
 
 async function orderMail(job, test) {

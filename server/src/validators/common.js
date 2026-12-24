@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { toMinor } from '../utils/money.js';
-import { EGYPT_MOBILE_REGEX, normalizePhone } from '../utils/phone.js';
+import { EGYPT_MOBILE_REGEX, normalizePhone, toAsciiDigits } from '../utils/phone.js';
 import { PASSWORD_MIN_LENGTH } from '../services/passwordService.js';
 
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'معرّف غير صالح');
@@ -20,6 +20,13 @@ export const egyptianMobile = z
   .max(30)
   .transform(normalizePhone)
   .refine((v) => EGYPT_MOBILE_REGEX.test(v), 'رقم الهاتف يجب أن يكون رقم موبايل مصري صحيح (01xxxxxxxxx)');
+
+/** An order number as a customer types it («#1234», Arabic digits) → a number. */
+export const typedOrderNumber = z
+  .union([z.string().max(20), z.number().int().nonnegative()])
+  .transform((v) => toAsciiDigits(v).replace(/^\s*#?\s*|\s+$/g, ''))
+  .refine((v) => /^\d{1,9}$/.test(v) && Number(v) > 0, 'رقم الطلب غير صحيح')
+  .transform(Number);
 
 export const password = z
   .string()

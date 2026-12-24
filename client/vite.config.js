@@ -9,9 +9,9 @@ const storefrontPreview = {
   apply: 'serve',
   configureServer(server) {
     server.middlewares.use('/storefront-preview', async (req, res) => {
-      const js = req.url.startsWith('/solita-exchange.js');
+      const js = /^\/solita-(exchange|complaints)\.js/.exec(req.url)?.[0];
       res.setHeader('Content-Type', js ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
-      res.end(await readFile(new URL(js ? '../storefront/solita-exchange.js' : '../storefront/preview.html', import.meta.url)));
+      res.end(await readFile(new URL(js ? `../storefront${js}` : '../storefront/preview.html', import.meta.url)));
     });
   },
 };

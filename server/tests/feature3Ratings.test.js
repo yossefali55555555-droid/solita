@@ -62,7 +62,7 @@ describe('the customer’s link', () => {
     await OrderRating.create({ order: courier._id, courier: courier._id, answeredAt: new Date(), overall: 1, courierPart: { stars: 1, reasons: ['attitude'] }, courierNotes: { courier: 'أسلوبه سيئ' } });
     const open = await pub('rating/open', { key: ratingKeyOf(order._id) });
     expect(open.status).toBe(200);
-    expect(open.body).toEqual({ ok: true, number: String(order.easyOrdersShortId), courier: true, shoe: true, done: false, help: { sizeOpen: true, defectOpen: true, store: 'https://solita.myeasyorders.com', whatsapp: 'https://wa.me/@solita.917' } });
+    expect(open.body).toEqual({ ok: true, number: String(order.easyOrdersShortId), courier: true, shoe: true, done: false, help: { sizeOpen: true, defectOpen: true, store: 'https://solita.myeasyorders.com', whatsapp: 'https://wa.me/@solita.917', complaint: null } });
     expect(open.headers['cache-control']).toBe('no-store');
     const sent = await rate(order);
     expect(sent.body).toEqual({ ok: true });

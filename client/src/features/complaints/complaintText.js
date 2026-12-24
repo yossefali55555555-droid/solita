@@ -9,10 +9,13 @@ export const APPROVALS = { discount: 'خصم', free_delivery: 'توصيل مجا
 const hello = (name) => `مرحبًا${name ? ` ${name.trim().split(' ')[0]}` : ''}،`;
 const about = (c) => (c.kind === 'idea' ? 'اقتراحكم' : 'شكواكم');
 
+/** `followLink` comes from the server, only while the customer's page is open. */
+const follow = (c) => (c.followLink ? `\nللمتابعة: ${c.followLink}` : '');
+
 /** Texts the customer gets on WhatsApp (formal Arabic). */
 export const receivedText = (c) =>
-  `${hello(c.name)}\n${c.kind === 'idea' ? `شكرًا لكم، سجلنا اقتراحكم برقم ${c.number}.` : `سجلنا شكواكم برقم ${c.number}، وسنرد عليكم خلال 48 ساعة.`}\nفريق سوليتا`;
-export const replyText = (c, text) => `${hello(c.name)}\nبخصوص ${about(c)} رقم ${c.number}:\n${text}\nفريق سوليتا`;
+  `${hello(c.name)}\n${c.kind === 'idea' ? `شكرًا لكم، سجلنا اقتراحكم برقم ${c.number}.` : `سجلنا شكواكم برقم ${c.number}، وسنرد عليكم خلال 48 ساعة.`}${follow(c)}\nفريق سوليتا`;
+export const replyText = (c, text) => `${hello(c.name)}\nبخصوص ${about(c)} رقم ${c.number}:\n${text}${follow(c)}\nفريق سوليتا`;
 
 /** What the employee sends once the administrator said yes; he may edit it first. */
 export function approvedText({ kind, approvedValue: v, code }) {

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { EXCHANGE_FAILURE_REASONS, EXCHANGE_KINDS, EXCHANGE_REASONS, EXCHANGE_STATUSES, MAX_EXCHANGE_PAIRS, MAX_REQUEST_PHOTOS } from '../constants/exchanges.js';
-import { toAsciiDigits } from '../utils/phone.js';
-import { egyptianMobile, moneyInput, objectId, pageQuery, trimmed } from './common.js';
+import { egyptianMobile, moneyInput, objectId, pageQuery, trimmed, typedOrderNumber } from './common.js';
 import { orderUuid } from './storefront.js';
 
 // Feature 2-3. Bodies are strict; queries are not (Vercel's rewrite adds its own `path` to every /api query).
@@ -77,11 +76,7 @@ const pass = z.string().min(20).max(120);
 export const exchangeLookupBody = z.union([
   z.strictObject({ id: orderUuid }),
   z.strictObject({
-    number: z
-      .union([z.string().max(20), z.number().int().nonnegative()])
-      .transform((v) => toAsciiDigits(v).replace(/^\s*#?\s*|\s+$/g, ''))
-      .refine((v) => /^\d{1,9}$/.test(v) && Number(v) > 0, 'رقم الطلب غير صحيح')
-      .transform(Number),
+    number: typedOrderNumber,
     phone: egyptianMobile,
   }),
 ]);

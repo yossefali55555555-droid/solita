@@ -5,6 +5,7 @@ import { DEFAULT_STOREFRONT_ORIGIN, getConfig } from '../config/env.js';
 import { Order, OrderRating } from '../models/index.js';
 import { AppError, badRequest, conflict, notFound, unprocessable } from '../utils/errors.js';
 import { SYSTEM_ACTOR, recordEvent } from './auditService.js';
+import { complaintsPage } from './complaintSettings.js';
 import { bumpCounter } from './counterService.js';
 import { getRatingSettings, listScores, notifyAdmins, scoreWaiting, testScope } from './customerScoreService.js';
 import { daysSince } from './exchangePlanService.js';
@@ -66,6 +67,7 @@ async function helpOf(order) {
     sizeOpen: shoe && days <= EXCHANGE_WINDOW_DAYS.size,
     defectOpen: days <= (shoe ? EXCHANGE_WINDOW_DAYS : CARE_WINDOW_DAYS).defect,
     store: getConfig().storefrontOrigins[0] || DEFAULT_STOREFRONT_ORIGIN,
+    complaint: await complaintsPage(order.isTest),
     whatsapp: `https://wa.me/${settings.whatsapp.account.replace(/[^\w.@-]/g, '')}`,
   };
 }

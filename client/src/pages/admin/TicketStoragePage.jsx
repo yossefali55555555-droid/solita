@@ -56,7 +56,7 @@ export function TicketStoragePage() {
           <div className="meter__bar" style={{ width: `${percent}%` }} />
         </div>
         <p>
-          {bytes(used)} من {bytes(data.limitBytes)} ({percent.toFixed(1)}%) · {data.count} صورة تذاكر · {photos.count} صورة طلبات
+          {bytes(used)} من {bytes(data.limitBytes)} ({percent.toFixed(1)}%) · {data.count} صورة تذاكر · {photos.count} صورة طلبات وشكاوى
         </p>
         <p className="muted">إن امتلأ المخزن توقف الموقع عن قبول صور جديدة فقط (بدون أي رسوم)، وتبقى التذاكر تعمل نصيًا. تُحذف الصور تلقائيًا عند إغلاق التذكرة، وبعد 30 يومًا كحد أقصى.</p>
       </Card>
@@ -81,7 +81,7 @@ export function TicketStoragePage() {
           ))}
         </div>
       </Card>
-      <Card title="صور الطلبات (عيوب التسليم وطلبات الاستبدال والاسترجاع)">
+      <Card title="صور الطلبات (عيوب التسليم وطلبات الاستبدال والاسترجاع) وصور الشكاوى">
         <p>
           {photos.count} صورة ({bytes(photos.bytes)}). بتتمسح لوحدها بعد 90 يوم.
         </p>
@@ -91,7 +91,7 @@ export function TicketStoragePage() {
               key={days}
               variant="secondary"
               disabled={!photos.olderThan[days].count}
-              onClick={() => setAsk({ url: '/admin/order-photos/delete-older', body: { days }, title: `حذف صور العيوب الأقدم من ${days} يوم`, message: `هيتمسح ${photos.olderThan[days].count} صورة عيب (${bytes(photos.olderThan[days].bytes)}) نهائيًا. مش هتقدر ترجعها.` })}
+              onClick={() => setAsk({ url: '/admin/order-photos/delete-older', body: { days }, title: `حذف الصور الأقدم من ${days} يوم`, message: `هيتمسح ${photos.olderThan[days].count} صورة طلبات وشكاوى (${bytes(photos.olderThan[days].bytes)}) نهائيًا. مش هتقدر ترجعها.` })}
             >
               الأقدم من {days} يوم ({photos.olderThan[days].count})
             </Button>

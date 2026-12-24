@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Card, PageHeader, Pagination, StatCard } from '../../components/ui.jsx';
+import { SwitchCard } from '../../components/SwitchCard.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { NewComplaintDialog } from '../../features/complaints/NewComplaintDialog.jsx';
@@ -20,40 +21,45 @@ const TABS = [
   ['ideas', 'المقترحات', 'لا توجد مقترحات'],
 ];
 
+const SWITCHES = [['customerPage', 'استقبال الشكاوى من الموقع', 'تفتح صفحة «الشكاوى والمقترحات» للعملاء، ويظهر رابطها في رسائل الشكاوى وصفحة التقييم.']];
+
 const fixed = (v, unit) => (v === null ? '—' : `${v.toFixed(1)} ${unit}`);
 
-/** The owner's figures. Trials are not counted. */
+/** The owner's figures (trials are not counted) and the switch of the customer's page. */
 function Figures() {
   const [days, setDays] = useState('30');
   const { data, error, reload } = useAsync(() => api.get('/admin/complaints/stats', { days }), [days]);
   return (
-    <Card
-      title="الأرقام"
-      actions={
-        <select className="input" aria-label="المدة" value={days} onChange={(e) => setDays(e.target.value)}>
-          {[['7', 'آخر 7 أيام'], ['30', 'آخر 30 يومًا'], ['90', 'آخر 3 أشهر'], ['365', 'آخر سنة']].map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-        </select>
-      }
-    >
-      {error ? <ErrorState error={error} onRetry={reload} /> : !data ? <LoadingState /> : (
-        <>
-          <div className="stats-grid stats-grid--compact">
-            <StatCard label="شكاوى" value={data.complaints} hint={`${data.solved} تم حلها`} />
-            <StatCard label="مقترحات" value={data.ideas} />
-            <StatCard label="متوسط أول رد" value={fixed(data.replyHours, 'ساعة')} hint="الهدف 24 ساعة" />
-            <StatCard label="متوسط الحل" value={fixed(data.solveDays, 'يوم')} hint="الهدف 3 أيام عمل" />
-            <StatCard label="أُعيد فتحها" value={data.reopened} tone={data.reopened ? 'warning' : 'neutral'} />
-            <StatCard label="تقييم الحل" value={fixed(data.stars, 'من 5')} />
-          </div>
-          {data.complaints > 0 && (
-            <div className="spread-grid">
-              <Distribution title="أنواع الشكاوى" rows={data.byType.map((t) => ({ key: t.key, text: t.label, tone: 'warning', count: t.count }))} />
-              <Distribution title="وصلتنا عن طريق" rows={data.bySource.map((t) => ({ key: t.key, text: t.label, tone: 'success', count: t.count }))} />
+    <>
+      <Card
+        title="الأرقام"
+        actions={
+          <select className="input" aria-label="المدة" value={days} onChange={(e) => setDays(e.target.value)}>
+            {[['7', 'آخر 7 أيام'], ['30', 'آخر 30 يومًا'], ['90', 'آخر 3 أشهر'], ['365', 'آخر سنة']].map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+        }
+      >
+        {error ? <ErrorState error={error} onRetry={reload} /> : !data ? <LoadingState /> : (
+          <>
+            <div className="stats-grid stats-grid--compact">
+              <StatCard label="شكاوى" value={data.complaints} hint={`${data.solved} تم حلها`} />
+              <StatCard label="مقترحات" value={data.ideas} />
+              <StatCard label="متوسط أول رد" value={fixed(data.replyHours, 'ساعة')} hint="الهدف 24 ساعة" />
+              <StatCard label="متوسط الحل" value={fixed(data.solveDays, 'يوم')} hint="الهدف 3 أيام عمل" />
+              <StatCard label="أُعيد فتحها" value={data.reopened} tone={data.reopened ? 'warning' : 'neutral'} />
+              <StatCard label="تقييم الحل" value={fixed(data.stars, 'من 5')} />
             </div>
-          )}
-        </>
-      )}
-    </Card>
+            {data.complaints > 0 && (
+              <div className="spread-grid">
+                <Distribution title="أنواع الشكاوى" rows={data.byType.map((t) => ({ key: t.key, text: t.label, tone: 'warning', count: t.count }))} />
+                <Distribution title="وصلتنا عن طريق" rows={data.bySource.map((t) => ({ key: t.key, text: t.label, tone: 'success', count: t.count }))} />
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+      {data && <SwitchCard url="/admin/complaints/settings" switches={SWITCHES} settings={data.settings} note="مع الإيقاف يبقى بإمكان العميل متابعة شكوى سابقة، وتعمل التجربة برقم طلب تجريبي ورقم هاتفه." onChanged={() => reload({ silent: true })} />}
+    </>
   );
 }
 

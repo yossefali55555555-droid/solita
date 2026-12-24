@@ -13,6 +13,14 @@ describe('what the customer reads about his complaint', () => {
     expect(replyText(c, 'وصل الطلب')).toContain('شكواكم رقم ST-48271:\nوصل الطلب');
   });
 
+  it('adds the follow-up link only while the page is open', () => {
+    const link = 'https://store.example/pages/complaints#n=ST-48271';
+    for (const text of [receivedText, (x) => replyText(x, 'وصل الطلب')]) {
+      expect(text(c)).not.toContain('للمتابعة');
+      expect(text({ ...c, followLink: link })).toContain(`للمتابعة: ${link}\nفريق سوليتا`);
+    }
+  });
+
   it('has a sentence for every kind of approval, with the value the administrator gave', () => {
     for (const kind of Object.keys(APPROVALS)) expect(approvedText({ kind, approvedValue: '', code: '' })).toBeTruthy();
     expect(approvedText({ kind: 'discount', approvedValue: '15%', code: 'st30-aaaa' })).toMatch(/15%[\s\S]*st30-aaaa/);
