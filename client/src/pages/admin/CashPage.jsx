@@ -40,8 +40,13 @@ function CreateRemittanceModal({ open, onClose, onCreated, couriers }) {
     () => (courierId ? api.get('/admin/cash/eligible-orders', { courier: courierId }) : Promise.resolve({ items: [] })),
     [courierId, open],
   );
-  const items = eligible.data?.items || [];
-  const expected = items.filter((o) => selected.includes(o._id)).reduce((acc, o) => acc + o.cod.expectedAmount, 0);
+  // Feature 2-3: an exchange is a row like an order; its amount is negative when the courier paid the customer.
+  const items = [
+    ...(eligible.data?.items || []).map((o) => ({ id: o._id, order: o, amount: o.cod.expectedAmount, declared: o.cod.declaredAmount })),
+    ...(eligible.data?.exchanges || []).map((x) => ({ id: x._id, order: x.order, amount: x.settledAmount, exchange: true })),
+  ];
+  const chosen = items.filter((r) => selected.includes(r.id));
+  const expected = chosen.reduce((acc, r) => acc + r.amount, 0);
 
   const reset = () => {
     setCourierId('');
@@ -56,7 +61,13 @@ function CreateRemittanceModal({ open, onClose, onCreated, couriers }) {
     if (!selected.length) return setError('اختر طلباً واحداً على الأقل');
     if (!isValidMoneyInput(amount)) return setError('أدخل المبلغ المستلم فعلياً (حتى رقمين عشريين)');
     try {
-      await api.post('/admin/cash/remittances', { courierId, orderIds: selected, handedOverAmount: amount, notes: notes || undefined });
+      await api.post('/admin/cash/remittances', {
+        courierId,
+        orderIds: chosen.filter((r) => !r.exchange).map((r) => r.id),
+        exchangeIds: chosen.filter((r) => r.exchange).map((r) => r.id),
+        handedOverAmount: amount,
+        notes: notes || undefined,
+      });
       toast.success('تم تسجيل استلام النقدية');
       reset();
       onCreated();
@@ -96,22 +107,22 @@ function CreateRemittanceModal({ open, onClose, onCreated, couriers }) {
               <input
                 type="checkbox"
                 checked={selected.length === items.length}
-                onChange={(e) => setSelected(e.target.checked ? items.map((o) => o._id) : [])}
+                onChange={(e) => setSelected(e.target.checked ? items.map((r) => r.id) : [])}
               />
               <span>تحديد الكل</span>
             </label>
-            {items.map((o) => (
-              <label key={o._id} className="checkbox">
+            {items.map((r) => (
+              <label key={r.id} className="checkbox">
                 <input
                   type="checkbox"
-                  checked={selected.includes(o._id)}
-                  onChange={(e) => setSelected((s) => (e.target.checked ? [...s, o._id] : s.filter((x) => x !== o._id)))}
+                  checked={selected.includes(r.id)}
+                  onChange={(e) => setSelected((s) => (e.target.checked ? [...s, r.id] : s.filter((x) => x !== r.id)))}
                 />
-                <span className="mono">{orderNumber(o)}</span>
-                <span>{o.customer?.name}</span>
-                <span className="muted">{formatMoney(o.cod.expectedAmount)}</span>
-                {o.cod.declaredAmount !== null && o.cod.declaredAmount !== undefined && o.cod.declaredAmount !== o.cod.expectedAmount && (
-                  <span className="text-danger small">أعلن المندوب: {formatMoney(o.cod.declaredAmount)}</span>
+                <span className="mono">{orderNumber(r.order)}</span>
+                <span>{r.exchange ? `استبدال — ${r.amount < 0 ? 'دفع للعميل' : 'حصّل'}` : r.order.customer?.name}</span>
+                <span className="muted" dir={r.amount < 0 ? 'ltr' : undefined}>{formatMoney(r.amount)}</span>
+                {r.declared !== null && r.declared !== undefined && r.declared !== r.amount && (
+                  <span className="text-danger small">أعلن المندوب: {formatMoney(r.declared)}</span>
                 )}
               </label>
             ))}
@@ -207,11 +218,16 @@ function RemittanceModal({ remittanceId, onClose, onChanged }) {
               {r.warnings.totalDiffers && <p className="small">مجموع الطلبات الآن {formatMoney(r.warnings.totalNow)} والمتوقع في التسوية {formatMoney(r.expectedAmount)}. راجع قبل التحقق.</p>}
             </div>
           )}
-          <h3 className="section-title">الطلبات ({r.orders.length})</h3>
+          <h3 className="section-title">الطلبات ({r.orders.length + (r.exchanges?.length || 0)})</h3>
           <ul className="simple-list">
             {r.orders.map((o) => (
               <li key={o._id}>
                 <Link className="link mono" to={`/admin/orders/${o._id}`}>{orderNumber(o)}</Link> — {o.customer?.name} — {formatMoney(o.cod?.expectedAmount)}
+              </li>
+            ))}
+            {(r.exchanges || []).map((x, i) => (
+              <li key={x._id}>
+                <Link className="link mono" to={`/admin/exchanges/${x._id}`}>{orderNumber(x.order)}</Link> — استبدال، {r.exchangeAmounts[i] < 0 ? 'دفع للعميل' : 'حصّل'} — {formatMoney(Math.abs(r.exchangeAmounts[i]))}
               </li>
             ))}
           </ul>
@@ -416,7 +432,7 @@ export function CashPage() {
                   <tr key={r._id}>
                     <td className="nowrap muted">{formatDateTime(r.createdAt)}</td>
                     <td>{r.courier?.name}</td>
-                    <td>{r.orders.length}</td>
+                    <td>{r.orders.length + (r.exchanges?.length || 0)}</td>
                     <td className="nowrap">{formatMoney(r.expectedAmount)}</td>
                     <td className="nowrap">{formatMoney(r.handedOverAmount)}</td>
                     <td className="nowrap">{formatMoney(r.verifiedAmount)}</td>

@@ -1248,6 +1248,14 @@ input[dir='ltr'].input {
   border-radius: var(--radius);
   border: 1px solid var(--border);
 }
+.table--roomy { min-width: 46rem; }
+.radio-list .radio > span:only-of-type,
+.radio-list .checkbox > span:only-of-type { flex: 1 1 0; min-width: 0; }
+.sticky-actions__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
 .notifications {
   list-style: none;
   margin: 0;
@@ -1431,6 +1439,8 @@ input[dir='ltr'].input {
 .lab__address { font-size: 12pt; }
 .lab__address-line { font-size: 10pt; max-block-size: 9.6mm; overflow: hidden; }
 .lab__content { font-weight: 600; font-size: 10pt; }
+.lab__swap { background: #000; color: #fff; font-weight: 700; font-size: 10.5pt; }
+.lab__swap .lab__caption { color: #fff; }
 .lab__pay { display: flex; gap: 2mm; align-items: center; flex: 1; }
 .lab__amount { flex: 1; display: flex; flex-direction: column; gap: 1mm; }
 .lab__money { font-size: 22pt; font-weight: 800; line-height: 1.1; }
@@ -1604,3 +1614,23 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
 .partial-photo input[type="file"] { max-width: 100%; }
 .partial-review__photo { display: inline-block; margin-top: 0.5rem; }
 .partial-review__photo img { max-width: 280px; max-height: 280px; border-radius: 8px; border: 1px solid var(--border, #d0d0d0); object-fit: contain; }
+
+/* ---------- Exchanges (feature 2-3) ---------- */
+.exchange-pick { margin-inline-start: 30px; margin-block-end: 12px; }
+.exchange-pick__row { display: flex; gap: 12px; align-items: flex-start; }
+.exchange-pick__img { inline-size: 72px; block-size: 72px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.exchange-pick__sizes { display: flex; flex-wrap: wrap; gap: 8px; }
+.size-chip {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.size-chip.is-active { background: var(--brand); color: var(--brand-contrast); border-color: var(--brand); }
+.size-chip:disabled { opacity: 0.45; text-decoration: line-through; cursor: not-allowed; }
+.order-card--exchange { border-inline-start: 4px solid var(--brand); }

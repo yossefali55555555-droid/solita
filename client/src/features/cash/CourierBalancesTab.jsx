@@ -12,7 +12,7 @@ import { balanceWords } from './balanceWords.js';
 
 // Feature 2: courier balances, «دفعت له», the visit fee setting, and refunds owed to customers.
 
-const REFUND_REASON = { cancelled_paid: 'طلب مدفوع واتلغى', partial_return: 'رجّع جزء من الطلب' };
+const REFUND_REASON = { cancelled_paid: 'طلب مدفوع واتلغى', partial_return: 'رجّع جزء من الطلب', exchange_exchange: 'بدّل بحذاء أرخص', exchange_return: 'رجّع حذاء واتعاين' };
 
 function money(setter) {
   return (e) => setter(toAsciiDigits(e.target.value).replace(/[^\d.]/g, ''));
@@ -133,13 +133,13 @@ export function RefundsTab() {
   if (error) return <ErrorState error={error} onRetry={reload} />;
   return (
     <Card title="فلوس لازم ترجع للعملاء">
-      <p className="muted small">طلبات اتدفعت أونلاين واتلغت أو رجع منها جزء. ارجع المبلغ للعميل، وبعدين اضغط «تم الرد» من صفحة الطلب.</p>
+      <p className="muted small">طلبات اتدفعت أونلاين واتلغت أو رجع منها جزء، واستبدال أو استرجاع. ارجع المبلغ للعميل، وبعدين افتح السطر واضغط «تم الرد».</p>
       {!data.refunds.length ? <EmptyState title="مفيش مبالغ مستنية رد" /> : (
         <ul className="simple-list">
           {data.refunds.map((o) => (
-            <li key={o._id} className="row-between">
+            <li key={o.exchange || o._id} className="row-between">
               <span>
-                <Link className="link mono" to={`/admin/orders/${o._id}`}>{orderNumber(o)}</Link>
+                <Link className="link mono" to={o.exchange ? `/admin/exchanges/${o.exchange}` : `/admin/orders/${o._id}`}>{orderNumber(o)}</Link>
                 <span className="muted small"> · {REFUND_REASON[o.refundDue.reason] || ''} · {formatDateTime(o.refundDue.at)}</span>
               </span>
               <strong>{formatMoney(o.refundDue.amount)}</strong>

@@ -22,6 +22,7 @@ export function CourierCashPage() {
     try {
       await api.post('/courier/cash/remittances', {
         orderIds: data.eligibleOrders.map((o) => o._id),
+        exchangeIds: data.eligibleExchanges.map((x) => x._id),
         declaredAmount: amount,
         ...(differs ? { confirmDifference: true } : {}),
       });
@@ -37,7 +38,10 @@ export function CourierCashPage() {
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  const { summary, eligibleOrders, remittances, position } = data;
+  const { summary, eligibleOrders, eligibleExchanges, remittances, position } = data;
+  const count = eligibleOrders.length + eligibleExchanges.length;
+  // Feature 2-3: he paid customers more than he holds. Nothing to hand over: it stays in his balance.
+  const owedToHim = summary.unremittedExpected < 0;
 
   return (
     <>
@@ -50,7 +54,8 @@ export function CourierCashPage() {
         {summary.inTransitCount > 0 && (
           <p className="muted small">بالإضافة إلى {formatMoney(summary.inTransitExpected)} لطلبات قيد التوصيل أو المراجعة.</p>
         )}
-        {eligibleOrders.length > 0 && (
+        {count > 0 && owedToHim && <p className="small">إنت دافع للعملاء أكتر من اللي معاك، فمفيش حاجة تسلّمها. الفرق محسوب ليك في رصيدك.</p>}
+        {count > 0 && !owedToHim && (
           <Button size="lg" className="btn--block" onClick={() => { setAmount(minorToInput(summary.unremittedExpected)); setFormError(''); setDiffers(false); setOpen(true); }}>
             تسليم النقدية للإدارة
           </Button>
@@ -74,7 +79,7 @@ export function CourierCashPage() {
                   <strong>{formatMoney(r.declaredAmount ?? r.handedOverAmount)}</strong>
                   <RemittanceStatusBadge status={r.status} />
                 </div>
-                <div className="muted small">{r.orders.length} طلب · {formatDateTime(r.createdAt)}</div>
+                <div className="muted small">{r.orders.length + (r.exchanges?.length || 0)} طلب · {formatDateTime(r.createdAt)}</div>
                 {r.difference ? <div className="text-danger small">فرق: {formatMoney(r.difference)}</div> : null}
               </li>
             ))}
@@ -93,10 +98,13 @@ export function CourierCashPage() {
           </>
         }
       >
-        <p>الطلبات المشمولة ({eligibleOrders.length}):</p>
+        <p>الطلبات المشمولة ({count}):</p>
         <ul className="simple-list small">
           {eligibleOrders.map((o) => (
             <li key={o._id}><span className="mono">{orderNumber(o)}</span> — {formatMoney(o.cod.expectedAmount)}</li>
+          ))}
+          {eligibleExchanges.map((x) => (
+            <li key={x._id}><span className="mono">{orderNumber(x.order)}</span> — استبدال، {x.settledAmount < 0 ? 'دفعت للعميل' : 'حصّلت'} {formatMoney(Math.abs(x.settledAmount))}</li>
           ))}
         </ul>
         <Field label="المبلغ الذي ستسلمه (ج.م)" required hint={`المتوقع: ${formatMoney(summary.unremittedExpected)}`}>

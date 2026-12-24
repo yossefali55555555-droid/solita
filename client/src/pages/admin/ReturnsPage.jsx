@@ -12,6 +12,7 @@ import { useAction } from '../../hooks/useAsync.js';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { QrScanner } from '../../features/labels/QrScanner.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { ExchangeKindBadge, PairLines } from '../../features/exchanges/ExchangeBits.jsx';
 import { WrongItemsCard } from '../../features/cash/WrongItemsCard.jsx';
 
 const SCAN_TONE = { ok: 'success', mine: 'info', block: 'danger' };
@@ -49,10 +50,32 @@ function WarehouseScan({ onScanned }) {
               {result.order.customer ? ` — ${result.order.customer}` : ''}
               {result.order.courier ? ` · المندوب: ${result.order.courier}` : ''} · في المخزن {result.order.parcels.inWarehouse} من{' '}
               {result.order.parcels.total}
+              {result.order.exchangeId && <> · <Link className="link" to={`/admin/exchanges/${result.order.exchangeId}`}>افتح الاستبدال</Link></>}
             </div>
           )}
         </div>
       )}
+    </Card>
+  );
+}
+
+/** Feature 2-3: old shoes back from an exchange or a return, waiting for the warehouse to check them. */
+function InspectionCard({ version }) {
+  const { data } = useAsync(() => api.get('/admin/exchanges', { tab: 'inspection', limit: 100 }), [version]);
+  if (!data?.items.length) return null;
+  return (
+    <Card title={`محتاج معاينة (${data.pagination.total})`}>
+      <ul className="simple-list" id="inspection">
+        {data.items.map((x) => (
+          <li key={x._id} className="row-between">
+            <span>
+              <strong className="mono">{orderNumber(x.order)}</strong> <ExchangeKindBadge kind={x.kind} />
+              <PairLines pairs={x.pairs} />
+            </span>
+            <Link className="btn btn--primary btn--sm" to={`/admin/exchanges/${x._id}`}>عاين</Link>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
@@ -91,6 +114,7 @@ export function ReturnsPage() {
   const status = params.get('status') || 'pending';
   const page = params.get('page') || '1';
   const [selected, setSelected] = useState(null);
+  const [scans, setScans] = useState(0);
   const { data, error, loading, reload } = useAsync(
     () => api.get('/admin/returns', { status, page, limit: 20 }),
     [status, page],
@@ -102,7 +126,15 @@ export function ReturnsPage() {
         title="مراجعة الرفض والمرتجعات"
         subtitle="الطلبات التي لم يتمكن المندوب من تسليمها (رفض الاستلام، لم يدفع، لم يرد...). عند اعتماد المرتجع تتحدث حالة EasyOrders تلقائياً."
       />
-      {canEdit && <WarehouseScan onScanned={() => reload({ silent: true })} />}
+      {canEdit && (
+        <WarehouseScan
+          onScanned={() => {
+            reload({ silent: true });
+            setScans((n) => n + 1);
+          }}
+        />
+      )}
+      <InspectionCard version={scans} />
       <WrongItemsCard canEdit={canEdit} />
       <div className="tabs" role="tablist">
         {TABS.map((t) => (

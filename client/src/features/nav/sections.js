@@ -22,6 +22,7 @@ export const NAV_SECTIONS = [
       { label: 'الطباعة', count: 'labels', pages: [{ to: '/admin/labels', section: 'warehouse' }] },
       { label: 'مراجعة التسليم', count: 'reviews', pages: [{ to: '/admin/reviews', section: 'reviews' }] },
       { label: 'المرتجعات', count: 'returns', pages: [{ to: '/admin/returns', section: 'warehouse' }] },
+      { label: 'استبدال واسترجاع', count: 'exchanges', pages: [{ to: '/admin/exchanges', section: 'orders' }] },
     ],
   },
   { key: 'couriers', label: 'المناديب', tabs: [{ label: 'المناديب', pages: [{ to: '/admin/couriers', section: 'couriers' }] }] },
@@ -113,7 +114,7 @@ export function sectionCount(section, counts = {}) {
 }
 
 /** The sections whose counts the user may see (the server checks the same). */
-export const COUNTED_SECTIONS = ['missedOrders', 'storefront', 'warehouse', 'reviews', 'cash'];
+export const COUNTED_SECTIONS = ['orders', 'missedOrders', 'storefront', 'warehouse', 'reviews', 'cash'];
 
 /** A page that changes what waits on someone asks the layout to re-read the tab numbers (one request, no polling). */
 export const NAV_COUNTS_STALE = 'solita:nav-counts-stale';

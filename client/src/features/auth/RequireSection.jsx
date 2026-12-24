@@ -8,7 +8,8 @@ import { usePermissions } from './permissions.js';
  */
 export function RequireSection({ section, level = 'view', children }) {
   const perms = usePermissions();
-  if (perms.can(section, level)) return children;
+  // A list = any one of these sections opens the page.
+  if ([section].flat().some((s) => perms.can(s, level))) return children;
   return (
     <EmptyState
       title="لا تملك صلاحية فتح هذه الصفحة"

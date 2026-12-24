@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { Card, PageHeader, Pagination } from '../../components/ui.jsx';
+import { Badge, Card, PageHeader, Pagination } from '../../components/ui.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import {
   DeliveryStatusBadge,
@@ -10,7 +10,40 @@ import {
 } from '../../components/StatusBadges.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
+import { ExchangeKindBadge } from '../../features/exchanges/ExchangeBits.jsx';
+import { courierMoney, OUTCOME_LABELS } from '../../features/exchanges/exchangeUi.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
+
+/** Feature 2-3: the courier's exchange and return reports, waiting for the same kind of approval. */
+function ExchangeReports() {
+  const { data, error, reload } = useAsync(() => api.get('/admin/exchanges', { tab: 'review', limit: 100 }), []);
+  if (error) return <ErrorState error={error} onRetry={reload} />;
+  if (!data?.items.length) return null;
+  return (
+    <Card title={`استبدال واسترجاع مستني مراجعة (${data.pagination.total})`}>
+      <ul className="simple-list">
+        {data.items.map((x) => {
+          const report = x.reports.at(-1);
+          return (
+            <li key={x._id} className="row-between">
+              <span>
+                <span className="badge-stack">
+                  <strong className="mono">{orderNumber(x.order)}</strong>
+                  <ExchangeKindBadge kind={x.kind} />
+                  {report?.amount !== report?.expected && <Badge tone="danger">المبلغ مختلف</Badge>}
+                </span>
+                <span className="small">
+                  {x.order?.customer?.name} · {OUTCOME_LABELS[report?.outcome]} · {courierMoney(report?.amount || 0)} · {x.courier?.name} · {formatDateTime(report?.at)}
+                </span>
+              </span>
+              <Link className="btn btn--primary btn--sm" to={`/admin/exchanges/${x._id}`}>مراجعة</Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
 
 const TABS = [
   { value: 'pending', label: 'بانتظار المراجعة' },
@@ -47,6 +80,7 @@ export function ReviewsPage() {
           </button>
         ))}
       </div>
+      {status === 'pending' && <ExchangeReports />}
       <Card padded={false}>
         {loading && !data ? (
           <LoadingState />

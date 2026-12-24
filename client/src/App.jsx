@@ -17,6 +17,8 @@ import { ReviewDetailPage } from './pages/admin/ReviewDetailPage.jsx';
 import { CouriersPage } from './pages/admin/CouriersPage.jsx';
 import { CourierDetailPage } from './pages/admin/CourierDetailPage.jsx';
 import { CashPage } from './pages/admin/CashPage.jsx';
+import { ExchangesPage } from './pages/admin/ExchangesPage.jsx';
+import { ExchangeDetailPage } from './pages/admin/ExchangeDetailPage.jsx';
 import { SyncPage } from './pages/admin/SyncPage.jsx';
 import { ReturnsPage } from './pages/admin/ReturnsPage.jsx';
 import { CustomersPage } from './pages/admin/CustomersPage.jsx';
@@ -43,6 +45,7 @@ import { CourierOrdersPage } from './pages/courier/CourierOrdersPage.jsx';
 import { CourierOrderPage } from './pages/courier/CourierOrderPage.jsx';
 import { CourierCashPage } from './pages/courier/CourierCashPage.jsx';
 import { CourierNotificationsPage } from './pages/courier/CourierNotificationsPage.jsx';
+import { CourierExchangePage } from './pages/courier/CourierExchangePage.jsx';
 import { CourierScanPage } from './pages/courier/CourierScanPage.jsx';
 
 function Home() {
@@ -94,6 +97,8 @@ export function App() {
         <Route path="cash" element={guard('cash', <CashPage />)} />
         <Route path="sync" element={guard('sync', <SyncPage />)} />
         <Route path="returns" element={guard('warehouse', <ReturnsPage />)} />
+        <Route path="exchanges" element={guard('orders', <ExchangesPage />)} />
+        <Route path="exchanges/:id" element={guard(['orders', 'warehouse', 'reviews'], <ExchangeDetailPage />)} />
         <Route path="customers" element={guard('customers', <CustomersPage />)} />
         <Route path="customers/:key" element={guard('customers', <CustomerDetailPage />)} />
         <Route path="finance" element={guard('finance', <FinancePage />)} />
@@ -123,6 +128,7 @@ export function App() {
       >
         <Route index element={<CourierOrdersPage />} />
         <Route path="orders/:id" element={<CourierOrderPage />} />
+        <Route path="exchanges/:id" element={<CourierExchangePage />} />
         <Route path="scan" element={<CourierScanPage />} />
         <Route path="cash" element={<CourierCashPage />} />
         <Route path="notifications" element={<CourierNotificationsPage />} />
