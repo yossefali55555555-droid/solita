@@ -1,5 +1,6 @@
 /* Solita — exchange and return requests (/pages/exchange), feature 2-4.
-   Separate file: removing its <script> line from the head code turns all of it off.
+   Separate file: removing its <script> line from the head code turns all of it off, the button under
+   a delivered order included. The two header links are pages of the store and are hidden from its dashboard.
    The customer proves the order (number + phone, or the tracking link's id after «#o=»), then picks the
    shoes, the reason, the new shoe and photos. All money comes from the server; nothing is worked out here. */
 (function () {
@@ -384,6 +385,10 @@
     '.xc-row{padding:14px 0;border-top:1px solid var(--l)}.xc-row:first-of-type{border:0;padding-top:0}.xc-row-top{display:flex;justify-content:space-between;gap:12px;margin-bottom:4px}.xc-stage{font-weight:700;color:var(--o);text-align:end}.xc-stage.bad{color:var(--bad)}.xc-why{font-weight:700}[dir="ltr"] .xc-arrow{display:inline-block;transform:scaleX(-1)}' +
     '.xc-sent{text-align:center;padding:36px 22px!important}.xc-tick{width:64px;height:64px;margin:0 auto 16px;border-radius:50%;background:var(--o);color:var(--ov);font-size:30px;line-height:64px}#xc-root .xc-sent h2:focus{outline:0}' +
     '.xc-ret{margin-top:14px;padding-top:6px;border-top:1px solid color-mix(in srgb,currentColor 16%,transparent);font-size:15px;line-height:1.7}.xc-ret summary{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:700;list-style:none}.xc-ret summary::-webkit-details-marker{display:none}.xc-ret summary:after{content:"";width:8px;height:8px;margin-inline-start:auto;margin-inline-end:4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s ease}.xc-ret[open] summary:after{transform:rotate(225deg)}.xc-ret svg{width:22px;height:22px;flex:none}.xc-ret ul{margin:0;padding:0 0 4px;list-style:none}.xc-ret li{margin:0 0 4px}.xc-ret a{display:inline-block;padding:8px 0;color:inherit;text-decoration:underline;text-underline-offset:4px}.l-blk .xc-care{margin:4px 0 12px;font-size:14px;font-weight:700}' +
+    /* a page under «المزيد» is the current one: no highlight behind the bar, the link itself is bold */
+    '.ab-nav:has(.ab-nav-more){overflow:visible!important}' + /* the bar scrolls sideways, which cut the open list off */
+    '.ab-nav:has(.ab-nav-more-panel .sr-on) .sr-navpill{opacity:0!important}.ab-nav-more-panel .sr-on{color:inherit!important;font-weight:700}' +
+    '.xc-ask{display:flex;align-items:center;justify-content:center;min-height:50px;margin:12px 0 20px;border-radius:999px;color:var(--sol-text,#1C1C1A);box-shadow:inset 0 0 0 1.5px currentColor;font-family:"Thmanyah Sans",Tahoma,Arial,sans-serif;font-size:16px;font-weight:700;text-decoration:none}' +
     '@media(prefers-reduced-motion:reduce){#xc-root *{transition:none!important}}';
 
   /* ---------------- product pages: what can be returned, said before buying ---------------- */
@@ -407,6 +412,57 @@
     }
   }
 
+  /* ---------------- ways in: the header, the phone menu, and the delivered order's own tracking view ----------------
+     The two header links are pages of the store itself (EasyOrders > الصفحات, shown in the header), so they do not
+     depend on this file. Here: their English names, the owner's order, and «طلباتي» opening the orders panel. */
+  var ORDERS = '/pages/my-orders';
+  var N = { ar: { orders: 'طلباتي', page: 'الاستبدال والاسترجاع', ask: 'استبدال أو استرجاع' }, en: { orders: 'My orders', page: 'Exchanges & returns', ask: 'Exchange or return' } };
+  var path = function (a) { return a.pathname.replace(/\/+$/, ''); };
+  function name(a, text) { if (a.textContent !== text) a.textContent = text; }
+  /* the owner's order («إعدادات الموقع» in the dashboard, read by the store's main file). A link he has not placed stays last.
+     On a wide screen the theme rebuilds the bar from its own list (nav.__abOriginalItems): five items at most, the rest under
+     «المزيد». So the order goes into that list, and a resize makes the theme build the bar again. */
+  function sort(nav) {
+    var cfg = window.__solCfgAll, want = cfg && cfg.headerTabs; if (!want || !want.length) return;
+    var items = nav.__abOriginalItems || [].slice.call(nav.children);
+    var place = function (n) { if (n.tagName !== 'A') return -1; var i = want.indexOf(path(n)); return i < 0 ? want.length : i; };
+    var next = items.map(function (n, i) { return [n, place(n), i]; }).sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; }).map(function (n) { return n[0]; });
+    if (next.every(function (n, i) { return n === items[i]; })) return;
+    if (nav.__abOriginalItems) { nav.__abOriginalItems = next; dispatchEvent(new Event('resize')); }
+    else next.forEach(function (n) { nav.appendChild(n); });
+  }
+  addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.origin !== location.origin || path(a) !== ORDERS || !window.solitaOpenOrders || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault(); e.stopPropagation(); window.solitaOpenOrders();
+  }, true);
+  var shown = false;
+  function entries() {
+    var x = N[lang()], here = location.pathname.replace(/\/+$/, '') === ORDERS;
+    css();
+    document.querySelectorAll('.ab-header .ab-nav,.ab-header .ab-header-mobile-strip-track').forEach(function (nav) {
+      /* the page starts with no language set, which reads as English: names wait for the theme to finish the bar */
+      if (document.querySelector('.ab-nav--ready')) nav.querySelectorAll('a').forEach(function (a) { if (path(a) === PAGE) name(a, x.page); else if (path(a) === ORDERS) name(a, x.orders); });
+      sort(nav);
+      /* «المزيد» links to '#', which the store's main file takes for the page the customer is on */
+      nav.querySelectorAll('.ab-nav-more-trigger[href="#"]').forEach(function (m) { m.setAttribute('href', 'javascript:void 0'); m.classList.remove('sr-on'); });
+    });
+    if (!here) shown = false;
+    else if (!shown && window.solitaOpenOrders) { shown = true; window.solitaOpenOrders(); }
+    var menu = document.querySelector('.sol-mm .sol-mm-sec'), mine = menu && menu.querySelector('.xc-nav');
+    if (mine && mine.lang !== lang()) { mine.remove(); mine = null; }
+    var shop = menu && !mine && menu.querySelector('.sol-mm-shop:last-child');
+    if (shop) { var c = shop.cloneNode(true); c.classList.add('xc-nav'); c.setAttribute('href', PAGE); (c.querySelector('span') || c).textContent = x.page; c.lang = lang(); menu.appendChild(c); }
+    document.querySelectorAll('iframe.srt-frame').forEach(function (f) {
+      var sr = null; try { sr = f.contentWindow.SR; } catch (e) { /* not ready */ }
+      var old = f.nextSibling && f.nextSibling.className === 'xc-ask' ? f.nextSibling : null;
+      if (!sr || sr.status !== 'delivered' || !UUID.test(sr.id) || (old && old.lang === lang())) return;
+      if (old) old.remove();
+      var a = document.createElement('a'); a.className = 'xc-ask'; a.textContent = x.ask; a.lang = lang(); a.href = PAGE + '#o=' + sr.id;
+      f.insertAdjacentElement('afterend', a);
+    });
+  }
+
   /* ---------------- router (the store is a single-page app) ---------------- */
   function css() { if (!document.getElementById('xc-css')) { var st = document.createElement('style'); st.id = 'xc-css'; st.textContent = CSS; document.head.appendChild(st); } }
   function open() {
@@ -423,7 +479,7 @@
   var last = '';
   function tick() {
     var on = location.pathname.replace(/\/+$/, '') === PAGE;
-    labels();
+    labels(); entries();
     if (!on) { if (root) { root.remove(); root = null; S = null; document.body.classList.remove('xc-on'); } return; }
     if (!root || !document.body.contains(root)) { last = lang(); return open(); }
     if (lang() !== last) { last = lang(); draw(); }

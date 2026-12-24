@@ -140,4 +140,41 @@ describe('the customer exchange page', () => {
     await waitFor(() => expect(document.querySelector('.xc-ret summary').textContent).toMatch(/within 14 days/), { timeout: 2000 });
     expect(document.querySelectorAll('.xc-ret,.xc-care')).toHaveLength(2);
   });
+
+  it("keeps the header in the owner's order, names its two links, and opens the orders panel", async () => {
+    window.solitaOpenOrders = vi.fn();
+    window.__solCfgAll = { headerTabs: ['/pages/my-orders', '/pages/exchange', '/pages/size-guide'] };
+    const links = '<a href="/pages/new">جديد</a><a href="/pages/size-guide">المقاسات</a><a href="/pages/exchange">الاستبدال والاسترجاع</a><a href="/pages/my-orders">طلباتي</a>';
+    document.body.insertAdjacentHTML('beforeend', `<header class="ab-header"><nav class="ab-nav ab-nav--ready"><span class="sr-navpill"></span>${links}</nav><div class="ab-header-mobile-strip-track">${links}</div></header><div class="sol-mm"><div class="sol-mm-sec"><a class="sol-mm-shop" href="/a"><span>أحذية</span></a></div></div>`);
+    const texts = (nav = '.ab-nav') => [...document.querySelectorAll(`${nav} a`)].map((a) => a.textContent);
+    await waitFor(() => expect(texts()).toEqual(['طلباتي', 'الاستبدال والاسترجاع', 'المقاسات', 'جديد']), { timeout: 2000 });
+    expect(texts('.ab-header-mobile-strip-track')).toEqual(texts());
+    expect(texts('.sol-mm')).toEqual(['أحذية', 'الاستبدال والاسترجاع']);
+    expect(window.solitaOpenOrders).not.toHaveBeenCalled();
+    expect(fireEvent.click(document.querySelector('.ab-nav a[href="/pages/my-orders"]'))).toBe(false); // the page itself is not opened
+    expect(window.solitaOpenOrders).toHaveBeenCalled(); // once for each copy of the script loaded in this file
+    window.__solCfgAll = { headerTabs: ['/pages/size-guide', '/pages/exchange'] };
+    document.documentElement.lang = 'en';
+    await waitFor(() => expect(texts()).toEqual(['المقاسات', 'Exchanges & returns', 'My orders', 'جديد']), { timeout: 2000 });
+    expect(texts('.sol-mm')).toEqual(['أحذية', 'Exchanges & returns']);
+    // Once the theme has built the bar (five at most, the rest cloned under «المزيد»), the order goes into its own list.
+    const nav = document.querySelector('.ab-nav');
+    nav.__abOriginalItems = [...nav.children];
+    const rebuilt = vi.fn();
+    window.addEventListener('resize', rebuilt, { once: true });
+    window.__solCfgAll = { headerTabs: ['/pages/my-orders', '/pages/size-guide', '/pages/exchange'] };
+    await waitFor(() => expect(rebuilt).toHaveBeenCalled(), { timeout: 2000 });
+    expect(nav.__abOriginalItems.map((n) => n.getAttribute('href'))).toEqual([null, '/pages/my-orders', '/pages/size-guide', '/pages/exchange', '/pages/new']);
+    delete window.__solCfgAll;
+    delete window.solitaOpenOrders;
+  });
+
+  it('offers the exchange under a delivered order only', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="a"><iframe class="srt-frame"></iframe></div><div id="b"><iframe class="srt-frame"></iframe></div>');
+    const id = '11111111-2222-4333-8444-555555555555';
+    document.querySelector('#a iframe').contentWindow.SR = { id, status: 'delivered' };
+    document.querySelector('#b iframe').contentWindow.SR = { id, status: 'processing' };
+    await waitFor(() => expect(document.querySelector('#a .xc-ask')?.getAttribute('href')).toBe(`/pages/exchange#o=${id}`), { timeout: 2000 });
+    expect(document.querySelectorAll('.xc-ask')).toHaveLength(1);
+  });
 });
