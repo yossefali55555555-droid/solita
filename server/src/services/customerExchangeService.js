@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { EXCHANGE_WINDOW_DAYS, isCareProduct, MAX_REQUESTS_PER_ORDER, MAX_REQUEST_PHOTOS } from '../constants/exchanges.js';
+import { EXCHANGE_WINDOW_DAYS, MAX_REQUESTS_PER_ORDER, MAX_REQUEST_PHOTOS } from '../constants/exchanges.js';
 import { getConfig } from '../config/env.js';
 import { Exchange, ExchangeRequest, Order } from '../models/index.js';
 import { AppError, conflict, isDuplicateKeyError, notFound, serviceUnavailable, unauthorized, unprocessable } from '../utils/errors.js';
@@ -7,7 +7,7 @@ import { normalizePhone } from '../utils/phone.js';
 import { raiseAlert } from './alertService.js';
 import { SYSTEM_ACTOR, recordEvent } from './auditService.js';
 import { blobConfigured } from './blobService.js';
-import { listProducts } from './catalogService.js';
+import { listShoes } from './catalogService.js';
 import { bumpCounter, readCounter } from './counterService.js';
 import { extraShippingFee, getCourierFees } from './courierLedgerService.js';
 import { queueRequestEmail } from './customerEmailService.js';
@@ -46,8 +46,9 @@ const CUSTOMER_TEXT = {
   WINDOW_PASSED: 'انتهت المدة المتاحة لهذا السبب.',
   NOTHING_HELD: 'لا توجد أحذية متاحة للاستبدال أو الاسترجاع في هذا الطلب.',
   UNIT_NOT_HELD: 'هذا الحذاء غير متاح للاستبدال أو الاسترجاع.',
-  PRODUCT_NOT_FOUND: 'الحذاء البديل أو المقاس لم يعد متاحًا على الموقع.',
-  OUT_OF_STOCK: 'نفد المقاس المختار. يُرجى اختيار مقاس أو حذاء آخر.',
+  CARE_DEFECT_ONLY: 'منتجات العناية لا تُستبدل ولا تُسترجع، إلا إذا وصلت وبها عيب أو وصل منتج مختلف.',
+  PRODUCT_NOT_FOUND: 'المنتج البديل أو المقاس لم يعد متاحًا على الموقع.',
+  OUT_OF_STOCK: 'نفد المنتج أو المقاس المختار. يُرجى اختيار بديل آخر أو الاسترجاع.',
   CATALOG_UNAVAILABLE: 'تعذّر تحميل المنتجات الآن. يُرجى المحاولة بعد دقيقة.',
   IMAGES_UNAVAILABLE: 'تعذّر رفع الصور الآن. يُرجى المحاولة لاحقًا أو التواصل معنا عبر واتساب.',
   PHOTO_INVALID: 'تعذّر قبول الصورة. يُرجى إضافة صورة أخرى.',
@@ -156,7 +157,7 @@ function blockedBy(order, exchanges, requests, options) {
   if (exchanges.some((x) => x.open)) return 'EXCHANGE_OPEN';
   if (!options.units.length) return 'NOTHING_HELD';
   if (requests.length >= MAX_REQUESTS_PER_ORDER) return 'TOO_MANY_REQUESTS';
-  if (options.units.every((u) => u.days > Math.max(...Object.values(EXCHANGE_WINDOW_DAYS)))) return 'WINDOW_PASSED';
+  if (options.units.every((u) => u.days > Math.max(...Object.values(u.windows || EXCHANGE_WINDOW_DAYS)))) return 'WINDOW_PASSED';
   return null;
 }
 
@@ -175,7 +176,7 @@ export async function lookupOrder(input) {
   const { exchanges, requests, options, blocked } = await loadAll(order);
   return {
     pass: issuePass(order._id),
-    order: { number: orderLabelNumber(order), units: options.units, windows: options.windows, deliveryFee: extraShippingFee(order, await getCourierFees()), hasCare: (order.items || []).some((i) => isCareProduct(i) && i.price > 0) },
+    order: { number: orderLabelNumber(order), units: options.units, windows: options.windows, deliveryFee: extraShippingFee(order, await getCourierFees()) },
     canRequest: !blocked,
     blocked: blocked ? { code: blocked, message: CUSTOMER_TEXT[blocked] } : null,
     photos: { available: blobConfigured(), max: MAX_REQUEST_PHOTOS },
@@ -183,7 +184,7 @@ export async function lookupOrder(input) {
   };
 }
 
-export const publicProducts = () => forCustomer(() => listProducts());
+export const publicProducts = () => forCustomer(() => listShoes());
 
 // ---------------------------------------------------------------- plan, photos, send
 

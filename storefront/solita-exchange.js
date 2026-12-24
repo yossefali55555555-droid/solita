@@ -17,10 +17,10 @@
       number: 'رقم الطلب', numberHint: 'تجده في رسالة تأكيد الطلب', phone: 'رقم الهاتف', find: 'متابعة', finding: 'جارٍ البحث…',
       order: 'الطلب رقم', change: 'طلب آخر', history: 'طلبات الاستبدال والاسترجاع', start: 'طلب جديد',
       kind: 'ماذا تريد؟', exchange: 'استبدال', exchangeSub: 'تستلم حذاءً آخر وتسلّم الحالي', ret: 'استرجاع', retSub: 'تسلّم الحذاء ويعود إليك المبلغ',
-      reason: 'ما السبب؟', reasons: { size: 'المقاس غير مناسب', defect: 'عيب في الحذاء', wrong_item: 'وصلني منتج مختلف', changed_mind: 'غيّرت رأيي', other: 'سبب آخر' },
+      reason: 'ما السبب؟', reasons: { size: 'المقاس غير مناسب', defect: 'عيب في المنتج', wrong_item: 'وصلني منتج مختلف', changed_mind: 'غيّرت رأيي', other: 'سبب آخر' },
       free: 'التوصيل مجاني', paid: function (v) { return 'يتم دفع قيمة التوصيل: ' + v; }, within: function (n) { return 'خلال ' + n + ' يومًا من الاستلام'; }, late: 'انتهت المدة',
-      care: 'منتجات العناية (الفوم والسبراي) لا تُستبدل ولا تُسترجع، إلا إذا وصلت وبها عيب. في هذه الحالة تواصل معنا عبر واتساب.', which: 'أي حذاء؟', size: 'مقاس', newShoe: 'اختر الحذاء الجديد', instead: 'بدلًا من', same: 'الموديل نفسه، بدون فرق سعر', sizes: 'المقاس', soldOut: 'نفد', changePick: 'تغيير',
-      photos: 'الصور', photoSole: 'يُشترط أن يكون الحذاء غير مستخدم خارج المنزل وفي علبته. أضف صورة واضحة لنعله.', photoProblem: 'أضف صورة توضّح المشكلة.', photoMax: function (n) { return 'حتى ' + n + ' صور'; }, add: 'إضافة صورة', uploading: 'جارٍ الرفع…', remove: 'حذف الصورة',
+      care: 'منتجات العناية (الفوم والسبراي) لا تُستبدل ولا تُسترجع، إلا إذا وصلت وبها عيب، وخلال 14 يومًا من الاستلام.', careSame: 'تستلم المنتج نفسه جديدًا.', careNo: 'لا ينطبق على منتجات العناية', which: 'أي منتج؟', size: 'مقاس', newShoe: 'اختر الحذاء الجديد', instead: 'بدلًا من', same: 'الموديل نفسه، بدون فرق سعر', sizes: 'المقاس', soldOut: 'نفد', changePick: 'تغيير',
+      photos: 'الصور', photoSole: 'يُشترط أن يكون الحذاء غير مستخدم خارج المنزل. أضف صورة واضحة لنعله.', photoProblem: 'أضف صورة توضّح المشكلة.', photoMax: function (n) { return 'حتى ' + n + ' صور'; }, add: 'إضافة صورة', uploading: 'جارٍ الرفع…', remove: 'حذف الصورة',
       email: 'البريد الإلكتروني', emailHint: 'سنرسل إليك الرد عليه', contact: 'رقم واتساب', contactHint: 'سنتابع معك طلبك عبر واتساب على هذا الرقم', note: 'ملاحظة (اختياري)', noteMust: 'اكتب السبب',
       summary: 'ملخص المبلغ', calc: 'جارٍ حساب المبلغ…', diff: 'فرق السعر', fee: 'قيمة التوصيل', feeFree: 'مجاني', value: 'قيمة الأحذية', ship: 'شحن الطلب الأصلي',
       pay: 'تدفع للمندوب', get: 'يسلّمك المندوب نقدًا', transfer: 'نحوّل إليك', transferNote: 'بعد استلام الحذاء ومعاينته، خلال 7 أيام عمل', zero: 'لا يوجد أي مبلغ مطلوب',
@@ -36,8 +36,8 @@
       kind: 'What would you like?', exchange: 'Exchange', exchangeSub: 'Get another shoe and hand over this one', ret: 'Return', retSub: 'Hand over the shoe and get your money back',
       reason: 'What is the reason?', reasons: { size: 'The size does not fit', defect: 'The shoe has a defect', wrong_item: 'I received a different item', changed_mind: 'I changed my mind', other: 'Another reason' },
       free: 'Free delivery', paid: function (v) { return 'A delivery fee applies: ' + v; }, within: function (n) { return 'within ' + n + ' days of delivery'; }, late: 'Period ended',
-      care: 'Shoe-care products (foam and spray) cannot be exchanged or returned, unless they arrive with a defect. In that case, contact us on WhatsApp.', which: 'Which shoe?', size: 'Size', newShoe: 'Choose the new shoe', instead: 'Instead of', same: 'Same model, no price difference', sizes: 'Size', soldOut: 'Sold out', changePick: 'Change',
-      photos: 'Photos', photoSole: 'The shoe must not have been worn outside and must be in its box. Add a clear photo of the sole.', photoProblem: 'Add a photo that shows the problem.', photoMax: function (n) { return 'Up to ' + n + ' photos'; }, add: 'Add a photo', uploading: 'Uploading…', remove: 'Remove photo',
+      care: 'Shoe-care products (foam and spray) cannot be exchanged or returned, unless they arrive with a defect, within 14 days of delivery.', careSame: 'You receive a new one of the same product.', careNo: 'Does not apply to shoe-care products', which: 'Which item?', size: 'Size', newShoe: 'Choose the new shoe', instead: 'Instead of', same: 'Same model, no price difference', sizes: 'Size', soldOut: 'Sold out', changePick: 'Change',
+      photos: 'Photos', photoSole: 'The shoe must not have been worn outside. Add a clear photo of the sole.', photoProblem: 'Add a photo that shows the problem.', photoMax: function (n) { return 'Up to ' + n + ' photos'; }, add: 'Add a photo', uploading: 'Uploading…', remove: 'Remove photo',
       email: 'Email', emailHint: 'We will send our answer here', contact: 'WhatsApp number', contactHint: 'We will follow up with you on WhatsApp at this number', note: 'Note (optional)', noteMust: 'Tell us the reason',
       summary: 'What it costs', calc: 'Working out the amount…', diff: 'Price difference', fee: 'Delivery', feeFree: 'Free', value: 'Value of the shoes', ship: 'Original shipping',
       pay: 'You pay the courier', get: 'The courier gives you in cash', transfer: 'We transfer to you', transferNote: 'After we receive and check the shoe, within 7 working days', zero: 'Nothing to pay',
@@ -48,7 +48,7 @@
       errors: {
         NOT_FOUND: 'We found no order with these details. Check the order number and the phone number on it.', TRY_LATER: 'Too many tries. Try again in an hour or contact us on WhatsApp.', RATE_LIMITED: 'Too many tries. Wait a minute and try again.', PASS_EXPIRED: 'This page timed out. Enter your order number again.',
         NOT_DELIVERED: 'You can ask for an exchange or a return once the delivery is recorded.', EXCHANGE_OPEN: 'An exchange or a return is already in progress for this order.', REQUEST_PENDING: 'We already have your request and are reviewing it.', TOO_MANY_REQUESTS: 'This order reached the maximum number of requests. Contact us on WhatsApp.',
-        WINDOW_PASSED: 'The period for this reason has ended.', NOTHING_HELD: 'There are no shoes to exchange or return in this order.', UNIT_NOT_HELD: 'This shoe cannot be exchanged or returned.', PRODUCT_NOT_FOUND: 'The new shoe or size is no longer available.', OUT_OF_STOCK: 'This size just sold out. Choose another size or shoe.',
+        WINDOW_PASSED: 'The period for this reason has ended.', NOTHING_HELD: 'There are no shoes to exchange or return in this order.', UNIT_NOT_HELD: 'This item cannot be exchanged or returned.', CARE_DEFECT_ONLY: 'Shoe-care products cannot be exchanged or returned, unless they arrive with a defect or a different item arrives.', PRODUCT_NOT_FOUND: 'The new item or size is no longer available.', OUT_OF_STOCK: 'This size just sold out. Choose another size or shoe.',
         CATALOG_UNAVAILABLE: 'The products could not be loaded. Try again in a minute.', IMAGES_UNAVAILABLE: 'Photos cannot be uploaded now. Try later or contact us on WhatsApp.', PHOTO_INVALID: 'This photo was not accepted. Add another one.', PHOTO_LIMIT: 'You reached the maximum number of photos for this order.', AMOUNT_CHANGED: 'The amount changed. Check it and send again.', NOT_POSSIBLE: 'This could not be done. Check your choices or contact us.'
       }
     }
@@ -91,7 +91,9 @@
   function clearForm() { S.kind = ''; S.reason = ''; S.picks = {}; S.photos = []; S.email = S.email || ''; S.contact = S.contact || S.phone; S.note = ''; S.plan = null; S.planKey = ''; S.planError = ''; S.formError = ''; S.askLater = 0; }
 
   var units = function () { return S.data ? S.data.order.units : []; };
-  var allowed = function (u, reason) { return !reason || u.days <= S.data.order.windows[reason]; };
+  var allowed = function (u, reason) { return !reason || u.days <= (u.windows || S.data.order.windows)[reason]; };
+  /* foam and spray: only for a defect or a wrong item, so they are not even listed for the other reasons */
+  var fits = function (u, reason) { return !u.windows || u.windows[reason] > 0; };
   var productOf = function (id) { return (S.products || []).filter(function (p) { return p.id === id; })[0]; };
   function pairs() {
     var refs = Object.keys(S.picks);
@@ -100,6 +102,7 @@
     for (var i = 0; i < refs.length; i++) {
       if (S.kind === 'return') { out.push({ ref: refs[i] }); continue; }
       var k = S.picks[refs[i]], p = productOf(k.productId);
+      if (k.care) { out.push({ ref: refs[i], productId: k.productId }); continue; }
       if (!p || (p.sizes.length && !k.variantId)) return null;
       out.push(k.variantId ? { ref: refs[i], productId: k.productId, variantId: k.variantId } : { ref: refs[i], productId: k.productId });
     }
@@ -128,7 +131,7 @@
     S.busy = 'find'; S.error = ''; draw();
     call('lookup', body).then(function (j) {
       S.busy = ''; S.data = j; S.view = 'order'; clearForm();
-      if (j.order.units.length === 1) S.picks[j.order.units[0].ref] = {};
+      if (j.order.units.length === 1) S.picks[j.order.units[0].ref] = firstPick(j.order.units[0].ref);
       draw(); top();
       if (j.canRequest) loadProducts();
     }, function (e) { S.busy = ''; S.view = 'find'; S.error = errText(e); draw(); });
@@ -144,6 +147,7 @@
   /* the same model is ready to pick a size in, when it is still on the site */
   function firstPick(ref) {
     var u = units().filter(function (x) { return x.ref === ref; })[0], p = u && productOf(u.productId);
+    if (u && u.care) return { productId: u.productId, care: true };
     return p && p.available ? { productId: p.id, variantId: '' } : {};
   }
   var planN = 0;
@@ -282,13 +286,13 @@
     out += '<fieldset><legend>' + x.kind + '</legend><div class="xc-two">' + option('kind', 'exchange', S.kind === 'exchange', false, x.exchange, x.exchangeSub) + option('kind', 'return', S.kind === 'return', false, x.ret, x.retSub) + '</div></fieldset>';
     if (S.kind) out += '<fieldset><legend>' + x.reason + '</legend>' + REASONS.map(function (r) {
       var off = !units().some(function (u) { return allowed(u, r); });
-      return option('reason', r, S.reason === r, off, x.reasons[r], off ? x.late : (FREE.indexOf(r) >= 0 ? x.free : x.paid(egp(S.data.order.deliveryFee))) + ' · ' + x.within(S.data.order.windows[r]));
+      return option('reason', r, S.reason === r, off, x.reasons[r], off ? (units().some(function (u) { return fits(u, r); }) ? x.late : x.careNo) : (FREE.indexOf(r) >= 0 ? x.free : x.paid(egp(S.data.order.deliveryFee))) + ' · ' + x.within(S.data.order.windows[r]));
     }).join('') + '</fieldset>';
     if (S.kind && S.reason) {
-      out += '<fieldset><legend>' + x.which + '</legend>' + units().map(function (u) {
+      out += '<fieldset><legend>' + x.which + '</legend>' + units().filter(function (u) { return fits(u, S.reason); }).map(function (u) {
         var off = !allowed(u, S.reason), on = !off && !!S.picks[u.ref];
-        return option('unit', u.ref, on, off, shoe(u), off ? x.late : egp(u.price)) + (on && S.kind === 'exchange' ? picker(u) : '');
-      }).join('') + (S.data.order.hasCare ? '<p class="xc-dim">' + x.care + '</p>' : '') + '</fieldset>';
+        return option('unit', u.ref, on, off, shoe(u), off ? x.late : egp(u.price)) + (on && S.kind === 'exchange' ? (u.care ? '<p class="xc-dim">' + x.careSame + '</p>' : picker(u)) : '');
+      }).join('') + (units().some(function (u) { return !fits(u, S.reason); }) ? '<p class="xc-dim">' + x.care + '</p>' : '') + '</fieldset>';
     }
     if (pairs()) {
       var problem = S.reason === 'defect' || S.reason === 'wrong_item';

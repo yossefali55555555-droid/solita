@@ -4,7 +4,7 @@ import { ErrorState, LoadingState } from '../../components/States.jsx';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatMoney } from '../../utils/format.js';
-import { differenceText, exchangePairs, FEE_REASONS, KIND_LABELS, moneySentence, pairsQuery, REASON_LABELS, shoeText, windowPassed } from './exchangeUi.js';
+import { differenceText, exchangePairs, FEE_REASONS, KIND_LABELS, moneySentence, pairsQuery, REASON_LABELS, reasonFits, shoeText, windowPassed } from './exchangeUi.js';
 
 function ReplacementPicker({ unit, pick, products, onPick }) {
   const product = products.find((p) => p.id === pick.productId);
@@ -97,6 +97,7 @@ export function NewExchangeModal({ order, options, onClose, onCreated }) {
   const toggle = (unit) => {
     const picks = { ...form.picks };
     if (picks[unit.ref]) delete picks[unit.ref];
+    else if (unit.care) picks[unit.ref] = { productId: unit.productId, care: true };
     else picks[unit.ref] = { productId: products.some((p) => p.id === unit.productId && p.available) ? unit.productId : '', variantId: '' };
     set({ picks });
   };
@@ -157,8 +158,9 @@ export function NewExchangeModal({ order, options, onClose, onCreated }) {
       </fieldset>
       {form.reason && (
         <fieldset className="radio-list">
-          <legend>أنهي حذاء هيرجع؟</legend>
-          {options.units.map((u) => {
+          <legend>إيه اللي هيرجع؟</legend>
+          {options.units.some((u) => !reasonFits(u, form.reason)) && <p className="muted small">الفوم والسبراي بيظهروا هنا بس لو فيهم عيب أو وصل منتج غلط.</p>}
+          {options.units.filter((u) => reasonFits(u, form.reason)).map((u) => {
             const late = windowPassed(u, form.reason, options.windows);
             return (
               <div key={u.ref}>
@@ -166,10 +168,11 @@ export function NewExchangeModal({ order, options, onClose, onCreated }) {
                   <input type="checkbox" checked={Boolean(form.picks[u.ref])} disabled={late || (form.kind === 'exchange' && !catalog.data)} onChange={() => toggle(u)} />
                   <span>
                     {shoeText(u)} <span className="muted small">({formatMoney(u.price)}، {u.days ? `استلمه من ${u.days} يوم` : 'استلمه النهارده'})</span>
-                    {late && <span className="text-danger small"> عدّت مدة {options.windows[form.reason]} يوم</span>}
+                    {late && <span className="text-danger small"> عدّت مدة {(u.windows || options.windows)[form.reason]} يوم</span>}
                   </span>
                 </label>
-                {form.kind === 'exchange' && form.picks[u.ref] && (
+                {form.kind === 'exchange' && u.care && form.picks[u.ref] && <p className="muted small">هياخد نفس المنتج جديد.</p>}
+                {form.kind === 'exchange' && !u.care && form.picks[u.ref] && (
                   <ReplacementPicker unit={u} pick={form.picks[u.ref]} products={products} onPick={(pick) => set({ picks: { ...form.picks, [u.ref]: pick } })} />
                 )}
               </div>

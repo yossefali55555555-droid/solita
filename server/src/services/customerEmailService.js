@@ -168,7 +168,7 @@ export function buildRequestEmail(order, request, event, { test = false, money =
     approved: {
       subject: `تمت الموافقة على طلب ${what} لطلبكم رقم {no}`,
       head: `تمت الموافقة على طلب ${what}`,
-      body: request.kind === 'return' ? 'سيتواصل معكم المندوب لاستلام الحذاء. يُرجى تجهيزه مع علبته.' : 'سيتواصل معكم المندوب لتسليم الحذاء الجديد واستلام الحذاء الحالي. يُرجى تجهيزه مع علبته.',
+      body: request.kind === 'return' ? 'سيتواصل معكم المندوب لاستلام الحذاء. يُرجى تجهيزه.' : 'سيتواصل معكم المندوب لتسليم الحذاء الجديد واستلام الحذاء الحالي. يُرجى تجهيزه.',
       lines: [money && moneyForCustomer(money)],
     },
     rejected: { subject: `بخصوص طلب ${what} لطلبكم رقم {no}`, head: `تعذّر قبول طلب ${what}`, body: 'راجع فريقنا طلبكم، ونعتذر لعدم إمكانية قبوله.', lines: [request.rejectionReason && `السبب: ${request.rejectionReason}`, 'يسعدنا تواصلكم معنا لأي استفسار.'] },

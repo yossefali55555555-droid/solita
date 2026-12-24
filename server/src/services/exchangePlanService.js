@@ -1,4 +1,4 @@
-import { EXCHANGE_FEE_REASONS, EXCHANGE_WINDOW_DAYS, isCareProduct, MAX_EXCHANGE_PAIRS, SHIPPING_REFUND_REASONS } from '../constants/exchanges.js';
+import { CARE_WINDOW_DAYS, EXCHANGE_FEE_REASONS, EXCHANGE_WINDOW_DAYS, isCareProduct, MAX_EXCHANGE_PAIRS, SHIPPING_REFUND_REASONS } from '../constants/exchanges.js';
 import { Exchange, Order } from '../models/index.js';
 import { badRequest, notFound, unprocessable } from '../utils/errors.js';
 import { cairoDay } from '../utils/cairoTime.js';
@@ -20,7 +20,7 @@ import { couponKind } from './partialDeliveryService.js';
  *  - a return is refunded by transfer after the inspection. The original
  *    shipping is given back only when the whole order comes back because of a
  *    defect or a wrong item;
- *  - foam and spray are never exchanged or returned;
+ *  - foam and spray only for a defect or a wrong item (14 days), and only for the same product;
  *  - 14 days for size and changed mind, 45 for a defect or a wrong item.
  */
 
@@ -57,7 +57,7 @@ export function heldUnits(order, exchanges, kind) {
       n += 1;
       const parcel = (order.parcels || []).find((p) => p.n === n);
       if (parcel?.returnedAt) continue; // handed back at the door (partial delivery)
-      if (isCareProduct(item)) continue; // still counted above: n is the parcel's number
+      if (isCareProduct(item) && !(Number(item.price) > 0)) continue; // the packs' discount line; still counted above: n is the parcel's number
       const price = Math.max(0, Number(item.price) || 0);
       units.set(`P${n}`, {
         ref: `P${n}`,
@@ -68,20 +68,25 @@ export function heldUnits(order, exchanges, kind) {
         price,
         paid: applyRatio(price, ratio),
         since: order.deliveredAt || order.updatedAt,
+        ...(isCareProduct(item) ? { care: true } : {}),
       });
     }
   }
   for (const x of [...exchanges].sort((a, b) => a.seq - b.seq)) {
     if (x.outcome !== 'done') continue;
     for (const p of x.pairs) {
+      const care = units.get(p.ref)?.care; // a care product is only ever swapped for itself
       units.delete(p.ref);
       if (x.kind === 'exchange') {
-        units.set(`E${p.n}`, { ref: `E${p.n}`, productId: p.fresh.productId, variantId: p.fresh.variantId, name: p.fresh.name, size: p.fresh.size, price: p.fresh.price, paid: p.fresh.paid, since: x.completedAt });
+        units.set(`E${p.n}`, { ref: `E${p.n}`, productId: p.fresh.productId, variantId: p.fresh.variantId, name: p.fresh.name, size: p.fresh.size, price: p.fresh.price, paid: p.fresh.paid, since: x.completedAt, ...(care ? { care } : {}) });
       }
     }
   }
   return [...units.values()];
 }
+
+/** Days allowed for each reason. */
+const windowsOf = (unit) => (unit.care ? CARE_WINDOW_DAYS : EXCHANGE_WINDOW_DAYS);
 
 /** What is left of the money the customer paid for the shoes themselves (a refund never exceeds it). */
 function paidLeft(order, exchanges) {
@@ -116,10 +121,11 @@ export async function planExchange(order, exchanges, { kind, reason, pairs }, no
   const coupon = await couponKind(order);
   const ratio = couponRatio(order, coupon);
   const units = heldUnits(order, exchanges, coupon);
-  const limit = EXCHANGE_WINDOW_DAYS[reason];
   const wanted = pairs.map((p) => {
     const old = units.find((u) => u.ref === p.ref);
     if (!old) throw unprocessable('الحذاء ده مش مع العميل (رجع قبل كده أو مش في الطلب)', 'UNIT_NOT_HELD');
+    const limit = windowsOf(old)[reason];
+    if (!limit) throw unprocessable(`«${old.name}» من منتجات العناية: بيرجع أو يتبدل بس لو فيه عيب أو وصل منتج غلط`, 'CARE_DEFECT_ONLY');
     if (daysSince(old.since, now) > limit) {
       throw unprocessable(`عدّت مدة ${limit} يوم على استلام «${old.name}» للسبب ده`, 'WINDOW_PASSED', { days: daysSince(old.since, now), limit });
     }
@@ -132,7 +138,8 @@ export async function planExchange(order, exchanges, { kind, reason, pairs }, no
     nextN += 1;
     const pair = { n: nextN, ref: old.ref, old: { productId: old.productId, variantId: old.variantId, name: old.name, size: old.size, price: old.price, paid: old.paid }, difference: 0 };
     if (kind === 'exchange') {
-      const fresh = await findProduct(productId, variantId);
+      if (old.care && String(productId) !== old.productId) throw unprocessable('منتج العناية بيتبدل بنفس المنتج بس', 'PRODUCT_NOT_FOUND');
+      const fresh = await findProduct(productId, old.care ? old.variantId : variantId, { care: Boolean(old.care) });
       if (!fresh) throw unprocessable('الحذاء البديل أو المقاس مش موجود على الموقع', 'PRODUCT_NOT_FOUND');
       if (!fresh.available) throw unprocessable(`المقاس ${fresh.size || ''} من «${fresh.name}» خلص`, 'OUT_OF_STOCK');
       const sameModel = Boolean(old.productId) && fresh.productId === old.productId;
@@ -160,7 +167,9 @@ export async function planExchange(order, exchanges, { kind, reason, pairs }, no
     else plan.amount = net;
   } else {
     plan.returnValue = Math.min(sum(out.map((p) => p.old.paid)), paidLeft(order, exchanges));
-    const whole = out.length === units.length;
+    // «The whole order»: every shoe. A foam that is fine stays with him and changes nothing here.
+    const shoes = units.filter((u) => !u.care);
+    const whole = (shoes.length ? shoes : units).every((u) => wanted.some((w) => w.ref === u.ref));
     plan.shippingRefund = whole && SHIPPING_REFUND_REASONS.includes(reason) ? order.shippingFee || 0 : 0;
     plan.refundAmount = Math.max(0, plan.returnValue + plan.shippingRefund - fee);
   }
@@ -173,6 +182,6 @@ export async function exchangeOptions(order, exchanges, now = new Date()) {
   return {
     canCreate: order.deliveryStatus === 'delivered' && !exchanges.some((x) => x.open) && units.length > 0,
     windows: EXCHANGE_WINDOW_DAYS,
-    units: units.map((u) => ({ ref: u.ref, productId: u.productId, name: u.name, size: u.size, price: u.price, days: daysSince(u.since, now) })),
+    units: units.map((u) => ({ ref: u.ref, productId: u.productId, name: u.name, size: u.size, price: u.price, days: daysSince(u.since, now), ...(u.care ? { care: true, windows: CARE_WINDOW_DAYS } : {}) })),
   };
 }

@@ -159,17 +159,51 @@ describe('the request', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/expense|123/);
   });
 
-  it('leaves foam, spray and their discount line out, on both sides', async () => {
-    setCatalogSource(async () => [product('p-1', 'حذاء', 650, [['43', 2]]), { id: 'foam', name: 'باكج', sku: 'ADDON-TEN', price: 200 }, { id: 'off', name: 'خصم الباكجين معًا', price: -50 }]);
-    expect((await request(getTestApp()).get('/api/public/exchange/products')).body.products.map((p) => p.id)).toEqual(['p-1']);
-    const t = await setup();
-    const items = [{ ...t.order.items[0] }, { productId: 'foam', name: 'باكج', sku: 'ADDON-TEN', price: 20000, quantity: 1 }, { productId: 'old', name: 'فوم منظف للأحذية', price: 20000, quantity: 1 }];
-    await Order.updateOne({ _id: t.order._id }, { $set: { items: [items[1], items[0], items[2]], parcels: [1, 2, 3, 4].map((n) => ({ n, content: 'x' })) } });
-    const { pass, order } = (await lookup(t)).body;
-    expect(order).toMatchObject({ hasCare: true, deliveryFee: 5000 });
-    expect(order.units.map((u) => u.ref)).toEqual(['P2', 'P3']); // the parcel numbers do not move
-    expect((await pub('plan', { pass, kind: 'return', reason: 'size', pairs: [{ ref: 'P1' }] })).body.error.code).toBe('UNIT_NOT_HELD');
-    expect((await pub('plan', { pass, kind: 'exchange', reason: 'size', pairs: [{ ref: 'P2', productId: 'foam' }] })).body.error.code).toBe('PRODUCT_NOT_FOUND');
+  describe('foam and spray', () => {
+    const catalog = async () => [product('p-1', 'حذاء', 650, [['43', 2]]), { id: 'foam', name: 'باكج', sku: 'ADDON-TEN', price: 200 }, { id: 'off', name: 'خصم الباكجين معًا', price: -50 }];
+    /** P1 foam, P2 + P3 shoes, P4 the discount line, P5 an old foam without a SKU. */
+    async function withCare() {
+      setCatalogSource(catalog);
+      const t = await setup();
+      const foam = { productId: 'foam', name: 'باكج', sku: 'ADDON-TEN', price: 20000, quantity: 1 };
+      const items = [foam, { ...t.order.items[0] }, { productId: 'off', name: 'خصم الباكجين معًا', price: -5000, quantity: 1 }, { productId: 'old', name: 'فوم منظف للأحذية', price: 20000, quantity: 1 }];
+      await Order.updateOne({ _id: t.order._id }, { $set: { items, parcels: [1, 2, 3, 4, 5].map((n) => ({ n, content: 'x' })) } });
+      const { pass, order } = (await lookup(t)).body;
+      const plan = (kind, reason, ...pairs) => pub('plan', { pass, kind, reason, pairs });
+      return { ...t, pass, units: order.units, plan };
+    }
+
+    it('are never offered as a replacement, and the discount line is never a unit', async () => {
+      const t = await withCare();
+      expect((await request(getTestApp()).get('/api/public/exchange/products')).body.products.map((p) => p.id)).toEqual(['p-1']);
+      expect((await t.adminApi.get('/api/admin/exchanges/products')).body.products.map((p) => p.id)).toEqual(['p-1']);
+      expect(t.units.map((u) => [u.ref, Boolean(u.care)])).toEqual([['P1', true], ['P2', false], ['P3', false], ['P5', true]]); // the parcel numbers do not move
+      expect((await t.plan('exchange', 'defect', { ref: 'P2', productId: 'foam' })).body.error.code).toBe('PRODUCT_NOT_FOUND');
+      expect((await t.plan('exchange', 'defect', { ref: 'P1', productId: 'p-1', variantId: 'p-1-43' })).body.error.code).toBe('PRODUCT_NOT_FOUND');
+    });
+
+    it('come back only when the mistake is ours, within 14 days', async () => {
+      const t = await withCare();
+      for (const reason of ['size', 'changed_mind', 'other']) {
+        const res = await t.plan('return', reason, { ref: 'P1' });
+        expect(res.body.error.code).toBe('CARE_DEFECT_ONLY');
+      }
+      expect((await t.plan('exchange', 'defect', { ref: 'P1', productId: 'foam' })).body.plan).toMatchObject({ amount: 0, fee: 0, difference: 0, refundAmount: 0 });
+      // The shoes stay with him, so the order's shipping does not come back.
+      expect((await t.plan('return', 'wrong_item', { ref: 'P5' })).body.plan).toMatchObject({ refundAmount: 20000, shippingRefund: 0, fee: 0 });
+      expect((await t.plan('return', 'defect', { ref: 'P2' }, { ref: 'P3' })).body.plan.shippingRefund).toBe(5000); // every shoe
+      await Order.updateOne({ _id: t.order._id }, { $set: { deliveredAt: new Date(Date.now() - 20 * 86_400_000) } });
+      expect((await t.plan('return', 'defect', { ref: 'P1' })).body.error.code).toBe('WINDOW_PASSED');
+      expect((await t.plan('return', 'defect', { ref: 'P2' })).status).toBe(200); // a shoe has 45 days
+    });
+
+    it('a defective one goes through the whole request and becomes an exchange for the same product', async () => {
+      const t = await withCare();
+      expect((await ask(t, { kind: 'exchange', reason: 'defect', pairs: [{ ref: 'P1', productId: 'foam' }] })).status).toBe(201);
+      const r = await requestOf(t);
+      const { exchange } = (await approve(t, r)).body;
+      expect(exchange.pairs[0]).toMatchObject({ ref: 'P1', old: { productId: 'foam' }, fresh: { productId: 'foam', price: 20000 } });
+    });
   });
 
   it('keeps the WhatsApp number to follow up on, and flags one that is not the order’s', async () => {

@@ -10,7 +10,7 @@ const answer = (body, status = 200) => Promise.resolve({ ok: status < 400, statu
 const refuse = (errorCode, status = 422, details) => answer({ ok: false, error: { code: errorCode, message: `رسالة ${errorCode}`, details } }, status);
 const order = {
   ok: true, pass: 'the-pass', canRequest: true, blocked: null, photos: { available: true, max: 3 }, history: [],
-  order: { number: '77', deliveryFee: 6500, hasCare: true, windows: { size: 14, defect: 45, wrong_item: 45, changed_mind: 14, other: 14 }, units: [{ ref: 'P1', productId: 'p-1', name: '<img src=x onerror=alert(1)>', size: '42', price: 90000, days: 3 }] },
+  order: { number: '77', deliveryFee: 6500, windows: { size: 14, defect: 45, wrong_item: 45, changed_mind: 14, other: 14 }, units: [{ ref: 'P1', productId: 'p-1', name: '<img src=x onerror=alert(1)>', size: '42', price: 90000, days: 3 }] },
 };
 const products = { ok: true, products: [{ id: 'p-1', name: 'حذاء', price: 90000, image: '', available: true, sizes: [{ variantId: 'v-43', size: '43', available: true }, { variantId: 'v-44', size: '44', available: false }] }] };
 const plan = (patch) => ({ ok: true, plan: { kind: 'exchange', difference: 0, returnValue: 0, shippingRefund: 0, fee: 0, amount: 0, refundAmount: 0, ...patch } });
@@ -108,10 +108,27 @@ describe('the customer exchange page', () => {
     choose('kind', 'return');
     expect($('[data-set="reason"][value="changed_mind"]').closest('label').textContent).toMatch(/يتم دفع قيمة التوصيل: 65/);
     choose('reason', 'defect');
-    expect($('[data-form="send"]').textContent).toContain('الفوم والسبراي');
     await waitFor(() => expect($('.xc-total')).toBeTruthy());
     expect($('[data-k="contact"]').value).toBe('01000000009'); // the one he already typed
     expect($('[data-form="send"]').textContent).toContain('سنتابع معك طلبك عبر واتساب');
+  });
+
+  it('lists a foam only for a defect or a wrong item, and swaps it for the same product', async () => {
+    const units = [...order.order.units, { ref: 'P2', productId: 'foam', name: 'فوم', size: '', price: 20000, days: 3, care: true, windows: { defect: 14, wrong_item: 14 } }];
+    routes.lookup = () => answer({ ...order, order: { ...order.order, units } });
+    await openOrder();
+    await waitFor(() => expect($('[data-set="kind"]')).toBeTruthy());
+    choose('kind', 'exchange');
+    choose('reason', 'size');
+    expect($('[data-set="unit"][value="P2"]')).toBeNull();
+    expect($('[data-form="send"]').textContent).toContain('إلا إذا وصلت وبها عيب');
+    choose('reason', 'defect');
+    choose('unit', 'P2');
+    await waitFor(() => expect($('.xc-total')).toBeTruthy());
+    expect($('[data-form="send"]').textContent).toContain('تستلم المنتج نفسه');
+    expect(body('/plan').pairs).toEqual([{ ref: 'P2', productId: 'foam' }]);
+    choose('reason', 'size'); // no longer allowed: it leaves the choice
+    expect($('.xc-total')).toBeNull();
   });
 
   it('puts the return line on a shoe page, and the exception next to the care products', async () => {
