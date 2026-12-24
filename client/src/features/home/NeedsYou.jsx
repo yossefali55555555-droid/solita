@@ -13,13 +13,15 @@ export function NeedsYou({ stats }) {
   const missed = useAsync(() => quietly(perms.can('missedOrders'), '/admin/missed-orders', { limit: 1 }), []);
   const storefront = useAsync(() => quietly(perms.can('storefront'), '/admin/storefront/summary'), []);
 
-  const { orders, sync, pendingReviews, cash, wrongItems } = stats;
+  const { orders, sync, pendingReviews, cash, wrongItems, exchanges } = stats;
   // `count` is undefined when the user may not see that figure.
   const rows = [
     { section: 'reviews', title: 'مراجعة التسليم', hint: 'المندوب أكد التسليم ومستني الموافقة', count: pendingReviews, to: '/admin/reviews', action: 'راجع' },
     { section: 'warehouse', title: 'رفض ومرتجعات', hint: 'محاولات فشلت ومحتاجة قرار', count: orders?.failed, to: '/admin/returns', action: 'افتح' },
     { section: 'warehouse', title: 'اتبعت منتج غلط', hint: 'العميل رجّعه في تسليم جزء، راجع التجهيز', count: wrongItems, to: '/admin/returns#wrong', action: 'راجع' },
     { section: 'cash', title: 'فلوس لازم ترجع لعملاء', hint: 'طلبات مدفوعة أونلاين واتلغت أو رجع منها جزء', count: cash?.refundsDue, to: '/admin/cash?tab=refunds', action: 'شوف' },
+    { section: 'warehouse', title: 'مرتجع محتاج معاينة', hint: 'رجع من استبدال أو استرجاع، شوف حالته', count: exchanges?.inspection, to: '/admin/returns#inspection', action: 'عاين' },
+    { section: 'orders', title: 'استبدال مستني خطوة', hint: 'من غير مندوب، أو المحاولة ماتمتش', count: exchanges?.waiting, to: '/admin/exchanges', action: 'افتح' },
     { section: 'orders', title: 'طلبات من غير مندوب', hint: 'محتاجة تتعيّن', count: orders?.unassigned, to: '/admin/orders?courier=unassigned', action: 'عيّن' },
     { section: 'missedOrders', title: 'مشكلة وقت الطلب', hint: 'عملاء لسه ما اتواصلناش معاهم', count: missed.data?.counts?.open, to: '/admin/missed-orders', action: 'تواصل' },
     { section: 'storefront', title: 'سلات متروكة', hint: 'آخر 7 أيام ولسه ما اتواصلناش', count: storefront.data?.carts7d?.open, to: '/admin/abandoned-carts', action: 'تواصل' },

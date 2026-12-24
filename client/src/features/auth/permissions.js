@@ -44,6 +44,7 @@ export const ADMIN_PAGES = [
   { to: '/admin/labels', section: 'warehouse' },
   { to: '/admin/reviews', section: 'reviews' },
   { to: '/admin/returns', section: 'warehouse' },
+  { to: '/admin/exchanges', section: 'orders' },
   { to: '/admin/couriers', section: 'couriers' },
   { to: '/admin/cash', section: 'cash' },
   { to: '/admin/customers', section: 'customers' },

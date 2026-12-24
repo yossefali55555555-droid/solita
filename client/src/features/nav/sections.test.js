@@ -27,7 +27,7 @@ describe('admin navigation', () => {
   it('shows a moderator only what the permissions open', () => {
     const nav = visibleNav(moderator({ orders: 'view', warehouse: 'edit' }));
     expect(keys(nav)).toEqual(['orders', 'tickets']); // tickets are open to every staff member
-    expect(nav[0].tabs.map((t) => t.label)).toEqual(['كل الطلبات', 'الطباعة', 'المرتجعات']);
+    expect(nav[0].tabs.map((t) => t.label)).toEqual(['كل الطلبات', 'الطباعة', 'المرتجعات', 'استبدال واسترجاع']);
   });
 
   it('opens the first allowed tab and hides empty sections', () => {
@@ -52,13 +52,13 @@ describe('admin navigation', () => {
   });
 
   it('counts «لم تكتمل» from its pages and the print tab by itself', () => {
-    const counts = { missedOrders: 3, abandonedCarts: 2, labels: 5, reviews: 1, returns: 4 };
+    const counts = { missedOrders: 3, abandonedCarts: 2, labels: 5, reviews: 1, returns: 4, exchanges: 2 };
     const orders = visibleNav(admin).find((s) => s.key === 'orders');
     const tab = (label) => orders.tabs.find((t) => t.label === label);
     expect(tabCount(tab('لم تكتمل'), counts)).toBe(5);
     expect(tabCount(tab('الطباعة'), counts)).toBe(5);
     expect(tabCount(tab('كل الطلبات'), counts)).toBe(0);
-    expect(sectionCount(orders, counts)).toBe(15);
+    expect(sectionCount(orders, counts)).toBe(17);
 
     // A moderator who sees only abandoned carts gets only that number.
     const carts = visibleNav(moderator({ storefront: 'view' })).find((s) => s.key === 'orders');

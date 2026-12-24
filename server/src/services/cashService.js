@@ -1,6 +1,6 @@
 import { NOT_TEST } from '../models/Order.js';
 import mongoose from 'mongoose';
-import { AppSetting, CashRemittance, Order, User } from '../models/index.js';
+import { AppSetting, CashRemittance, Exchange, Order, User } from '../models/index.js';
 import { conflict, notFound, unprocessable } from '../utils/errors.js';
 import { sumMinor } from '../utils/money.js';
 import { recordEvent, userActor } from './auditService.js';
@@ -39,20 +39,49 @@ export async function listEligibleOrders(courierId) {
     .lean();
 }
 
+/**
+ * Feature 2-3: confirmed exchanges whose cash is not in a settlement yet. The amount is what really
+ * changed hands (approved by the supervisor), signed: negative = the courier paid the customer.
+ */
+const ELIGIBLE_EXCHANGES = (courierId) => ({
+  isTest: { $ne: true },
+  courier: new mongoose.Types.ObjectId(String(courierId)),
+  outcome: 'done',
+  settledAmount: { $ne: 0 },
+  remittance: null,
+});
+
+export async function listEligibleExchanges(courierId) {
+  return Exchange.find(ELIGIBLE_EXCHANGES(courierId))
+    .sort({ completedAt: 1 })
+    .select('order kind settledAmount completedAt')
+    .populate('order', 'easyOrdersId easyOrdersShortId customer.name')
+    .lean();
+}
+
 async function loadCourier(courierId) {
   const courier = await User.findOne({ _id: courierId, role: 'courier' }).lean();
   if (!courier) throw notFound('المندوب غير موجود');
   return courier;
 }
 
-async function createRemittance({ courierId, orderIds, actor, declaredAmount = null, handedOverAmount = null, notes, confirmDifference = false }) {
+async function createRemittance({ courierId, orderIds = [], exchangeIds = [], actor, declaredAmount = null, handedOverAmount = null, notes, confirmDifference = false }) {
   await loadCourier(courierId);
   const ids = [...new Set(orderIds.map(String))];
   const orders = await Order.find({ ...ELIGIBLE(courierId), _id: { $in: ids } }).lean();
   if (orders.length !== ids.length) {
     throw unprocessable('بعض الطلبات المختارة غير مؤهلة أو مضافة لتسوية أخرى بالفعل', 'ORDERS_NOT_ELIGIBLE');
   }
-  const expectedAmount = sumMinor(orders.map((o) => o.cod.expectedAmount));
+  const xIds = [...new Set(exchangeIds.map(String))];
+  if (!ids.length && !xIds.length) throw unprocessable('اختر طلباً واحداً على الأقل', 'NOTHING_SELECTED');
+  const exchanges = xIds.length ? await Exchange.find({ ...ELIGIBLE_EXCHANGES(courierId), _id: { $in: xIds } }).lean() : [];
+  if (exchanges.length !== xIds.length) {
+    throw unprocessable('بعض الاستبدالات المختارة غير مؤهلة أو مضافة لتسوية أخرى بالفعل', 'EXCHANGES_NOT_ELIGIBLE');
+  }
+  const expectedAmount = sumMinor(orders.map((o) => o.cod.expectedAmount)) + sumMinor(exchanges.map((x) => x.settledAmount));
+  if (expectedAmount < 0) {
+    throw unprocessable('المجموع بالسالب لأن المندوب دفع للعملاء أكتر من اللي معاه. ضيف طلبات تانية للتسوية، أو سيبها في رصيده.', 'TOTAL_NEGATIVE', { expectedAmount });
+  }
   // A courier who types a different amount than expected must say it is on purpose (a slip of a zero is the usual cause).
   if (declaredAmount !== null && declaredAmount !== expectedAmount && !confirmDifference) {
     throw unprocessable(
@@ -68,6 +97,8 @@ async function createRemittance({ courierId, orderIds, actor, declaredAmount = n
     courier: courierId,
     orders: ids,
     expectedAmount,
+    exchanges: xIds,
+    exchangeAmounts: xIds.map((id) => exchanges.find((x) => String(x._id) === id)?.settledAmount ?? 0),
     orderAmounts: ids.map((id) => orders.find((o) => String(o._id) === id)?.cod?.expectedAmount ?? 0),
     declaredAmount,
     handedOverAmount,
@@ -84,8 +115,10 @@ async function createRemittance({ courierId, orderIds, actor, declaredAmount = n
     { ...ELIGIBLE(courierId), _id: { $in: ids } },
     { $set: { 'cod.remittance': remittance._id } },
   );
-  if (claim.modifiedCount !== ids.length) {
+  const claimX = xIds.length ? await Exchange.updateMany({ ...ELIGIBLE_EXCHANGES(courierId), _id: { $in: xIds } }, { $set: { remittance: remittance._id } }) : { modifiedCount: 0 };
+  if (claim.modifiedCount !== ids.length || claimX.modifiedCount !== xIds.length) {
     await Order.updateMany({ 'cod.remittance': remittance._id }, { $set: { 'cod.remittance': null } });
+    await Exchange.updateMany({ remittance: remittance._id }, { $set: { remittance: null } });
     await CashRemittance.deleteOne({ _id: remittance._id });
     throw conflict('تمت إضافة بعض الطلبات لتسوية أخرى في نفس الوقت. حدّث الصفحة وحاول مرة أخرى.', 'DUPLICATE_REMITTANCE');
   }
@@ -95,7 +128,7 @@ async function createRemittance({ courierId, orderIds, actor, declaredAmount = n
     subjectUser: courierId,
     type: 'remittance_created',
     actor: userActor(actor),
-    next: { status: remittance.status, expectedAmount, declaredAmount, handedOverAmount, orders: ids.length },
+    next: { status: remittance.status, expectedAmount, declaredAmount, handedOverAmount, orders: ids.length, exchanges: xIds.length },
     reason: notes,
   });
   await Promise.all(
@@ -106,12 +139,12 @@ async function createRemittance({ courierId, orderIds, actor, declaredAmount = n
   return remittance.toObject();
 }
 
-export function courierDeclareRemittance(courier, { orderIds, declaredAmount, notes, confirmDifference }) {
-  return createRemittance({ courierId: courier._id, orderIds, actor: courier, declaredAmount, notes, confirmDifference });
+export function courierDeclareRemittance(courier, { orderIds, exchangeIds, declaredAmount, notes, confirmDifference }) {
+  return createRemittance({ courierId: courier._id, orderIds, exchangeIds, actor: courier, declaredAmount, notes, confirmDifference });
 }
 
-export function adminCreateRemittance(admin, { courierId, orderIds, handedOverAmount, notes }) {
-  return createRemittance({ courierId, orderIds, actor: admin, handedOverAmount, notes });
+export function adminCreateRemittance(admin, { courierId, orderIds, exchangeIds, handedOverAmount, notes }) {
+  return createRemittance({ courierId, orderIds, exchangeIds, actor: admin, handedOverAmount, notes });
 }
 
 async function transition(remittanceId, fromStates, set, { admin, type, reason }) {
@@ -254,6 +287,7 @@ export async function cancelRemittance(admin, id, { reason }) {
     { admin, type: 'remittance_cancelled', reason },
   );
   await Order.updateMany({ 'cod.remittance': after._id }, { $set: { 'cod.remittance': null } });
+  await Exchange.updateMany({ remittance: after._id }, { $set: { remittance: null } });
   await notify(after.courier, 'remittance_cancelled', 'أُلغيت تسوية النقدية وعادت طلباتها إلى القائمة، يمكنك إعلان تسوية جديدة');
   await Promise.all(
     after.orders.map((orderId) =>
@@ -291,6 +325,7 @@ export async function getRemittance(id, { courierId } = {}) {
     .populate('courier', 'name phone')
     .populate('createdBy receivedBy verifiedBy cancelledBy', 'name role')
     .populate('orders', 'easyOrdersId easyOrdersShortId customer.name totalAmount cod.expectedAmount cod.declaredAmount deliveredAt deliveryStatus')
+    .populate({ path: 'exchanges', select: 'order kind settledAmount', populate: { path: 'order', select: 'easyOrdersId easyOrdersShortId' } })
     .lean();
   if (!remittance) throw notFound('سجل التسوية غير موجود');
   // The administrator is warned about orders that changed after the settlement was made. The courier does not see this.
@@ -314,7 +349,8 @@ export function changedOrderWarnings(remittance) {
       changed.push({ order: o._id, label: o.easyOrdersShortId || o.easyOrdersId, was, now, deliveryStatus: o.deliveryStatus });
     }
   });
-  const totalNow = remittance.orders.reduce((sum, o) => sum + (o?.cod?.expectedAmount ?? 0), 0);
+  // An exchange's settled amount never changes after the approval, so the stored amounts stand.
+  const totalNow = remittance.orders.reduce((sum, o) => sum + (o?.cod?.expectedAmount ?? 0), 0) + sumMinor(remittance.exchangeAmounts || []);
   const totalDiffers = totalNow !== remittance.expectedAmount;
   return { changed, totalNow, totalDiffers, any: changed.length > 0 || totalDiffers };
 }
@@ -322,7 +358,7 @@ export function changedOrderWarnings(remittance) {
 /** Per-courier cash position. */
 export async function courierCashSummary(courierId) {
   const cid = new mongoose.Types.ObjectId(String(courierId));
-  const [unremitted, inProgress, remittanceTotals] = await Promise.all([
+  const [unremitted, inProgress, remittanceTotals, exchanged] = await Promise.all([
     Order.aggregate([
       { $match: ELIGIBLE(cid) },
       { $group: { _id: null, expected: { $sum: '$cod.expectedAmount' }, declared: { $sum: { $ifNull: ['$cod.declaredAmount', 0] } }, count: { $sum: 1 } } },
@@ -345,21 +381,23 @@ export async function courierCashSummary(courierId) {
         },
       },
     ]),
+    Exchange.aggregate([{ $match: ELIGIBLE_EXCHANGES(cid) }, { $group: { _id: null, net: { $sum: '$settledAmount' }, count: { $sum: 1 } } }]),
   ]);
+  const exchangeNet = exchanged[0]?.net || 0;
   const byStatus = Object.fromEntries(remittanceTotals.map((r) => [r._id, r]));
   const pick = (s, f) => byStatus[s]?.[f] || 0;
   const awaitingVerification = pick('declared', 'expected') + pick('received', 'expected');
   return {
-    unremittedExpected: unremitted[0]?.expected || 0,
-    unremittedDeclared: unremitted[0]?.declared || 0,
-    unremittedCount: unremitted[0]?.count || 0,
+    unremittedExpected: (unremitted[0]?.expected || 0) + exchangeNet,
+    unremittedDeclared: (unremitted[0]?.declared || 0) + exchangeNet,
+    unremittedCount: (unremitted[0]?.count || 0) + (exchanged[0]?.count || 0),
     inTransitExpected: inProgress[0]?.expected || 0,
     inTransitCount: inProgress[0]?.count || 0,
     awaitingVerification,
     handedOver: pick('received', 'handedOver') + pick('reconciled', 'handedOver') + pick('discrepancy', 'handedOver'),
     verified: pick('reconciled', 'verified') + pick('discrepancy', 'verified'),
     discrepancy: pick('discrepancy', 'unresolvedDifference'), // differences nobody has settled yet
-    outstanding: (unremitted[0]?.expected || 0) + awaitingVerification,
+    outstanding: (unremitted[0]?.expected || 0) + exchangeNet + awaitingVerification,
   };
 }
 
@@ -428,7 +466,8 @@ export async function cashOverview() {
   const resetAt = await getCashResetAt();
   const deliveredAfter = resetAt ? { deliveredAt: { $gt: resetAt } } : {};
   const createdAfter = resetAt ? { $or: afterResetOrLive(resetAt) } : {};
-  const [expected, unremitted, remittances, perCourier] = await Promise.all([
+  const completedAfter = resetAt ? { completedAt: { $gt: resetAt } } : {};
+  const [expected, unremitted, remittances, perCourier, exchanged] = await Promise.all([
     Order.aggregate([
       { $match: { ...NOT_TEST, deliveryStatus: 'delivered', 'cod.expectedAmount': { $gt: 0 }, ...deliveredAfter } },
       { $group: { _id: null, total: { $sum: '$cod.expectedAmount' } } },
@@ -459,20 +498,45 @@ export async function cashOverview() {
       { $project: { expected: 1, count: 1, 'courier._id': 1, 'courier.name': 1, 'courier.phone': 1 } },
       { $sort: { expected: -1 } },
     ]),
+    // Feature 2-3: exchange cash, per courier, all of it and the part not settled yet.
+    Exchange.aggregate([
+      { $match: { isTest: { $ne: true }, outcome: 'done', settledAmount: { $ne: 0 }, ...completedAfter } },
+      {
+        $group: {
+          _id: '$courier',
+          total: { $sum: '$settledAmount' },
+          open: { $sum: { $cond: [{ $eq: [{ $ifNull: ['$remittance', null] }, null] }, '$settledAmount', 0] } },
+          count: { $sum: { $cond: [{ $eq: [{ $ifNull: ['$remittance', null] }, null] }, 1, 0] } },
+        },
+      },
+      { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'courier' } },
+      { $unwind: '$courier' },
+      { $project: { total: 1, open: 1, count: 1, 'courier._id': 1, 'courier.name': 1, 'courier.phone': 1 } },
+    ]),
   ]);
+  const exchangeTotal = sumMinor(exchanged.map((x) => x.total));
+  const unremittedTotal = (unremitted[0]?.total || 0) + sumMinor(exchanged.map((x) => x.open));
+  for (const x of exchanged.filter((row) => row.count)) {
+    const row = perCourier.find((c) => String(c._id) === String(x._id));
+    if (row) {
+      row.expected += x.open;
+      row.count += x.count;
+    } else perCourier.push({ _id: x._id, courier: x.courier, expected: x.open, count: x.count });
+  }
+  perCourier.sort((a, b) => b.expected - a.expected);
   const byStatus = Object.fromEntries(remittances.map((r) => [r._id, r]));
   const sumOf = (field, statuses) => statuses.reduce((acc, s) => acc + (byStatus[s]?.[field] || 0), 0);
   const awaitingVerification = sumOf('expected', ['declared', 'received']);
   return {
-    expectedDelivered: expected[0]?.total || 0,
-    unremitted: unremitted[0]?.total || 0,
+    expectedDelivered: (expected[0]?.total || 0) + exchangeTotal,
+    unremitted: unremittedTotal,
     declared: sumOf('declared', ['declared', 'received', 'reconciled', 'discrepancy']),
     handedOver: sumOf('handedOver', ['received', 'reconciled', 'discrepancy']),
     verified: sumOf('verified', ['reconciled', 'discrepancy']),
     discrepancy: sumOf('unresolvedDifference', ['discrepancy']), // differences nobody has settled yet
     resolvedDiscrepancy: sumOf('difference', ['discrepancy']) - sumOf('unresolvedDifference', ['discrepancy']),
     awaitingVerification,
-    outstanding: (unremitted[0]?.total || 0) + awaitingVerification,
+    outstanding: unremittedTotal + awaitingVerification,
     perCourier,
     resetAt,
   };

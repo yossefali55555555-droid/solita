@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Card, PageHeader, Pagination } from '../../components/ui.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
@@ -9,11 +9,15 @@ import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
 import { PrintPortal } from '../../features/labels/LabelSheets.jsx';
+import { usePrintLabels } from '../../features/labels/usePrintLabels.js';
+import { courierMoney, KIND_LABELS } from '../../features/exchanges/exchangeUi.js';
+import { PairLines } from '../../features/exchanges/ExchangeBits.jsx';
 
 const TABS = [
   { value: 'pending', label: 'لم تُطبع', count: 'pending' },
   { value: 'reprint', label: 'تحتاج إعادة طباعة', count: 'reprint' },
   { value: 'printed', label: 'طُبعت سابقًا' },
+  { value: 'exchange', label: 'استبدال واسترجاع', count: 'exchange' }, // feature 2-3
 ];
 
 export function LabelsPage() {
@@ -23,24 +27,20 @@ export function LabelsPage() {
   const tab = params.get('tab') || 'pending';
   const page = params.get('page') || '1';
   const [selected, setSelected] = useState(() => new Set());
-  const [printLabels, setPrintLabels] = useState(null);
-  const { data, error, loading, reload } = useAsync(() => api.get('/admin/labels', { tab, page, limit: 50 }), [tab, page]);
-
-  // Print once the sheets are in the DOM, then drop them.
-  useEffect(() => {
-    if (!printLabels) return undefined;
-    const done = () => setPrintLabels(null);
-    window.addEventListener('afterprint', done, { once: true });
-    const t = setTimeout(() => window.print(), 300);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('afterprint', done);
-    };
-  }, [printLabels]);
+  const [printLabels, setPrintLabels] = usePrintLabels();
+  const swaps = tab === 'exchange';
+  const { data, error, loading, reload } = useAsync(async () => {
+    // Exchanges have their own list; their number shows on the tab whichever tab is open.
+    const [orders, exchanges] = await Promise.all([
+      api.get('/admin/labels', { tab: swaps ? 'pending' : tab, page: swaps ? '1' : page, limit: 50 }),
+      api.get('/admin/exchanges', { tab: 'print', page: swaps ? page : '1', limit: 50 }),
+    ]);
+    return { ...(swaps ? exchanges : orders), counts: { ...orders.counts, exchange: exchanges.pagination.total } };
+  }, [tab, page]);
 
   const [print, printing] = useAction(async () => {
     try {
-      const res = await api.post('/admin/labels/print', { orderIds: [...selected] });
+      const res = await (swaps ? api.post('/admin/exchanges/print', { ids: [...selected] }) : api.post('/admin/labels/print', { orderIds: [...selected] }));
       const parcels = res.labels.reduce((n, l) => n + l.parcels.length, 0);
       toast.success(`تم تجهيز ${parcels} ملصق — اختر الطابعة`);
       setPrintLabels(res.labels);
@@ -101,7 +101,31 @@ export function LabelsPage() {
         ) : error ? (
           <ErrorState error={error} onRetry={reload} />
         ) : !items.length ? (
-          <EmptyState title={tab === 'reprint' ? 'لا توجد طلبات تحتاج إعادة طباعة' : tab === 'printed' ? 'لم تُطبع أي بوليصة بعد' : 'كل الطلبات مطبوعة'} />
+          <EmptyState title={swaps ? 'مفيش استبدال مستني طباعة' : tab === 'reprint' ? 'لا توجد طلبات تحتاج إعادة طباعة' : tab === 'printed' ? 'لم تُطبع أي بوليصة بعد' : 'كل الطلبات مطبوعة'} />
+        ) : swaps ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="تحديد الكل" /></th>
+                  <th>الطلب</th><th>النوع</th><th>العميل</th><th>الأحذية</th><th>الفلوس عند الباب</th><th>المندوب</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((x) => (
+                  <tr key={x._id} className={selected.has(x._id) ? 'is-selected' : ''}>
+                    <td><input type="checkbox" checked={selected.has(x._id)} onChange={() => toggle(x._id)} aria-label={`تحديد ${orderNumber(x.order)}`} /></td>
+                    <td className="mono"><Link className="link" to={`/admin/exchanges/${x._id}`}>{orderNumber(x.order)}</Link></td>
+                    <td>{KIND_LABELS[x.kind]}</td>
+                    <td>{x.order?.customer?.name}</td>
+                    <td><PairLines pairs={x.pairs} /></td>
+                    <td>{courierMoney(x.amount)}</td>
+                    <td>{x.courier?.name || <span className="muted">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <div className="table-wrap">
             <table className="table">

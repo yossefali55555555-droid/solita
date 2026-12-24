@@ -2,6 +2,7 @@ import { paginated, paginationParams } from '../utils/pagination.js';
 import * as delivery from '../services/deliveryService.js';
 import * as cash from '../services/cashService.js';
 import * as labels from '../services/labelService.js';
+import * as exchanges from '../services/exchangeService.js';
 import { courierPosition } from '../services/courierLedgerService.js';
 import { planPartial } from '../services/partialDeliveryService.js';
 import { uploadOrderPhoto } from '../services/orderPhotoService.js';
@@ -43,13 +44,14 @@ export async function uploadPhoto(req, res) {
 }
 
 export async function cashSummary(req, res) {
-  const [summary, eligible, remittances, position] = await Promise.all([
+  const [summary, eligible, eligibleExchanges, remittances, position] = await Promise.all([
     cash.courierCashSummary(req.user._id),
     cash.listEligibleOrders(req.user._id),
+    cash.listEligibleExchanges(req.user._id),
     cash.listRemittances({ courier: req.user._id }, { skip: 0, limit: 50 }),
     courierPosition(req.user._id), // feature 2: «رصيدي» (fees, collected, weekly history)
   ]);
-  res.json({ summary, eligibleOrders: eligible, remittances: remittances.items, position });
+  res.json({ summary, eligibleOrders: eligible, eligibleExchanges, remittances: remittances.items, position });
 }
 
 export async function declareRemittance(req, res) {
@@ -61,5 +63,24 @@ export async function getRemittance(req, res) {
 }
 
 export async function scanParcel(req, res) {
-  res.json(await labels.courierScan(req.user, req.valid.body.code));
+  const { code } = req.valid.body;
+  const exchange = exchanges.parseExchangeCode(code); // feature 2-3: E / R labels
+  res.json(exchange ? await exchanges.courierScanExchange(req.user, exchange) : await labels.courierScan(req.user, code));
+}
+
+// Feature 2-3: exchanges and returns.
+export async function listExchanges(req, res) {
+  res.json(await exchanges.listCourierExchanges(req.user, req.valid.query));
+}
+
+export async function getExchange(req, res) {
+  res.json({ exchange: await exchanges.getCourierExchange(req.user, req.valid.params.id) });
+}
+
+export async function startExchange(req, res) {
+  res.json({ exchange: await exchanges.startExchange(req.user, req.valid.params.id) });
+}
+
+export async function reportExchange(req, res) {
+  res.status(201).json(await exchanges.reportExchange(req.user, req.valid.params.id, req.valid.body));
 }

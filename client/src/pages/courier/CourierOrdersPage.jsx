@@ -3,6 +3,8 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States.js
 import { DeliveryStatusBadge, DemoBadge } from '../../components/StatusBadges.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
+import { ExchangeKindBadge, ExchangeStatusBadge } from '../../features/exchanges/ExchangeBits.jsx';
+import { courierMoney } from '../../features/exchanges/exchangeUi.js';
 import { formatMoney, orderNumber } from '../../utils/format.js';
 
 const TABS = [
@@ -14,7 +16,11 @@ const TABS = [
 export function CourierOrdersPage() {
   const [params, setParams] = useSearchParams();
   const scope = params.get('scope') || 'active';
-  const { data, error, loading, reload } = useAsync(() => api.get('/courier/orders', { scope }), [scope]);
+  const { data, error, loading, reload } = useAsync(async () => {
+    const [orders, exchanges] = await Promise.all([api.get('/courier/orders', { scope }), api.get('/courier/exchanges', { scope })]);
+    const add = (key) => (orders.counts?.[key] || 0) + (exchanges.counts?.[key] || 0);
+    return { ...orders, exchanges: exchanges.items, counts: { ...orders.counts, active: add('active'), review: add('review'), completed: add('completed') } };
+  }, [scope]);
 
   return (
     <>
@@ -38,13 +44,33 @@ export function CourierOrdersPage() {
         <LoadingState />
       ) : error ? (
         <ErrorState error={error} onRetry={reload} />
-      ) : !data.items.length ? (
+      ) : !data.items.length && !data.exchanges.length ? (
         <EmptyState
           title={scope === 'active' ? 'لا توجد طلبات للتوصيل حالياً' : 'لا توجد طلبات'}
           description={scope === 'active' ? 'سيظهر هنا أي طلب يعيّنه لك المشرف.' : undefined}
         />
       ) : (
         <ul className="order-cards">
+          {data.exchanges.map((x) => (
+            <li key={x._id}>
+              <Link to={`/courier/exchanges/${x._id}`} className="order-card order-card--exchange">
+                <div className="order-card__top">
+                  <span className="mono order-card__id">{orderNumber(x.order)}</span>
+                  <span className="badge-stack">
+                    <ExchangeKindBadge kind={x.kind} />
+                    <ExchangeStatusBadge status={x.status} />
+                  </span>
+                </div>
+                <div className="order-card__name">{x.order?.customer?.name}</div>
+                <div className="order-card__addr">
+                  {x.order?.customer?.government} — {x.order?.customer?.address}
+                </div>
+                <div className="order-card__bottom">
+                  <strong className={x.amount < 0 ? 'text-danger' : ''}>{courierMoney(x.amount)}</strong>
+                </div>
+              </Link>
+            </li>
+          ))}
           {data.items.map((o) => (
             <li key={o._id}>
               <Link to={`/courier/orders/${o._id}`} className="order-card">

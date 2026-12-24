@@ -24,6 +24,7 @@ import { PARTIAL_REASONS } from '../courier/partialDelivery.js';
 import { PrintPortal } from '../../features/labels/LabelSheets.jsx';
 import { OpenTicketLink } from '../../features/tickets/ticketUi.jsx';
 import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButtons.jsx';
+import { OrderExchangesCard } from '../../features/exchanges/OrderExchangesCard.jsx';
 import { trackingUrl } from '../../features/whatsapp/orderMessages.js';
 import { CustomerRecordCard, NotesCard, SessionCard } from '../../features/orders/OrderInsights.jsx';
 
@@ -568,6 +569,8 @@ export function OrderDetailPage() {
           )}
         </Card>
       </div>
+
+      {order.deliveryStatus === 'delivered' && <OrderExchangesCard order={order} canEdit={canEdit} />}
 
       <PageTabs
         label="تفاصيل الطلب"

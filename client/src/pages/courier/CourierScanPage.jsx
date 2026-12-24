@@ -35,7 +35,7 @@ export function CourierScanPage() {
               {latest.order.customer ? ` — ${latest.order.customer}` : ''} · تم مسح {latest.order.parcels.pickedUp} من{' '}
               {latest.order.parcels.total}
               {' · '}
-              <Link className="link" to={`/courier/orders/${latest.order._id}`}>فتح الطلب</Link>
+              <Link className="link" to={latest.order.exchangeId ? `/courier/exchanges/${latest.order.exchangeId}` : `/courier/orders/${latest.order._id}`}>{latest.order.exchangeId ? 'افتح الاستبدال' : 'فتح الطلب'}</Link>
             </div>
           )}
         </div>

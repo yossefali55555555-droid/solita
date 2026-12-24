@@ -106,10 +106,11 @@ export async function flagPartialRefund(order, amount) {
   return true;
 }
 
-async function alertRefund(order, amount, why) {
+/** Email the owner that a customer must get money back. Returns true when it was sent; never throws. */
+export async function sendRefundAlert(order, amount, why) {
   try {
     const to = await adminAlertEmail();
-    if (!to) return;
+    if (!to) return false;
     const origin = getConfig().clientOrigins[0];
     const link = origin ? `\n\nصفحة الطلب: ${origin}/admin/orders/${order._id}` : '';
     const result = await sendMail({
@@ -117,10 +118,15 @@ async function alertRefund(order, amount, why) {
       subject: `مطلوب رد ${egp(amount)} لعميل (طلب ${num(order)})`,
       text: `${why}\n\nالطلب: ${num(order)}\nالمبلغ المطلوب رده: ${egp(amount)}\n\nبعد الرد اضغط «تم الرد» في صفحة الطلب.${link}`,
     });
-    if (result?.ok !== false) await Order.updateOne({ _id: order._id }, { $set: { 'refundDue.alertedAt': new Date() } });
+    return result?.ok !== false;
   } catch (err) {
     logger.warn('Refund alert email failed', { order: String(order._id), error: err.message });
+    return false;
   }
+}
+
+async function alertRefund(order, amount, why) {
+  if (await sendRefundAlert(order, amount, why)) await Order.updateOne({ _id: order._id }, { $set: { 'refundDue.alertedAt': new Date() } });
 }
 
 /** «تم الرد»: the owner sent the money back. */

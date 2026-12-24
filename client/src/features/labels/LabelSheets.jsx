@@ -4,7 +4,34 @@ import { formatDateTime, formatMoney } from '../../utils/format.js';
 import { QrSvg } from './QrSvg.jsx';
 import { SUPPORT_PHONES, labelPages, parcelsWord } from './labelUtils.js';
 
+/** Feature 2-3: E = the new shoe (with what to take back and the money), R = the bag for the old one. */
+function ExchangeStrip({ label, parcel }) {
+  if (parcel.type === 'R') return <div className="lab__swap">كيس رجوع — يوضع فيه الحذاء القديم</div>;
+  return (
+    <div className="lab__swap">
+      استبدال — استلم الحذاء القديم: {parcel.oldContent}
+      {label.parcels.length > 2 && <span className="lab__caption"> (عدد الأحذية في هذا الاستبدال: {label.parcels.length / 2})</span>}
+    </div>
+  );
+}
+
+/** The money is written on one label only, so it is never collected or paid twice. */
+function exchangeAmount({ type, amount }) {
+  if (type === 'R' || amount === null) return { caption: 'المبلغ', money: '—', strip: 'لا يُحصَّل شيء على هذا الملصق' };
+  if (amount > 0) return { caption: 'المبلغ المطلوب تحصيله', money: formatMoney(amount), strip: 'يُحصَّل مرة واحدة فقط' };
+  if (amount < 0) return { caption: 'ادفع للعميل', money: formatMoney(-amount), strip: 'المندوب يدفع للعميل — لا يُحصَّل شيء' };
+  return { caption: 'المبلغ', money: formatMoney(0), strip: 'لا يُحصَّل شيء' };
+}
+
 function Label({ label, parcel }) {
+  const swap = Boolean(label.exchangeId);
+  const pay = swap
+    ? exchangeAmount(parcel)
+    : {
+        caption: 'المبلغ المطلوب تحصيله',
+        money: formatMoney(label.amount),
+        strip: label.prepaid ? 'مدفوع مسبقًا — لا يُحصّل شيء' : `إجمالي الطلب (${parcelsWord(label.total)}) — يُحصّل مرة واحدة فقط`,
+      };
   return (
     <div className="lab">
       <div className="lab__head">
@@ -23,8 +50,8 @@ function Label({ label, parcel }) {
           <span className="lab__number" dir="ltr">{label.number}</span>
         </div>
         <div className="lab__parcel">
-          <span>الطرد</span>
-          <strong>{parcel.n} من {label.total}</strong>
+          <span>{swap ? (parcel.type === 'R' ? 'رجوع' : 'استبدال') : 'الطرد'}</span>
+          <strong dir={swap ? 'ltr' : undefined}>{swap ? parcel.name : `${parcel.n} من ${label.total}`}</strong>
         </div>
       </div>
 
@@ -39,17 +66,14 @@ function Label({ label, parcel }) {
         <div className="lab__address-line">العنوان: {label.address || '—'}</div>
       </div>
 
-      <div className="lab__content">محتوى الطرد: {parcel.content || '—'}</div>
+      {swap && <ExchangeStrip label={label} parcel={parcel} />}
+      <div className="lab__content">{parcel.type === 'R' ? 'الحذاء المُرجَع' : swap ? 'الحذاء الجديد' : 'محتوى الطرد'}: {parcel.content || '—'}</div>
 
       <div className="lab__pay">
         <div className="lab__amount">
-          <span className="lab__caption">المبلغ المطلوب تحصيله</span>
-          <span className="lab__money">{formatMoney(label.amount)}</span>
-          <span className="lab__strip">
-            {label.prepaid
-              ? 'مدفوع مسبقًا — لا يُحصّل شيء'
-              : `إجمالي الطلب (${parcelsWord(label.total)}) — يُحصّل مرة واحدة فقط`}
-          </span>
+          <span className="lab__caption">{pay.caption}</span>
+          <span className="lab__money">{pay.money}</span>
+          <span className="lab__strip">{pay.strip}</span>
         </div>
         <div className="lab__qr">
           <QrSvg text={parcel.code} />

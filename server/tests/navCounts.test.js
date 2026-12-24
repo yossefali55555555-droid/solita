@@ -41,7 +41,11 @@ describe('navigation tab counts', () => {
     expect(res.status).toBe(200);
     expect(Object.keys(res.body.counts).sort()).toEqual(['labels', 'returns']);
 
-    const none = await loginAs(await moderator({ orders: 'view' }));
+    // Feature 2-3: the orders section has a count of its own (exchanges waiting on someone).
+    const orders = await loginAs(await moderator({ orders: 'view' }));
+    expect((await orders.get('/api/admin/nav-counts')).body.counts).toEqual({ exchanges: 0 });
+
+    const none = await loginAs(await moderator({ customers: 'view' }));
     expect((await none.get('/api/admin/nav-counts')).status).toBe(403);
   });
 

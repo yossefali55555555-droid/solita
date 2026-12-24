@@ -43,6 +43,11 @@ function BalanceParts({ parts, balance, courierView }) {
         <dt>{you ? 'في إيدك' : 'في إيده'} <span className="muted small">(اتحصّل من عملاء الدفع عند الاستلام ولسه ما اتسلّمش للإدارة)</span></dt>
         <dd className={parts.inHand > 0 ? 'text-danger' : 'muted'}>{formatMoney(parts.inHand)}</dd>
       </div>
+      {parts.paidToCustomers > 0 && (
+        <p className="muted small">
+          {you ? 'دفعته' : 'دفعه'} للعملاء في الاستبدال: {formatMoney(parts.paidToCustomers)} (متخصمين من اللي {you ? 'في إيدك' : 'في إيده'}).
+        </p>
+      )}
       <div className="row-between">
         <dt>{you ? 'ليك مع الإدارة' : 'ليه معانا'} <span className="muted small">(أجر الزيارات اللي لسه ما اتدفعش)</span></dt>
         <dd className={parts.owed > 0 ? 'text-success' : 'muted'}>{formatMoney(parts.owed)}</dd>
@@ -178,6 +183,7 @@ export function CourierLedgerPanel({ courierId, canVoid }) {
                 <span>
                   <span className="mono">{v.order ? (v.order.easyOrdersShortId ?? v.order.easyOrdersId) : '—'}</span>
                   {' · '}{VISIT_KIND[v.kind] || v.kind}
+                  {v.exchange?.settledAmount ? <span className="small"> · {v.exchange.settledAmount > 0 ? `حصّل ${formatMoney(v.exchange.settledAmount)}` : `دفع للعميل ${formatMoney(-v.exchange.settledAmount)}`}</span> : null}
                   <span className="muted small"> · {formatDateTime(v.at)}</span>
                   {v.order?.isTest && <span className="badge badge--demo"> تجريبي</span>}
                   {v.voidedAt && <span className="text-danger small"> · ملغي ({v.voidReason})</span>}

@@ -1,5 +1,5 @@
 import { NOT_TEST } from '../models/Order.js';
-import { AppSetting, CashRemittance, Expense, Order } from '../models/index.js';
+import { AppSetting, CashRemittance, Exchange, Expense, Order } from '../models/index.js';
 import { EXPENSE_CATEGORIES } from '../constants/statuses.js';
 import { conflict, notFound } from '../utils/errors.js';
 import { recordEvent, userActor } from './auditService.js';
@@ -158,7 +158,7 @@ const NET_TOTAL = { $max: [0, { $add: [{ $ifNull: ['$totalAmount', 0] }, { $redu
 
 export async function getProfitSummary({ from, to } = {}) {
   const resetAt = await getFinanceResetAt();
-  const [salesAgg, returnedCount, expensesAgg, cashAgg] = await Promise.all([
+  const [salesAgg, returnedCount, expensesAgg, cashAgg, exchangeAgg] = await Promise.all([
     Order.aggregate([
       { $match: { ...NOT_TEST, deliveryStatus: 'delivered', ...rangeAfterReset('deliveredAt', { from, to }, resetAt) } },
       {
@@ -181,9 +181,16 @@ export async function getProfitSummary({ from, to } = {}) {
       { $match: { status: { $in: ['received', 'reconciled', 'discrepancy'] }, ...rangeAfterReset('receivedAt', { from, to }, resetAt) } },
       { $group: { _id: null, amount: { $sum: { $ifNull: ['$verifiedAmount', '$handedOverAmount'] } }, count: { $sum: 1 } } },
     ]),
+    // Feature 2-3: exchanges and returns change net sales on the day they are confirmed (return: inspected).
+    Exchange.aggregate([
+      { $match: { ...NOT_TEST, ...rangeAfterReset('salesAt', { from, to }, resetAt), salesEffect: { $ne: 0 } } },
+      { $group: { _id: null, amount: { $sum: '$salesEffect' }, cash: { $sum: '$settledAmount' }, count: { $sum: 1 } } },
+    ]),
   ]);
 
-  const sales = salesAgg[0] || { count: 0, amount: 0, shipping: 0, cod: 0 };
+  const delivered = salesAgg[0] || { count: 0, amount: 0, shipping: 0, cod: 0 };
+  const exchanges = exchangeAgg[0] || { amount: 0, cash: 0, count: 0 };
+  const sales = { ...delivered, amount: delivered.amount + exchanges.amount, cod: delivered.cod + exchanges.cash };
   const byCategory = Object.fromEntries(expensesAgg.map((e) => [e._id, { amount: e.amount, count: e.count }]));
   const expensesTotal = expensesAgg.reduce((acc, e) => acc + e.amount, 0);
   const cashReceived = cashAgg[0]?.amount || 0;
@@ -196,6 +203,7 @@ export async function getProfitSummary({ from, to } = {}) {
       shipping: sales.shipping,
       codAmount: sales.cod,
       returnedOrders: returnedCount,
+      exchanges: { amount: exchanges.amount, count: exchanges.count }, // already inside `amount`
     },
     expenses: {
       total: expensesTotal,

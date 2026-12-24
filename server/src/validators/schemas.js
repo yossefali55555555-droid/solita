@@ -202,8 +202,10 @@ export const getLabelsQuery = z.object({
 export const scanBody = z.strictObject({ code: parcelCodeInput });
 
 // ---------- Cash ----------
+// Feature 2-3: a settlement may hold orders, exchanges or both (at least one; the service checks).
 export const courierDeclareRemittanceBody = z.strictObject({
-  orderIds: z.array(objectId).min(1, 'اختر طلباً واحداً على الأقل').max(200),
+  orderIds: z.array(objectId).max(200),
+  exchangeIds: z.array(objectId).max(200).optional(),
   declaredAmount: moneyInput,
   confirmDifference: z.boolean().optional(),
   notes: trimmed(2000).optional(),
@@ -211,7 +213,8 @@ export const courierDeclareRemittanceBody = z.strictObject({
 
 export const adminCreateRemittanceBody = z.strictObject({
   courierId: objectId,
-  orderIds: z.array(objectId).min(1, 'اختر طلباً واحداً على الأقل').max(200),
+  orderIds: z.array(objectId).max(200),
+  exchangeIds: z.array(objectId).max(200).optional(),
   handedOverAmount: moneyInput,
   notes: trimmed(2000).optional(),
 });

@@ -1,0 +1,105 @@
+import { getConfig } from '../config/env.js';
+import { serviceUnavailable } from '../utils/errors.js';
+import { logger } from '../utils/logger.js';
+import { toMinorOrZero } from '../utils/money.js';
+
+/**
+ * The store's products (name, picture, price, sizes and stock) for choosing a
+ * replacement shoe. Read from the same public EasyOrders API the storefront
+ * itself uses: no key, read only. Only the fields below are kept; the cost
+ * price that API also returns never leaves this file.
+ */
+
+const URL_BASE = 'https://api.easy-orders.net/api/v1/products';
+const FIELDS = 'id,name,thumb,price,sale_price,quantity,track_stock,disable_orders_for_no_stock,hidden';
+const JOIN = 'Variations.Props,Variants.VariationProps'; // case-sensitive
+const FRESH_MS = 5 * 60 * 1000;
+const STALE_MS = 6 * 60 * 60 * 1000; // after a failed read, an older list may still be shown (never used to price)
+const TIMEOUT_MS = 8000;
+const MAX_PAGES = 5;
+
+let source = null; // test hook: async () => raw products
+let cache = null; // { at, products }
+
+export function setCatalogSource(fn) {
+  source = fn;
+  cache = null;
+}
+
+const sizeOf = (variant) => {
+  const props = Array.isArray(variant.variation_props) ? variant.variation_props : [];
+  const size = props.find((p) => /size|مقاس/i.test(p?.variation || ''));
+  return String(size?.variation_prop || props.map((p) => p?.variation_prop).filter(Boolean).join(' / ')).slice(0, 100);
+};
+
+function priceOf(row, fallback) {
+  const price = toMinorOrZero(row?.price) || fallback?.price || 0;
+  const sale = toMinorOrZero(row?.sale_price) || (toMinorOrZero(row?.price) ? 0 : fallback?.sale || 0);
+  return sale > 0 && sale < price ? sale : price;
+}
+
+export function normalizeProduct(p) {
+  if (!p?.id || !p?.name || p.hidden === true) return null;
+  const strict = p.track_stock === true && p.disable_orders_for_no_stock === true;
+  const available = (q) => !strict || Number(q) > 0;
+  const base = { price: toMinorOrZero(p.price), sale: toMinorOrZero(p.sale_price) };
+  const variants = Array.isArray(p.variants) ? p.variants.filter((v) => v?.id) : [];
+  const thumb = typeof p.thumb === 'string' && /^https:\/\//.test(p.thumb) ? p.thumb : '';
+  return {
+    id: String(p.id),
+    name: String(p.name).slice(0, 300),
+    image: thumb,
+    price: priceOf(p),
+    available: variants.length ? variants.some((v) => available(v.quantity)) : available(p.quantity),
+    sizes: variants.map((v) => ({ variantId: String(v.id), size: sizeOf(v), price: priceOf(v, base), available: available(v.quantity) })),
+  };
+}
+
+function demoProducts() {
+  const sizes = (price, out = []) =>
+    [40, 41, 42, 43, 44].map((s) => ({ id: `demo-variant-${price}-${s}`, price, quantity: out.includes(s) ? 0 : 5, variation_props: [{ variation: 'المقاس', variation_prop: String(s) }] }));
+  const row = (i, name, price, out) => ({ id: `demo-product-${i}`, name, price, track_stock: true, disable_orders_for_no_stock: true, variants: sizes(price, out) });
+  return [row(0, 'حذاء جلد كلاسيك (تجريبي)', 1250, [44]), row(1, 'صندل صيفي (تجريبي)', 650), row(2, 'سنيكرز رياضي (تجريبي)', 980)];
+}
+
+async function fetchAll() {
+  const origin = getConfig().storefrontOrigins[0];
+  const out = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const url = `${URL_BASE}?limit=100&page=${page}&sort=position,desc&fields=${FIELDS}&join=${JOIN}`;
+    const res = await fetch(url, { headers: { Accept: 'application/json', Origin: origin, Referer: `${origin}/` }, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json();
+    if (!Array.isArray(body?.data)) throw new Error('unexpected response');
+    out.push(...body.data);
+    if (!body.next_page) break;
+  }
+  return out;
+}
+
+/** Products on sale now. `fresh: true` (when money depends on it) refuses an old list. */
+export async function listProducts({ fresh = false } = {}) {
+  const now = Date.now();
+  if (cache && now - cache.at < FRESH_MS) return cache.products;
+  try {
+    const raw = source ? await source() : getConfig().mockMode ? demoProducts() : await fetchAll();
+    const products = raw.map(normalizeProduct).filter(Boolean);
+    if (!products.length) throw new Error('no products');
+    cache = { at: now, products };
+    return products;
+  } catch (err) {
+    logger.warn('Could not read the store products', { error: err.message });
+    if (!fresh && cache && now - cache.at < STALE_MS) return cache.products;
+    throw serviceUnavailable('تعذر قراءة منتجات الموقع الآن، حاول بعد دقيقة', 'CATALOG_UNAVAILABLE');
+  }
+}
+
+/** One product and size, or null when it is not on the site. */
+export async function findProduct(productId, variantId) {
+  const products = await listProducts({ fresh: true });
+  const product = products.find((p) => p.id === String(productId));
+  if (!product) return null;
+  if (!product.sizes.length) return variantId ? null : { productId: product.id, variantId: '', name: product.name, size: '', price: product.price, available: product.available };
+  const size = product.sizes.find((s) => s.variantId === String(variantId || ''));
+  return size ? { productId: product.id, variantId: size.variantId, name: product.name, size: size.size, price: size.price, available: size.available } : null;
+}

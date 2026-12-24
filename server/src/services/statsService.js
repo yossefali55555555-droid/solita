@@ -6,8 +6,8 @@ import { printQueueCounts } from './labelService.js';
 import { PENDING_RETURNS } from './returnService.js';
 import { cairoDayStart } from './storefrontService.js';
 import { FULL_VIEWER } from './visibilityService.js';
-import { REFUNDS_OPEN } from './orderMoneyService.js';
 import { WRONG_ITEMS_OPEN } from './partialDeliveryService.js';
+import { countRefundsDue, exchangeCounts } from './exchangeService.js';
 
 // Orders cleared from the dashboard are left out of the overview counts.
 const VISIBLE = { dashboardHiddenAt: null, ...NOT_TEST };
@@ -18,7 +18,7 @@ const VISIBLE = { dashboardHiddenAt: null, ...NOT_TEST };
  */
 export async function getOverview(viewer = FULL_VIEWER) {
   const none = Promise.resolve(null);
-  const [byDelivery, unassigned, pendingReviews, syncFailures, webhookFailures, total, cash, refundsDue, wrongItems] = await Promise.all([
+  const [byDelivery, unassigned, pendingReviews, syncFailures, webhookFailures, total, cash, refundsDue, wrongItems, exchanges] = await Promise.all([
     viewer.can('orders') ? Order.aggregate([{ $match: VISIBLE }, { $group: { _id: '$deliveryStatus', n: { $sum: 1 } } }]) : none,
     viewer.can('orders') ? Order.countDocuments({ ...VISIBLE, assignedTo: null, deliveryStatus: { $in: ['new', 'failed'] } }) : none,
     viewer.can('reviews') ? DeliveryReview.countDocuments({ status: 'pending' }) : none,
@@ -26,8 +26,9 @@ export async function getOverview(viewer = FULL_VIEWER) {
     viewer.can('sync') ? WebhookEvent.countDocuments({ status: { $in: ['failed', 'pending_retry'] } }) : none,
     viewer.can('orders') ? Order.countDocuments(VISIBLE) : none,
     viewer.can('cash') ? cashOverview() : none,
-    viewer.can('cash') ? Order.countDocuments(REFUNDS_OPEN) : none, // feature 2: money owed back to customers
+    viewer.can('cash') ? countRefundsDue() : none, // feature 2: money owed back to customers
     viewer.can('warehouse') ? Order.countDocuments(WRONG_ITEMS_OPEN) : none, // feature 2-2: wrong item sent, not checked yet
+    viewer.can('orders') || viewer.can('warehouse') || viewer.can('reviews') ? exchangeCounts() : none, // feature 2-3
   ]);
   const stats = {};
   if (byDelivery) {
@@ -45,7 +46,8 @@ export async function getOverview(viewer = FULL_VIEWER) {
       returned: d.returned || 0,
     };
   }
-  if (pendingReviews !== null) stats.pendingReviews = pendingReviews;
+  if (pendingReviews !== null) stats.pendingReviews = pendingReviews + exchanges.review;
+  if (exchanges) stats.exchanges = { waiting: exchanges.waiting, inspection: exchanges.inspection };
   if (wrongItems !== null) stats.wrongItems = wrongItems;
   if (syncFailures !== null) stats.sync = { failures: syncFailures, webhookFailures };
   if (cash) {
@@ -74,7 +76,7 @@ async function countDeclaredRemittances() {
 
 export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = {}) {
   const none = Promise.resolve(null);
-  const [missedOrders, abandonedCarts, labels, reviews, returns, cashDeclared] = await Promise.all([
+  const [missedOrders, abandonedCarts, labels, reviews, returns, cashDeclared, exchanges] = await Promise.all([
     // Missed orders nobody has contacted or dismissed yet.
     viewer.can('missedOrders') ? MissedOrder.countDocuments({ isTest: false, contactedAt: null, dismissedAt: null }) : none,
     // Abandoned carts of the last 7 days not contacted yet.
@@ -86,12 +88,15 @@ export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = 
     viewer.can('warehouse') ? Order.countDocuments(PENDING_RETURNS) : none,
     // Cash settlements a courier has declared and nobody has received yet (same window as the cash page list).
     viewer.can('cash') ? countDeclaredRemittances() : none,
+    viewer.can('orders') || viewer.can('warehouse') || viewer.can('reviews') ? exchangeCounts() : none,
   ]);
   const counts = {};
   if (missedOrders !== null) counts.missedOrders = missedOrders;
   if (abandonedCarts !== null) counts.abandonedCarts = abandonedCarts;
-  if (labels) counts.labels = labels.pending + labels.reprint;
-  if (reviews !== null) counts.reviews = reviews;
+  if (labels) counts.labels = labels.pending + labels.reprint + exchanges.print;
+  if (reviews !== null) counts.reviews = reviews + exchanges.review;
+  // Feature 2-3: without a courier, not met, or in the warehouse waiting to be checked.
+  if (viewer.can('orders')) counts.exchanges = exchanges.waiting + exchanges.inspection;
   if (returns !== null) counts.returns = returns;
   if (cashDeclared !== null) counts.cashDeclared = cashDeclared;
   return counts;
