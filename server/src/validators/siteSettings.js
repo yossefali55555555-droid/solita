@@ -10,7 +10,7 @@ import { z } from 'zod';
  * edits them. The prefilled WhatsApp messages are kept exactly as the live
  * site writes them.
  *
- * `admin` holds dashboard-only settings and is never sent to the storefront.
+ * `admin` and `exchangeMessages` hold dashboard-only settings and are never sent to the storefront.
  */
 
 const text = (max) => z.string().trim().max(max);
@@ -35,6 +35,28 @@ export const CARD_SPEEDS = ['slow', 'normal', 'fast'];
 export const SUGGESTION_ORDERS = ['random', 'easyorders'];
 
 const feature = z.strictObject({ title: localized(60), text: localized(200) });
+
+/**
+ * Ready-made WhatsApp messages for exchanges and returns (feature 2-4), in formal Arabic.
+ * A section of its own, dashboard only: never part of the public configuration.
+ * Placeholders: {name} {num} {kind} {old} {new} {money} {fee} {refund} {reason} {store}.
+ */
+const HELLO = 'مرحبًا {name}، معك فريق سوليتا.\n';
+export const DEFAULT_EXCHANGE_MESSAGES = Object.freeze({
+  received: `${HELLO}وصلنا طلب {kind} لطلبك رقم {num}، ويراجعه فريقنا الآن. سنتابع معك هنا عبر واتساب.`,
+  photo: `${HELLO}لنكمل مراجعة طلب {kind} لطلبك رقم {num}، نحتاج إلى صور أوضح: صورة للمشكلة إن وُجدت، وصورة لنعل الحذاء، وصورة للعلبة. يمكنك إرسالها هنا.`,
+  details: `${HELLO}نودّ التأكد من بعض التفاصيل في طلب {kind} لطلبك رقم {num}:\n- ما المشكلة التي واجهتك بالتحديد؟\n- هل استُخدم الحذاء خارج المنزل؟`,
+  fee: `${HELLO}بخصوص طلب {kind} لطلبك رقم {num}: يتم دفع قيمة التوصيل، وهي {fee}، لأن السبب ليس المقاس أو عيبًا في الحذاء.\nهل نكمل الطلب؟`,
+  unavailable: `${HELLO}نعتذر، الحذاء أو المقاس الذي اخترته في طلب {kind} لطلبك رقم {num} لم يعد متوفرًا.\nيمكنك اختيار بديل من موقعنا: {store}\nأو تحويل الطلب إلى استرجاع. ما الأنسب لك؟`,
+  approved: `${HELLO}تمت الموافقة على طلب {kind} لطلبك رقم {num}.\n{money}\nسيتواصل معك المندوب لتحديد الموعد. يُرجى تجهيز الحذاء مع علبته.`,
+  appointment: `${HELLO}نودّ تحديد موعد زيارة المندوب بخصوص {kind} لطلبك رقم {num}.\nما اليوم والوقت المناسبان لك من الأحد إلى الخميس؟ ويُرجى تأكيد العنوان.`,
+  missed: `${HELLO}حاول المندوب الوصول إليك بخصوص {kind} لطلبك رقم {num} ولم يتمكن من ذلك.\nما الموعد المناسب لك لزيارة أخرى؟`,
+  transfer: `${HELLO}لنحوّل إليك {refund} الخاصة بطلبك رقم {num}، يُرجى إرسال رقم المحفظة أو عنوان إنستا باي واسم صاحب الحساب.`,
+  refunded: `${HELLO}حوّلنا إليك {refund} الخاصة بطلبك رقم {num}.\nيُرجى تأكيد وصول المبلغ. شكرًا لثقتك في سوليتا.`,
+  refund_refused: `${HELLO}عاينّا الحذاء الخاص بطلبك رقم {num}، ونعتذر لعدم إمكانية رد المبلغ.\nالسبب: {reason}`,
+  rejected: `${HELLO}راجعنا طلب {kind} لطلبك رقم {num}، ونعتذر لعدم إمكانية قبوله.\nالسبب: {reason}`,
+});
+export const exchangeMessagesSchema = z.strictObject(Object.fromEntries(Object.keys(DEFAULT_EXCHANGE_MESSAGES).map((k) => [k, text(1000).min(1, 'النص مطلوب')])));
 
 export const siteSettingsSchema = z.strictObject({
   toggles: z.strictObject({
@@ -91,6 +113,7 @@ export const siteSettingsSchema = z.strictObject({
     couponWhatsappTemplate: text(1500),
     confirmWhatsappTemplate: text(1500),
   }),
+  exchangeMessages: exchangeMessagesSchema,
 });
 
 export const DEFAULT_SITE_SETTINGS = Object.freeze({
@@ -173,6 +196,7 @@ export const DEFAULT_SITE_SETTINGS = Object.freeze({
     confirmWhatsappTemplate:
       'أهلاً {name}، معاك فريق سوليتا.\nوصلنا طلبك رقم {num}:\n{items}\nالإجمالي: {total} شامل الشحن.\n{payment}\nالعنوان: {address}\nممكن تأكدلنا إن البيانات دي صح؟ ولو في أي تعديل ابعتهولنا هنا.\nقيس الكوتش وامشي بيه خطوتين قبل ما تستلمه، لأن راحتك تهمنا وده حقك.',
   },
+  exchangeMessages: DEFAULT_EXCHANGE_MESSAGES,
 });
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -205,5 +229,6 @@ function deepMerge(base, value) {
 export function publicSiteConfig(settings) {
   const rest = { ...settings };
   delete rest.admin;
+  delete rest.exchangeMessages;
   return rest;
 }

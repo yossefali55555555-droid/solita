@@ -21,6 +21,7 @@ import * as ticketCtl from '../controllers/ticketController.js';
 import * as tk from '../validators/tickets.js';
 import * as st from '../validators/staff.js';
 import * as exchangeCtl from '../controllers/exchangeController.js';
+import * as xreq from '../controllers/exchangeRequestController.js';
 import * as ex from '../validators/exchanges.js';
 import { courierActivityLog } from '../services/activityRoutes.js';
 
@@ -166,6 +167,13 @@ export function buildRouter() {
   a.post('/exchanges/:id/inspect', requirePermission('warehouse', 'edit'), validate({ params: idParams, body: ex.inspectExchangeBody }), exchangeCtl.inspect);
   a.post('/exchanges/:id/stock-done', requirePermission('orders', 'edit'), validate({ params: idParams, body: ex.stockTaskBody }), exchangeCtl.stockDone);
   a.post('/exchanges/:id/refund-done', requirePermission('cash', 'edit'), validate({ params: idParams, body: s.refundDoneBody }), exchangeCtl.refundDone);
+  // Feature 2-4: customers' requests from the storefront; answering one = orders, edit level.
+  a.get('/exchange-requests', requirePermission('orders', 'view'), validate({ query: ex.listRequestsQuery }), xreq.list);
+  a.get('/exchange-requests/:id', requirePermission('orders', 'view'), id, xreq.get);
+  a.get('/exchange-requests/:id/photos/:photoId', requirePermission('orders', 'view'), validate({ params: ex.requestPhotoParams }), xreq.photo);
+  a.get('/exchange-requests/:id/preview', requirePermission('orders', 'edit'), validate({ params: idParams, query: ex.requestPreviewQuery }), xreq.preview);
+  a.post('/exchange-requests/:id/approve', requirePermission('orders', 'edit'), validate({ params: idParams, body: ex.approveRequestBody }), xreq.approve);
+  a.post('/exchange-requests/:id/reject', requirePermission('orders', 'edit'), validate({ params: idParams, body: ex.exchangeReasonBody }), xreq.reject);
   a.get('/orders/:id/exchanges', requirePermission('orders', 'view'), id, exchangeCtl.forOrder);
   a.get('/orders/:id/exchange-preview', requirePermission('orders', 'edit'), validate({ params: idParams, query: ex.exchangePreviewQuery }), exchangeCtl.preview);
   a.post('/orders/:id/exchanges', requirePermission('orders', 'edit'), validate({ params: idParams, body: ex.createExchangeBody }), exchangeCtl.create);

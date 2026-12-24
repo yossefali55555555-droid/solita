@@ -142,6 +142,8 @@ const exchangeSchema = new mongoose.Schema(
       at: { type: Date, default: null },
       by: { type: ObjectId, ref: 'User', default: null },
     },
+    /** Feature 2-4: the customer's request it came from, if any. */
+    request: { type: ObjectId, ref: 'ExchangeRequest', default: null },
     createdBy: { type: ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

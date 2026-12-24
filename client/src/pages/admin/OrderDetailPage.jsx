@@ -45,6 +45,7 @@ const CUSTOMER_EMAIL_REASON = {
   mail_not_configured: 'البريد غير مُعدّ',
   duplicate: 'مكرر',
   too_old: 'مرّ عليه يوم',
+  request_missing: 'الطلب غير موجود',
   run_died: 'توقف التشغيل أثناء الإرسال',
 };
 
@@ -144,7 +145,7 @@ const CANCELLABLE = ['new', 'assigned', 'out_for_delivery', 'failed'];
 const STAGE_EDITABLE = ['new', 'assigned'];
 // A cancelled/returned order whose EasyOrders status is one of these reopens at once (nothing is sent).
 const REOPEN_KEEPS_SOURCE = ['confirmed', 'processing', 'waiting_for_pickup'];
-const EMAIL_STATUS_LABELS = { ...SOURCE_STATUS_LABELS, reopened: 'إعادة تفعيل الطلب' };
+const EMAIL_STATUS_LABELS = { ...SOURCE_STATUS_LABELS, reopened: 'إعادة تفعيل الطلب', exchange_received: 'وصلنا طلب الاستبدال أو الاسترجاع', exchange_approved: 'الموافقة على الاستبدال أو الاسترجاع', exchange_rejected: 'رفض الاستبدال أو الاسترجاع' };
 
 /** Stages the admin may pick from the current EasyOrders status (same rules as the server). */
 function stageOptions(order) {

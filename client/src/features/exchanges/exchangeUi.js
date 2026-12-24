@@ -33,6 +33,9 @@ export const STATUS_TONES = {
   open: 'info', out: 'indigo', review: 'warning', returning: 'info', inspection: 'warning',
   done: 'success', failed: 'danger', refused: 'muted', cancelled: 'muted',
 };
+/** Feature 2-4: a request the customer sent from the site. */
+export const REQUEST_STATUS_LABELS = { pending: 'مستني ردك', approved: 'اتوافق عليه', rejected: 'اترفض' };
+export const REQUEST_STATUS_TONES = { pending: 'warning', approved: 'success', rejected: 'danger' };
 export const OUTCOME_LABELS = { done: 'تم', refused: 'العميل رفض' };
 export const CONDITION_LABELS = { good: 'سليم', damaged: 'تالف أو ملبوس' };
 

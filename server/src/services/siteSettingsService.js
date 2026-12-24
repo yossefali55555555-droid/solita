@@ -25,7 +25,7 @@ export async function updateSiteSettings(user, settings) {
   // administrator only: anyone else may save the page only if they are unchanged.
   if (!isAdmin(user)) {
     const current = mergeWithDefaults((await SiteSettings.findOne({ key: KEY }, { settings: 1 }).lean())?.settings);
-    if (canonicalJson(current.admin) !== canonicalJson(settings.admin)) {
+    if (['admin', 'exchangeMessages'].some((k) => canonicalJson(current[k]) !== canonicalJson(settings[k]))) {
       throw forbidden('تعديل نصوص رسائل واتساب الجاهزة متاح للأدمن فقط', 'WHATSAPP_TEMPLATES_ADMIN_ONLY');
     }
   }

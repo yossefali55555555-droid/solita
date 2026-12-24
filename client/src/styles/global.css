@@ -1633,4 +1633,9 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
 }
 .size-chip.is-active { background: var(--brand); color: var(--brand-contrast); border-color: var(--brand); }
 .size-chip:disabled { opacity: 0.45; text-decoration: line-through; cursor: not-allowed; }
+.request-photos { display: flex; flex-wrap: wrap; gap: 12px; }
+.request-photos a { display: block; border-radius: var(--radius-sm); }
+.request-photos img { display: block; inline-size: 200px; block-size: 200px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2, #f4f4f4); }
+@media (max-width: 480px) { .request-photos img { inline-size: calc((100vw - 90px) / 2); block-size: calc((100vw - 90px) / 2); } }
+.requests-filter { margin-block-end: 12px; }
 .order-card--exchange { border-inline-start: 4px solid var(--brand); }

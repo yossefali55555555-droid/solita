@@ -1,4 +1,4 @@
-import { EXCHANGE_FEE_REASONS, EXCHANGE_WINDOW_DAYS, MAX_EXCHANGE_PAIRS, SHIPPING_REFUND_REASONS } from '../constants/exchanges.js';
+import { EXCHANGE_FEE_REASONS, EXCHANGE_WINDOW_DAYS, isCareProduct, MAX_EXCHANGE_PAIRS, SHIPPING_REFUND_REASONS } from '../constants/exchanges.js';
 import { Exchange, Order } from '../models/index.js';
 import { badRequest, notFound, unprocessable } from '../utils/errors.js';
 import { cairoDay } from '../utils/cairoTime.js';
@@ -20,6 +20,7 @@ import { couponKind } from './partialDeliveryService.js';
  *  - a return is refunded by transfer after the inspection. The original
  *    shipping is given back only when the whole order comes back because of a
  *    defect or a wrong item;
+ *  - foam and spray are never exchanged or returned;
  *  - 14 days for size and changed mind, 45 for a defect or a wrong item.
  */
 
@@ -56,6 +57,7 @@ export function heldUnits(order, exchanges, kind) {
       n += 1;
       const parcel = (order.parcels || []).find((p) => p.n === n);
       if (parcel?.returnedAt) continue; // handed back at the door (partial delivery)
+      if (isCareProduct(item)) continue; // still counted above: n is the parcel's number
       const price = Math.max(0, Number(item.price) || 0);
       units.set(`P${n}`, {
         ref: `P${n}`,

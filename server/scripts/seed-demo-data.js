@@ -45,19 +45,22 @@ export async function seedDemoData() {
   for (let i = 1; i <= 12; i += 1) {
     const product = products[i % products.length];
     const qty = (i % 2) + 1;
-    const cost = product.price * qty;
+    const care = i === 9 || i === 11 ? 200 : 0; // a foam that is never exchanged or returned
+    const cost = product.price * qty + care;
     const created = new Date(Date.now() - i * 3600_000);
     const payload = {
       id: `demo-${String(i).padStart(4, '0')}`,
+      short_id: 1000 + i, // with the phone it opens the customer's exchange page
       created_at: created.toISOString(),
       updated_at: created.toISOString(),
       store_id: 'demo-store',
       cost,
-      shipping_cost: 60,
-      total_cost: cost + 60,
+      shipping_cost: 65,
+      total_cost: cost + 65,
       status: i % 5 === 0 ? 'pending' : 'confirmed',
       full_name: `عميل تجريبي ${i}`,
       phone: `0111111${String(1000 + i)}`,
+      email: `customer${i}@example.com`,
       government: governments[i % governments.length],
       address: `عنوان تجريبي رقم ${i}، شارع المثال`,
       payment_method: 'cod',
@@ -70,6 +73,7 @@ export async function seedDemoData() {
           product: { name: product.name, price: product.price, sku: `DEMO-${i % products.length}` },
           variant: { variation_props: [{ variation: 'المقاس', variation_prop: String(38 + (i % 6)) }] },
         },
+        ...(care ? [{ id: `demo-care-${i}`, product_id: 'demo-product-3', price: care, quantity: 1, product: { name: 'فوم تنظيف (تجريبي)', price: care, sku: 'ADDON-DEMO' } }] : []),
       ],
     };
     await upsertOrderFromSource(normalizeEasyOrdersOrder(payload), { via: 'demo_seed', isDemo: true });

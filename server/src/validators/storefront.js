@@ -195,7 +195,7 @@ export const couponDatesBody = z
 
 // Tracking-page cancellation (POST /api/public/order-cancel). The two body shapes are the ones the live
 // site already sends; `sid` and `s` are accepted for compatibility and never trusted (the server re-reads the order).
-const orderUuid = z
+export const orderUuid = z
   .string()
   .trim()
   .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, 'رقم الطلب غير صحيح')

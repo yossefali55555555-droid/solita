@@ -47,7 +47,7 @@ export function TicketStoragePage() {
 
   return (
     <>
-      <PageHeader title="مساحة الصور" subtitle="صور التذاكر وصور العيوب المحفوظة في مخزن فيرسل المجاني" back="/admin/tickets" />
+      <PageHeader title="مساحة الصور" subtitle="صور التذاكر وصور الطلبات المحفوظة في مخزن فيرسل المجاني" back="/admin/tickets" />
       {!data.enabled && (
         <div className="alert alert--warning" role="status">مخزن الصور غير مفعّل بعد، والتذاكر تعمل نصيًا فقط حتى يُضبط المخزن من لوحة فيرسل.</div>
       )}
@@ -56,7 +56,7 @@ export function TicketStoragePage() {
           <div className="meter__bar" style={{ width: `${percent}%` }} />
         </div>
         <p>
-          {bytes(used)} من {bytes(data.limitBytes)} ({percent.toFixed(1)}%) · {data.count} صورة تذاكر · {photos.count} صورة عيوب
+          {bytes(used)} من {bytes(data.limitBytes)} ({percent.toFixed(1)}%) · {data.count} صورة تذاكر · {photos.count} صورة طلبات
         </p>
         <p className="muted">إن امتلأ المخزن توقف الموقع عن قبول صور جديدة فقط (بدون أي رسوم)، وتبقى التذاكر تعمل نصيًا. تُحذف الصور تلقائيًا عند إغلاق التذكرة، وبعد 30 يومًا كحد أقصى.</p>
       </Card>
@@ -81,7 +81,7 @@ export function TicketStoragePage() {
           ))}
         </div>
       </Card>
-      <Card title="صور العيوب (تسليم جزء)">
+      <Card title="صور الطلبات (عيوب التسليم وطلبات الاستبدال والاسترجاع)">
         <p>
           {photos.count} صورة ({bytes(photos.bytes)}). بتتمسح لوحدها بعد 90 يوم.
         </p>

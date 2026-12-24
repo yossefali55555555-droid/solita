@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { EXCHANGE_FAILURE_REASONS, EXCHANGE_KINDS, EXCHANGE_REASONS, EXCHANGE_STATUSES, MAX_EXCHANGE_PAIRS } from '../constants/exchanges.js';
-import { moneyInput, objectId, pageQuery, trimmed } from './common.js';
+import { EXCHANGE_FAILURE_REASONS, EXCHANGE_KINDS, EXCHANGE_REASONS, EXCHANGE_STATUSES, MAX_EXCHANGE_PAIRS, MAX_REQUEST_PHOTOS } from '../constants/exchanges.js';
+import { toAsciiDigits } from '../utils/phone.js';
+import { egyptianMobile, moneyInput, objectId, pageQuery, trimmed } from './common.js';
+import { orderUuid } from './storefront.js';
 
 // Feature 2-3. Bodies are strict; queries are not (Vercel's rewrite adds its own `path` to every /api query).
 
@@ -34,8 +36,9 @@ export const exchangePreviewQuery = z
   .refine(...needsProducts);
 
 const minor = z.number().int().min(-100_000_000).max(100_000_000);
+const shown = z.strictObject({ amount: minor, refundAmount: minor }); // what the screen showed, in piasters
 export const createExchangeBody = z
-  .strictObject({ kind, reason, pairs, note: trimmed(1000).optional(), shown: z.strictObject({ amount: minor, refundAmount: minor }) })
+  .strictObject({ kind, reason, pairs, note: trimmed(1000).optional(), shown })
   .refine(...needsProducts)
   .refine((v) => v.reason !== 'other' || (v.note && v.note.length >= 3), { message: 'اكتب السبب', path: ['note'] });
 
@@ -62,3 +65,38 @@ export const exchangeReportBody = z.strictObject({
   reason: z.enum(EXCHANGE_FAILURE_REASONS).optional(),
   note: trimmed(1000).optional(),
 });
+
+// ---------------------------------------------------------------- feature 2-4: customers' requests (staff side)
+export const listRequestsQuery = z.object({ status: z.enum(['pending', 'answered']).default('pending'), ...pageQuery });
+export const requestPreviewQuery = z.object({ reason });
+export const requestPhotoParams = z.object({ id: objectId, photoId: objectId });
+export const approveRequestBody = z.strictObject({ reason, note: trimmed(1000).optional(), shown });
+
+// ---------------------------------------------------------------- feature 2-4: the storefront (public)
+const pass = z.string().min(20).max(120);
+export const exchangeLookupBody = z.union([
+  z.strictObject({ id: orderUuid }),
+  z.strictObject({
+    number: z
+      .union([z.string().max(20), z.number().int().nonnegative()])
+      .transform((v) => toAsciiDigits(v).replace(/^\s*#?\s*|\s+$/g, ''))
+      .refine((v) => /^\d{1,9}$/.test(v) && Number(v) > 0, 'رقم الطلب غير صحيح')
+      .transform(Number),
+    phone: egyptianMobile,
+  }),
+]);
+export const requestPlanBody = z.strictObject({ pass, kind, reason, pairs }).refine(...needsProducts);
+export const sendRequestBody = z
+  .strictObject({
+    pass,
+    kind,
+    reason,
+    pairs,
+    shown,
+    photos: z.array(objectId).min(1, 'الصور مطلوبة').max(MAX_REQUEST_PHOTOS),
+    email: z.string().trim().toLowerCase().max(254).regex(/^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]{2,}$/, 'البريد الإلكتروني غير صحيح'),
+    phone: egyptianMobile,
+    note: trimmed(500).optional(),
+  })
+  .refine(...needsProducts)
+  .refine((v) => v.reason !== 'other' || (v.note && v.note.length >= 3), { message: 'اكتب السبب', path: ['note'] });

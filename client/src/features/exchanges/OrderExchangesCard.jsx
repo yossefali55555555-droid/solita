@@ -6,7 +6,7 @@ import { useToast } from '../../components/Toast.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDate } from '../../utils/format.js';
-import { ExchangeKindBadge, ExchangeStatusBadge, PairLines } from './ExchangeBits.jsx';
+import { ExchangeKindBadge, ExchangeStatusBadge, PairLines, RequestStatusBadge } from './ExchangeBits.jsx';
 import { NewExchangeModal } from './NewExchangeModal.jsx';
 import { KIND_LABELS, moneySentence } from './exchangeUi.js';
 
@@ -26,10 +26,24 @@ export function OrderExchangesCard({ order, canEdit }) {
         <LoadingState />
       ) : error ? (
         <ErrorState error={error} onRetry={reload} />
-      ) : !data.exchanges.length ? (
+      ) : !data.exchanges.length && !data.requests?.length ? (
         <p className="muted">العميل ما طلبش استبدال ولا استرجاع للطلب ده.</p>
       ) : (
         <ul className="simple-list">
+          {(data.requests || []).map((r) => (
+            <li key={r._id}>
+              <div className="row-between">
+                <span className="badge-stack">
+                  <ExchangeKindBadge kind={r.kind} />
+                  <RequestStatusBadge status={r.status} />
+                  <span className="muted small">طلب من الموقع · {formatDate(r.createdAt)}</span>
+                </span>
+                <Link className={`btn btn--${r.status === 'pending' ? 'primary' : 'secondary'} btn--sm`} to={`/admin/exchanges/requests/${r._id}`}>{r.status === 'pending' ? 'راجعه' : 'افتح'}</Link>
+              </div>
+              <PairLines pairs={r.pairs} />
+              {r.rejectionReason && <p className="small">سبب الرفض: {r.rejectionReason}</p>}
+            </li>
+          ))}
           {data.exchanges.map((x) => (
             <li key={x._id}>
               <div className="row-between">

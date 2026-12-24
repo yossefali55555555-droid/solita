@@ -158,7 +158,10 @@ const SHAPERS = {
     if (!v.can('warehouse')) delete stats.wrongItems; // feature 2-2
     if (stats.exchanges) {
       stats.exchanges = { ...stats.exchanges };
-      if (!v.can('orders')) delete stats.exchanges.waiting; // feature 2-3
+      if (!v.can('orders')) {
+        delete stats.exchanges.waiting; // feature 2-3
+        delete stats.exchanges.requests; // feature 2-4
+      }
       if (!v.can('warehouse') && !v.can('orders')) delete stats.exchanges.inspection;
     }
     const out = { stats };

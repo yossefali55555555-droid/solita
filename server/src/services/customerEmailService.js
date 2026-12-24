@@ -1,4 +1,4 @@
-import { CustomerEmail, Order } from '../models/index.js';
+import { CustomerEmail, Exchange, ExchangeRequest, Order } from '../models/index.js';
 import { CUSTOMER_EMAIL_RETENTION_DAYS } from '../models/CustomerEmail.js';
 import { getConfig } from '../config/env.js';
 import { isDuplicateKeyError } from '../utils/errors.js';
@@ -92,10 +92,15 @@ function trackLink(order) {
 /** Pure: the email for one order and status. Every order value placed in the HTML is escaped. */
 export function buildCustomerEmail(order, status, { test = false } = {}) {
   const m = MSG[status];
-  if (!m) return null;
+  return m ? layout(order, m, { test }) : null;
+}
+
+/** `m.lines` = extra paragraphs (plain text, escaped here). */
+function layout(order, m, { test = false, greetByName = true } = {}) {
   const no = orderNumber(order);
   const link = trackLink(order);
-  const name = String(order.customer?.name || '').trim().slice(0, 80);
+  const lines = (m.lines || []).filter(Boolean);
+  const name = greetByName ? String(order.customer?.name || '').trim().slice(0, 80) : '';
   const subject = `${test ? '[تجربة] ' : ''}${m.subject.replace('{no}', no)}`;
   const hello = name ? `مرحباً ${name}،` : 'مرحباً،';
   const wa = WHATSAPP
@@ -108,12 +113,13 @@ export function buildCustomerEmail(order, status, { test = false } = {}) {
     `<p style="margin:0 0 4px;font-size:15px">${escapeHtml(hello)}</p>` +
     `<h2 style="margin:6px 0 8px;font-size:18px">${m.head}</h2>` +
     `<p style="margin:0 0 6px;font-size:15px">${m.body}</p>` +
+    lines.map((l) => `<p style="margin:0 0 6px;font-size:15px">${escapeHtml(l)}</p>`).join('') +
     `<p style="margin:0 0 18px;font-size:14px;color:#4A5140">رقم الطلب: ${escapeHtml(no)}</p>` +
     `<a href="${escapeHtml(link)}" style="display:inline-block;background:#4A5140;color:#F5F1E8;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">تابع طلبك</a>` +
     wa +
     '<p style="margin:22px 0 0;font-size:12px;color:#8a7f6c">شكراً لثقتكم بسوليتا.</p>' +
     '</div></div>';
-  const text = `${hello}\n${m.head}\n${m.body}\nرقم الطلب: ${no}\nتابع طلبك: ${link}\n\nشكراً لثقتكم بسوليتا.`;
+  const text = `${hello}\n${[m.head, m.body, ...lines].join('\n')}\nرقم الطلب: ${no}\nتابع طلبك: ${link}\n\nشكراً لثقتكم بسوليتا.`;
   return { subject, text, html };
 }
 
@@ -141,6 +147,53 @@ export async function queueCustomerEmail(order, newStatus, { dedupeKey } = {}) {
   }
 }
 
+// ---------------------------------------------------------------- feature 2-4: answers to an exchange request
+
+const egp = (minor) => `${(Math.abs(Number(minor || 0)) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} ج.م`;
+const THE_KIND = { exchange: 'الاستبدال', return: 'الاسترجاع' };
+
+function moneyForCustomer(x) {
+  if (x.kind === 'return') return x.refundAmount > 0 ? `سنحوّل إليكم ${egp(x.refundAmount)} بعد استلام الحذاء ومعاينته، خلال 7 أيام عمل.` : '';
+  if (x.refundAmount > 0) return `سنحوّل إليكم ${egp(x.refundAmount)} فرق السعر بعد إتمام الاستبدال.`;
+  if (x.amount > 0) return `المبلغ المطلوب سداده للمندوب عند الاستبدال: ${egp(x.amount)}.`;
+  if (x.amount < 0) return `سيسلّمكم المندوب ${egp(x.amount)} نقدًا عند الاستبدال.`;
+  return 'لا توجد أي مبالغ مطلوبة منكم.';
+}
+
+/** Pure. event: received | approved | rejected. `money` = the exchange (approved) with its final amounts. */
+export function buildRequestEmail(order, request, event, { test = false, money = null } = {}) {
+  const what = THE_KIND[request.kind];
+  const m = {
+    received: { subject: `وصلنا طلب ${what} لطلبكم رقم {no}`, head: `وصلنا طلب ${what}`, body: 'سيراجع فريقنا طلبكم، وسنتابع معكم عبر واتساب ونرسل الرد على هذا البريد.' },
+    approved: {
+      subject: `تمت الموافقة على طلب ${what} لطلبكم رقم {no}`,
+      head: `تمت الموافقة على طلب ${what}`,
+      body: request.kind === 'return' ? 'سيتواصل معكم المندوب لاستلام الحذاء. يُرجى تجهيزه مع علبته.' : 'سيتواصل معكم المندوب لتسليم الحذاء الجديد واستلام الحذاء الحالي. يُرجى تجهيزه مع علبته.',
+      lines: [money && moneyForCustomer(money)],
+    },
+    rejected: { subject: `بخصوص طلب ${what} لطلبكم رقم {no}`, head: `تعذّر قبول طلب ${what}`, body: 'راجع فريقنا طلبكم، ونعتذر لعدم إمكانية قبوله.', lines: [request.rejectionReason && `السبب: ${request.rejectionReason}`, 'يسعدنا تواصلكم معنا لأي استفسار.'] },
+  }[event];
+  // An address that is not the order's gets no customer name.
+  return m ? layout(order, m, { test, greetByName: !request.emailDiffers }) : null;
+}
+
+/** Queue the answer to a customer's request (once per request and event). Never throws. */
+export async function queueRequestEmail(request, event) {
+  try {
+    if (customerEmailMode() === 'off') return null;
+    return await CustomerEmail.create({
+      order: request.order,
+      request: request._id,
+      status: `exchange_${event}`,
+      dedupeKey: `exchange-request:${request._id}:${event}`,
+      expiresAt: new Date(Date.now() + CUSTOMER_EMAIL_RETENTION_DAYS * DAY_MS),
+    });
+  } catch (err) {
+    if (!isDuplicateKeyError(err)) logger.warn('Exchange request email could not be queued', { error: err.message });
+    return null;
+  }
+}
+
 async function finish(job, set) {
   await CustomerEmail.updateOne({ _id: job._id, state: 'sending' }, { $set: { lockedUntil: null, ...set } });
 }
@@ -156,7 +209,9 @@ async function sendOne(job, mode) {
   if (order.isDemo) return finish(job, { state: 'skipped', reason: 'demo_order' });
   if (mode === 'live' && order.isTest) return finish(job, { state: 'skipped', reason: 'test_order' });
 
-  const customerEmail = String(order.customer?.email || '').trim();
+  const request = job.request ? await ExchangeRequest.findById(job.request).lean() : null;
+  if (job.request && !request) return finish(job, { state: 'skipped', reason: 'request_missing' });
+  const customerEmail = String((request ? request.email : order.customer?.email) || '').trim();
   if (!EMAIL_RE.test(customerEmail)) return finish(job, { state: 'skipped', reason: 'no_email' });
   // Without a unique index (db:init not run yet) a second queue entry could exist: never send it twice.
   const twin = await CustomerEmail.exists({ dedupeKey: job.dedupeKey, _id: { $ne: job._id }, state: { $in: ['sending', 'sent', 'unknown'] } });
@@ -165,7 +220,10 @@ async function sendOne(job, mode) {
   const to = mode === 'live' ? customerEmail : getConfig().customerEmails.testTo || (await adminAlertEmail());
   if (!to) return finish(job, { state: 'skipped', reason: 'no_test_inbox' });
 
-  const mail = buildCustomerEmail(order, job.status, { test: mode !== 'live' });
+  const test = mode !== 'live';
+  const mail = request
+    ? buildRequestEmail(order, request, job.status.replace(/^exchange_/, ''), { test, money: request.exchange ? await Exchange.findById(request.exchange).select('kind amount refundAmount').lean() : null })
+    : buildCustomerEmail(order, job.status, { test });
   if (!mail) return finish(job, { state: 'skipped', reason: 'no_template' });
 
   await bumpCounter('custmail:hour', HOUR_MS);

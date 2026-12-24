@@ -46,7 +46,7 @@ function ReplacementPicker({ unit, pick, products, onPick }) {
   );
 }
 
-function PlanBox({ plan }) {
+export function PlanBox({ plan }) {
   return (
     <div className="alert alert--info">
       <strong>{moneySentence(plan)}</strong>

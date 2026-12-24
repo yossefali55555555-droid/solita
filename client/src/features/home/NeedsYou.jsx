@@ -21,6 +21,7 @@ export function NeedsYou({ stats }) {
     { section: 'warehouse', title: 'اتبعت منتج غلط', hint: 'العميل رجّعه في تسليم جزء، راجع التجهيز', count: wrongItems, to: '/admin/returns#wrong', action: 'راجع' },
     { section: 'cash', title: 'فلوس لازم ترجع لعملاء', hint: 'طلبات مدفوعة أونلاين واتلغت أو رجع منها جزء', count: cash?.refundsDue, to: '/admin/cash?tab=refunds', action: 'شوف' },
     { section: 'warehouse', title: 'مرتجع محتاج معاينة', hint: 'رجع من استبدال أو استرجاع، شوف حالته', count: exchanges?.inspection, to: '/admin/returns#inspection', action: 'عاين' },
+    { section: 'orders', title: 'طلبات استبدال واسترجاع', hint: 'عملاء بعتوها من الموقع ومستنيين رد', count: exchanges?.requests, to: '/admin/exchanges?tab=requests', action: 'رد' },
     { section: 'orders', title: 'استبدال مستني خطوة', hint: 'من غير مندوب، أو المحاولة ماتمتش', count: exchanges?.waiting, to: '/admin/exchanges', action: 'افتح' },
     { section: 'orders', title: 'طلبات من غير مندوب', hint: 'محتاجة تتعيّن', count: orders?.unassigned, to: '/admin/orders?courier=unassigned', action: 'عيّن' },
     { section: 'missedOrders', title: 'مشكلة وقت الطلب', hint: 'عملاء لسه ما اتواصلناش معاهم', count: missed.data?.counts?.open, to: '/admin/missed-orders', action: 'تواصل' },

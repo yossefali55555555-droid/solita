@@ -1,12 +1,14 @@
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import mongoose from 'mongoose';
+import { MAX_REQUEST_PHOTOS } from '../constants/exchanges.js';
 import { BLOB_FREE_BYTES, MAX_IMAGE_BYTES } from '../constants/tickets.js';
 import { OrderPhoto, TicketImage } from '../models/index.js';
 import { AppError, badRequest, notFound, serviceUnavailable, unprocessable } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { recordActivitySafely } from './activityService.js';
 import { IMAGES_UNAVAILABLE, blobConfigured, deleteImages, getImage, putImage } from './blobService.js';
+import { bumpCounter } from './counterService.js';
 import { sniffImage } from './ticketImageService.js';
 
 /**
@@ -14,12 +16,21 @@ import { sniffImage } from './ticketImageService.js';
  * pictures (private Blob store, type read from the bytes, <= 400KB, shown
  * only through the server), kept 90 days (owner, 2026-12-16). Photos never
  * attached to a report are removed after a day.
+ *
+ * Feature 2-4: the photos a customer sends with an exchange request follow
+ * the same rules, with their own limits so strangers can never use up the
+ * room our own staff need.
  */
 export const PHOTO_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const ORPHAN_MS = 24 * 60 * 60 * 1000;
 const MAX_PENDING_PER_ORDER = 3; // uploaded by this courier, not yet in a report
 const MAX_PENDING_PER_COURIER = 10; // across all his orders (unused ones go after a day)
 const MAX_PHOTOS_PER_ORDER = 10;
+// Customers: 3 per request, a few more so a bad photo can be taken again, and 5 requests per order at most.
+const MAX_CUSTOMER_PENDING = MAX_REQUEST_PHOTOS * 2;
+const MAX_CUSTOMER_PER_ORDER = 20;
+const CUSTOMER_PHOTOS_PER_HOUR = 90; // all customers together
+const CUSTOMER_BYTES = BLOB_FREE_BYTES * 0.8;
 const SAFETY_BYTES = BLOB_FREE_BYTES * 0.97;
 
 const expired = (row, now = new Date()) => now - new Date(row.createdAt) > PHOTO_MAX_AGE_MS;
@@ -31,28 +42,62 @@ export async function usedBlobBytes() {
   return a + b;
 }
 
+function checkImage(buffer) {
+  if (!buffer?.length) throw badRequest('لم تصل صورة', 'PHOTO_INVALID');
+  if (buffer.length > MAX_IMAGE_BYTES) throw badRequest('الصورة كبيرة جدًا', 'PHOTO_INVALID');
+  const kind = sniffImage(buffer);
+  if (!kind) throw badRequest('الملف ليس صورة مدعومة (WebP أو JPEG أو PNG)', 'PHOTO_INVALID');
+  return kind;
+}
+
+async function store(order, buffer, kind, owner) {
+  const pathname = `orders/${order._id}/${crypto.randomUUID()}.${kind.ext}`;
+  await putImage(pathname, buffer, kind.type);
+  const row = await OrderPhoto.create({ order: order._id, ...owner, pathname, bytes: buffer.length, contentType: kind.type });
+  return { id: String(row._id), bytes: row.bytes };
+}
+
 /** The courier (already checked to own the order) uploads one photo before sending the report. */
 export async function uploadOrderPhoto(courier, order, buffer) {
   if (!blobConfigured()) throw serviceUnavailable(IMAGES_UNAVAILABLE, 'IMAGES_UNAVAILABLE');
   if (order.deliveryStatus !== 'out_for_delivery') throw unprocessable('الصورة تُرفع أثناء التوصيل فقط');
-  if (!buffer?.length) throw badRequest('لم تصل صورة');
-  if (buffer.length > MAX_IMAGE_BYTES) throw badRequest('الصورة كبيرة جدًا');
-  const kind = sniffImage(buffer);
-  if (!kind) throw badRequest('الملف ليس صورة مدعومة (WebP أو JPEG أو PNG)');
+  const kind = checkImage(buffer);
   const [pending, pendingAll, total, used] = await Promise.all([
     OrderPhoto.countDocuments({ order: order._id, uploader: courier._id, review: null }),
     OrderPhoto.countDocuments({ uploader: courier._id, review: null }),
-    OrderPhoto.countDocuments({ order: order._id }),
+    OrderPhoto.countDocuments({ order: order._id, customer: { $ne: true } }),
     usedBlobBytes(),
   ]);
   if (pending >= MAX_PENDING_PER_ORDER || pendingAll >= MAX_PENDING_PER_COURIER) throw unprocessable('أرسل التقرير بالصورة اللي رفعتها قبل ما ترفع غيرها');
   if (total >= MAX_PHOTOS_PER_ORDER) throw unprocessable('وصل الطلب للحد الأقصى من الصور');
   if (used + buffer.length > SAFETY_BYTES) throw serviceUnavailable(IMAGES_UNAVAILABLE, 'IMAGES_UNAVAILABLE');
-  const pathname = `orders/${order._id}/${crypto.randomUUID()}.${kind.ext}`;
-  await putImage(pathname, buffer, kind.type);
-  const row = await OrderPhoto.create({ order: order._id, uploader: courier._id, pathname, bytes: buffer.length, contentType: kind.type });
-  return { id: String(row._id), bytes: row.bytes };
+  return store(order, buffer, kind, { uploader: courier._id });
 }
+
+/** Feature 2-4: one photo from the customer (his order was already checked), before he sends the request. */
+export async function uploadCustomerPhoto(order, buffer) {
+  if (!blobConfigured()) throw serviceUnavailable(IMAGES_UNAVAILABLE, 'IMAGES_UNAVAILABLE');
+  const kind = checkImage(buffer);
+  const [pending, total, used] = await Promise.all([
+    OrderPhoto.countDocuments({ order: order._id, customer: true, request: null }),
+    OrderPhoto.countDocuments({ order: order._id, customer: true }),
+    usedBlobBytes(),
+  ]);
+  if (pending >= MAX_CUSTOMER_PENDING || total >= MAX_CUSTOMER_PER_ORDER) throw unprocessable('وصل الطلب للحد الأقصى من الصور', 'PHOTO_LIMIT');
+  if (used + buffer.length > CUSTOMER_BYTES) throw serviceUnavailable(IMAGES_UNAVAILABLE, 'IMAGES_UNAVAILABLE');
+  if ((await bumpCounter('xreq:photos', 60 * 60 * 1000)) > CUSTOMER_PHOTOS_PER_HOUR) throw serviceUnavailable(IMAGES_UNAVAILABLE, 'IMAGES_UNAVAILABLE');
+  return store(order, buffer, kind, { customer: true });
+}
+
+/** Every id must be a photo this customer uploaded for this order and has not used yet. */
+export async function checkCustomerPhotos(orderId, ids) {
+  const unique = [...new Set(ids.map(String))];
+  const found = await OrderPhoto.countDocuments({ _id: { $in: unique }, order: orderId, customer: true, request: null });
+  if (!unique.length || found !== unique.length) throw badRequest('الصور غير صالحة أو مستخدمة من قبل', 'PHOTO_INVALID');
+  return unique;
+}
+
+export const attachCustomerPhotos = (ids, requestId) => OrderPhoto.updateMany({ _id: { $in: ids }, customer: true, request: null }, { $set: { request: requestId } });
 
 /** A report may carry one photo: this courier's, on this order, not used by another report. */
 export async function claimPhoto(courier, orderId, photoId) {
@@ -67,11 +112,11 @@ export async function attachPhoto(photoId, reviewId) {
   if (photoId) await OrderPhoto.updateOne({ _id: photoId, review: null }, { $set: { review: reviewId } });
 }
 
-/** Staff with the reviews (or orders) section, through the server only. */
-export async function streamOrderPhoto(photoId, res) {
+/** Staff only, through the server: a courier's photo (reviews section), or with `request` a photo of that customer request (orders section). */
+export async function streamOrderPhoto(photoId, res, { request = null } = {}) {
   if (!mongoose.isValidObjectId(photoId)) throw notFound('الصورة غير موجودة');
   const row = await OrderPhoto.findById(photoId).lean();
-  if (!row || !row.review) throw notFound('الصورة غير موجودة أو حُذفت');
+  if (!row || (request ? String(row.request) !== String(request) : !row.review)) throw notFound('الصورة غير موجودة أو حُذفت');
   if (expired(row)) throw new AppError(410, 'IMAGE_EXPIRED', 'انتهت مدة الاحتفاظ بالصورة (90 يوم) وحُذفت');
   const file = await getImage(row.pathname);
   if (!file) throw notFound('الصورة غير موجودة أو حُذفت');
@@ -129,13 +174,13 @@ export async function sweepOrderPhotos(now = new Date()) {
   const out = { removed: 0, failed: 0 };
   for (const filter of [
     { createdAt: { $lt: new Date(now - PHOTO_MAX_AGE_MS) } },
-    { review: null, createdAt: { $lt: new Date(now - ORPHAN_MS) } },
+    { review: null, request: null, createdAt: { $lt: new Date(now - ORPHAN_MS) } },
   ]) {
     const r = await removeWhere(filter);
     out.removed += r.removed;
     out.failed += r.failed || 0;
   }
-  if (out.removed) await recordActivitySafely({ actor: null, action: 'order.photos_deleted', sentence: `الحذف التلقائي: حُذفت ${out.removed} صور عيوب (أقدم من 90 يوم أو غير مرفقة)` });
+  if (out.removed) await recordActivitySafely({ actor: null, action: 'order.photos_deleted', sentence: `الحذف التلقائي: حُذفت ${out.removed} صور عيوب أو طلبات عملاء (أقدم من 90 يوم أو غير مرفقة)` });
   if (out.failed) logger.warn('Some order photos could not be deleted; the next sweep retries', { failed: out.failed });
   return out;
 }

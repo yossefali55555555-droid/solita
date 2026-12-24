@@ -20,7 +20,18 @@ export function setBlobAdapter(adapter) {
   override = adapter;
 }
 
-export const blobConfigured = () => Boolean(override) || getConfig().blob.configured;
+/** `npm run dev:mock`: pictures stay in this process's memory, nothing is uploaded anywhere. */
+const memory = new Map();
+const memoryAdapter = {
+  put: async (pathname, body, contentType) => void memory.set(pathname, { body, contentType }),
+  get: async (pathname) => {
+    const file = memory.get(pathname);
+    return file ? { stream: new Blob([file.body]).stream(), contentType: file.contentType, size: file.body.length } : null;
+  },
+  del: async (pathnames) => pathnames.forEach((p) => memory.delete(p)),
+};
+
+export const blobConfigured = () => Boolean(override) || getConfig().mockMode || getConfig().blob.configured;
 
 let sdk = null;
 async function vercelBlob() {
@@ -45,7 +56,7 @@ const realAdapter = {
   },
 };
 
-const adapter = () => override || realAdapter;
+const adapter = () => override || (getConfig().mockMode ? memoryAdapter : realAdapter);
 
 function unavailable(err, what) {
   logger.warn(`Blob ${what} failed`, { error: err?.message, name: err?.name });

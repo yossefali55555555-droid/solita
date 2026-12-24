@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AccountInvite, PermissionTemplate, SecurityAlert, Session, StaffActivity, User } from '../src/models/index.js';
 import { sha256 } from '../src/utils/sanitize.js';
+import { getPublicSiteConfig } from '../src/services/siteSettingsService.js';
 import { client, createUser, loginAs, PASSWORD } from './helpers.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -310,6 +311,11 @@ describe('phase 4: ready-made WhatsApp texts', () => {
     expect((await api.patch('/api/admin/wa-templates', texts)).status).toBe(200);
     const read = await mod.get('/api/admin/wa-templates');
     expect(read.body.templates).toEqual(texts);
+    const { exchangeMessages } = read.body; // feature 2-4: kept when an older page saves without them
+    expect(exchangeMessages.received).toMatch(/\{name\}/);
+    expect((await api.patch('/api/admin/wa-templates', { ...texts, exchangeMessages: { ...exchangeMessages, photo: 'صورة أوضح' } })).status).toBe(200);
+    expect((await mod.get('/api/admin/wa-templates')).body.exchangeMessages).toEqual({ ...exchangeMessages, photo: 'صورة أوضح' });
+    expect(JSON.stringify(await getPublicSiteConfig())).not.toMatch(/exchangeMessages|صورة أوضح/);
     const noPhone = await loginAs(await createUser('moderator', { permissions: { sections: { orders: 'view' }, dangerous: [], fields: [] } }));
     expect((await noPhone.get('/api/admin/wa-templates')).status).toBe(403);
     expect((await StaffActivity.findOne({ action: 'settings.whatsapp_texts' }).lean()).severity).toBe('danger');
