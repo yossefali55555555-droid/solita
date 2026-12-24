@@ -84,6 +84,13 @@ describe('partial delivery: courier', () => {
     expect((await courierPosition(courier._id)).balance).toBe(6500 - 105000);
   });
 
+  it('preview works with the `path` parameter the Vercel rewrite adds to every /api query string', async () => {
+    const { order, courierApi } = await setup();
+    const prev = await courierApi.get(`/api/courier/orders/${order._id}/partial-preview?parcels=3&path=courier&path=orders`);
+    expect(prev.status).toBe(200);
+    expect(prev.body.expectedAfter).toBe(105000);
+  });
+
   it('refuses: one-parcel orders, all parcels back, a parcel that is not in the order, «other» without a reason', async () => {
     const { order, code, courierApi } = await setup();
     expect((await report(courierApi, order, { collectedAmount: '0', parcelCode: code(1), partial: { parcels: [1, 2, 3], reason: 'size' } })).body.error?.code).toBe('ALL_PARCELS_RETURNED');

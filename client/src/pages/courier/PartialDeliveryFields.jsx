@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../services/api.js';
 import { compressToWebp } from '../../features/tickets/imageCompress.js';
 import { formatMoney } from '../../utils/format.js';
-import { PARTIAL_REASONS, PHOTO_REASONS, emptyPartial } from './partialDelivery.js';
+import { AMOUNT_PENDING, PARTIAL_REASONS, PHOTO_REASONS, emptyPartial } from './partialDelivery.js';
 
 /**
  * Feature 2-2: «العميل رجّع جزء» inside the delivery form. The courier picks the
@@ -10,7 +10,8 @@ import { PARTIAL_REASONS, PHOTO_REASONS, emptyPartial } from './partialDelivery.
  * knows the coupon). A defect or a wrong item needs a photo taken there and then.
  *
  * value = { on, parcels: number[], reason, note, photoId }
- * onAmount(expectedAfter) tells the form the new amount to collect.
+ * onAmount(amount) tells the form what to collect: the new amount, null (the
+ * whole order) or AMOUNT_PENDING (not known yet, so the old amount is never left there).
  */
 
 export function PartialDeliveryFields({ order, value, onChange, onAmount, photosEnabled }) {
@@ -18,6 +19,7 @@ export function PartialDeliveryFields({ order, value, onChange, onAmount, photos
   // The server's answer for one choice of parcels; shown only while that choice is still the current one.
   const [result, setResult] = useState({ key: '', preview: null, error: '' });
   const [photo, setPhoto] = useState({ busy: false, error: '', name: '' });
+  const [attempt, setAttempt] = useState(0); // «حاول تاني»
   const fileRef = useRef(null);
   const key = value.on ? value.parcels.join(',') : '';
   const preview = result.key === key ? result.preview : null;
@@ -36,14 +38,13 @@ export function PartialDeliveryFields({ order, value, onChange, onAmount, photos
       .catch((err) => {
         if (!live) return;
         setResult({ key, preview: null, error: err.message });
-        onAmount(null);
       });
     return () => {
       live = false;
     };
     // onAmount is a state setter from the parent form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, order._id]);
+  }, [key, order._id, attempt]);
 
   if (parcels.length < 2) return null;
   const set = (patch) => {
@@ -51,7 +52,14 @@ export function PartialDeliveryFields({ order, value, onChange, onAmount, photos
     if (!next.on || !next.parcels.length) onAmount(null);
     onChange(next);
   };
-  const toggle = (n) => set({ parcels: value.parcels.includes(n) ? value.parcels.filter((x) => x !== n) : [...value.parcels, n].sort((a, b) => a - b) });
+  const toggle = (n) => {
+    onAmount(AMOUNT_PENDING); // set() puts it back to the whole order when nothing is ticked
+    set({ parcels: value.parcels.includes(n) ? value.parcels.filter((x) => x !== n) : [...value.parcels, n].sort((a, b) => a - b) });
+  };
+  const retry = () => {
+    setResult({ key: '', preview: null, error: '' });
+    setAttempt((a) => a + 1);
+  };
 
   async function takePhoto(file) {
     if (!file) return;
@@ -90,7 +98,13 @@ export function PartialDeliveryFields({ order, value, onChange, onAmount, photos
               </label>
             ))}
           </fieldset>
-          {previewError && <p className="form-error" role="alert">{previewError}</p>}
+          {key && !preview && !previewError && <p className="muted small" role="status">بيحسب المبلغ الجديد…</p>}
+          {previewError && (
+            <p className="form-error" role="alert">
+              المبلغ الجديد ماتحسبش: {previewError}{' '}
+              <button type="button" className="link" onClick={retry}>حاول تاني</button>
+            </p>
+          )}
           {preview && (
             <div className="alert alert--info">
               {preview.prepaid ? (

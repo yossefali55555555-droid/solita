@@ -377,8 +377,9 @@ export const blacklistRemoveBody = z.strictObject({ reason: trimmed(500).min(3, 
 
 // ---------------- Feature 2-2: partial delivery, defect photos ----------------
 const returnedParcelsInput = z.array(z.number().int().min(1).max(200)).min(1, 'اختار الطرود اللي رجعت').max(50);
-// Read-only (GET): «?parcels=3,1».
-export const partialPreviewQuery = z.strictObject({
+// Read-only (GET): «?parcels=3,1». Not strict, like every other query here: on Vercel the
+// «/api/:path*» rewrite adds its own `path` to the query string, and a strict object refuses it.
+export const partialPreviewQuery = z.object({
   parcels: z
     .string()
     .max(200)

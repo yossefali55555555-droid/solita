@@ -11,6 +11,8 @@ export const PARTIAL_REASONS = Object.freeze({
 export const PHOTO_REASONS = Object.freeze(['defect', 'wrong_item']);
 /** The customer's choice: the reviewer may charge the shipping. */
 export const FEE_REASONS = Object.freeze(['changed_mind', 'cant_pay', 'other']);
+/** The new amount is not known yet (being worked out, or the request failed): the form must not be sent. */
+export const AMOUNT_PENDING = 'pending';
 export const emptyPartial = () => ({ on: false, parcels: [], reason: '', note: '', photoId: '' });
 
 /** What the form sends, or an error sentence. */

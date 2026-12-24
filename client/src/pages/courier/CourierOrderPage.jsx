@@ -8,7 +8,7 @@ import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { FAILURE_REASON_LABELS, PAYMENT_STATUS_LABELS, label } from '../../utils/labels.js';
 import { PartialDeliveryFields } from './PartialDeliveryFields.jsx';
-import { emptyPartial, partialPayload } from './partialDelivery.js';
+import { AMOUNT_PENDING, emptyPartial, partialPayload } from './partialDelivery.js';
 import { formatDateTime, formatMoney, isValidMoneyInput, minorToInput, toAsciiDigits, orderNumber } from '../../utils/format.js';
 import { QrScanner } from '../../features/labels/QrScanner.jsx';
 import { orderStatusMessage, whatsappLink } from '../../features/whatsapp/whatsapp.js';
@@ -64,7 +64,7 @@ export function CourierOrderPage() {
   const [parcelCode, setParcelCode] = useState('');
   const [deliver, setDeliver] = useState({ collectedAmount: '', note: '', proofReference: '' });
   const [partial, setPartial] = useState(emptyPartial);
-  const [partialAmount, setPartialAmount] = useState(null); // new amount to collect (feature 2-2)
+  const [partialAmount, setPartialAmount] = useState(null); // new amount to collect (feature 2-2), or AMOUNT_PENDING
   const [formError, setFormError] = useState('');
   const [submittedMessage, setSubmittedMessage] = useState('');
 
@@ -105,6 +105,7 @@ export function CourierOrderPage() {
     const amount = deliver.collectedAmount.trim();
     const part = partialPayload(partial);
     if (part.error) return setFormError(part.error);
+    if (part.partial && partialAmount === AMOUNT_PENDING) return setFormError('استنى لحد ما المبلغ الجديد يتحسب');
     const due = part.partial && partialAmount !== null ? partialAmount : expected;
     if (due > 0 && !isValidMoneyInput(amount)) return setFormError('أدخل المبلغ الذي حصّلته من العميل');
     try {
@@ -355,7 +356,7 @@ export function CourierOrderPage() {
             photosEnabled={data.photosEnabled}
             onAmount={(v) => {
               setPartialAmount(v);
-              setDeliver((d) => ({ ...d, collectedAmount: minorToInput(v ?? expected) }));
+              setDeliver((d) => ({ ...d, collectedAmount: v === AMOUNT_PENDING ? '' : minorToInput(v ?? expected) }));
             }}
           />
         )}
