@@ -424,11 +424,13 @@
      «المزيد». So the order goes into that list, and a resize makes the theme build the bar again. */
   function sort(nav) {
     var cfg = window.__solCfgAll, want = cfg && cfg.headerTabs; if (!want || !want.length) return;
-    var items = nav.__abOriginalItems || [].slice.call(nav.children);
+    var own = nav.__abOriginalItems, all = own || [].slice.call(nav.children);
+    /* the theme counts our moving pill as an item, which would push the fifth link under «المزيد» */
+    var items = own ? all.filter(function (n) { return !n.classList.contains('sr-navpill'); }) : all;
     var place = function (n) { if (n.tagName !== 'A') return -1; var i = want.indexOf(path(n)); return i < 0 ? want.length : i; };
     var next = items.map(function (n, i) { return [n, place(n), i]; }).sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; }).map(function (n) { return n[0]; });
-    if (next.every(function (n, i) { return n === items[i]; })) return;
-    if (nav.__abOriginalItems) { nav.__abOriginalItems = next; dispatchEvent(new Event('resize')); }
+    if (next.length === all.length && next.every(function (n, i) { return n === all[i]; })) return;
+    if (own) { nav.__abOriginalItems = next; dispatchEvent(new Event('resize')); }
     else next.forEach(function (n) { nav.appendChild(n); });
   }
   addEventListener('click', function (e) {
