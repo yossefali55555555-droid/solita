@@ -78,6 +78,11 @@ export function confirmationMessage(order, template) {
   );
 }
 
+/** The customer's rating link after the delivery (feature 3). Placeholders: {name} (first name), {num}, {link}. */
+export function ratingMessage(order, link, template) {
+  return tidy(template.replaceAll('{name}', firstName(order)).replaceAll('{num}', orderNumber(order)).replaceAll('{link}', link));
+}
+
 /** dd/mm/yyyy on the Cairo calendar. */
 export function cairoDate(value) {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));

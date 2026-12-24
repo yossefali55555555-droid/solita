@@ -1661,3 +1661,23 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
 @media (max-width: 480px) { .request-photos img { inline-size: calc((100vw - 90px) / 2); block-size: calc((100vw - 90px) / 2); } }
 .requests-filter { margin-block-end: 12px; }
 .order-card--exchange { border-inline-start: 4px solid var(--brand); }
+
+/* ---------- Ratings (feature 3) ---------- */
+.stars-pick { display: flex; justify-content: center; gap: 4px; margin-block: 8px; }
+.stars-pick button { inline-size: 52px; block-size: 52px; padding: 0; border: 0; background: none; color: var(--border-strong); font-size: 38px; line-height: 1; cursor: pointer; }
+.stars-pick button.is-on { color: #b9862b; }
+.chips-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px 14px; }
+.chips-pick button { min-block-size: 44px; padding: 6px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.chips-pick button.is-on { background: var(--brand); border-color: var(--brand); color: var(--brand-contrast); }
+.rating-question { margin-block: 12px 4px; font-weight: 700; }
+.rating-reminder { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-block-end: 14px; padding: 12px 14px; border-radius: var(--radius); background: var(--warning-bg); color: var(--warning); font-weight: 600; }
+.rating-note { margin: 4px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.rating-sides { align-items: start; }
+.badge-row--list { list-style: none; margin: 0 0 12px; padding: 0; }
+.spread-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+.spread__row { display: grid; grid-template-columns: 9em 1fr auto; align-items: center; gap: 10px; }
+.spread__bar { block-size: 8px; border-radius: 99px; background: var(--neutral-bg); overflow: hidden; }
+.spread__fill { display: block; block-size: 100%; border-radius: 99px; background: var(--success); }
+.spread__fill--warning { background: #d08a1d; }
+.spread__fill--danger { background: var(--danger); }
+.spread__value { white-space: nowrap; font-size: 0.85rem; }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { Button, ConfirmDialog, Field, Modal } from '../../components/ui.jsx';
 import { ErrorState, LoadingState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
@@ -126,12 +126,14 @@ export function CourierExchangePage() {
   const { data, error, loading, reload } = useAsync(() => api.get(`/courier/exchanges/${id}`), [id]);
   const [starting, setStarting] = useState(false);
   const [outcome, setOutcome] = useState('');
+  const { askRating } = useOutletContext() || {};
   const [start, busy] = useAction(async () => {
     try {
       await api.post(`/courier/exchanges/${id}/start`);
       toast.success('يلا بالسلامة');
     } catch (err) {
       toast.error(err.message);
+      if (err.code === 'RATING_PENDING') askRating?.();
     }
     setStarting(false);
     reload({ silent: true });
@@ -167,6 +169,8 @@ export function CourierExchangePage() {
           <div className="small">صلّح التقرير وابعته تاني. مش محتاج تمسح حاجة تاني.</div>
         </div>
       )}
+
+      {x.tip && <div className="alert alert--info"><strong>نصيحة لهذه الزيارة:</strong> {x.tip}</div>}
 
       <section className="panel">
         <h2 className="panel__title">الفلوس</h2>
@@ -249,6 +253,7 @@ export function CourierExchangePage() {
             setOutcome('');
             toast.success(res.visitFee ? `اتسجل (+${formatMoney(res.visitFee)} أجر زيارة)` : 'اتسجل');
             reload({ silent: true });
+            askRating?.();
           }}
         />
       )}

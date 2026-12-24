@@ -25,7 +25,7 @@ export const NAV_SECTIONS = [
       { label: 'استبدال واسترجاع', count: 'exchanges', pages: [{ to: '/admin/exchanges', section: 'orders' }] },
     ],
   },
-  { key: 'couriers', label: 'المناديب', tabs: [{ label: 'المناديب', pages: [{ to: '/admin/couriers', section: 'couriers' }] }] },
+  { key: 'couriers', label: 'المناديب', tabs: [{ label: 'المناديب', pages: [{ to: '/admin/couriers', section: 'couriers' }] }, { label: 'التقييمات', pages: [{ to: '/admin/ratings', section: 'couriers' }] }] },
   {
     key: 'customers',
     label: 'العملاء',

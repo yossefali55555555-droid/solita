@@ -6,6 +6,7 @@ import * as exchanges from '../services/exchangeService.js';
 import { courierPosition } from '../services/courierLedgerService.js';
 import { planPartial } from '../services/partialDeliveryService.js';
 import { uploadOrderPhoto } from '../services/orderPhotoService.js';
+import * as scores from '../services/customerScoreService.js';
 
 // All handlers use req.user (from the session) as the courier identity.
 
@@ -41,6 +42,17 @@ export async function partialPreview(req, res) {
 export async function uploadPhoto(req, res) {
   const order = await delivery.findOwnedOrder(req.user, req.valid.params.id);
   res.status(201).json(await uploadOrderPhoto(req.user, order, Buffer.isBuffer(req.body) ? req.body : null));
+}
+
+// Feature 3: the rating he still owes, and one piece of advice. Never a rating, a reason or a number.
+export async function ratingState(req, res) {
+  const [pending, tip] = await Promise.all([scores.pendingScore(req.user), scores.courierTip(req.user._id)]);
+  res.json({ pending, tip });
+}
+
+export async function rateCustomer(req, res) {
+  await scores.submitScore(req.user, req.valid.params.id, req.valid.body);
+  res.status(201).json({ ok: true });
 }
 
 export async function cashSummary(req, res) {

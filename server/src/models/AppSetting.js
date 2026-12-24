@@ -26,6 +26,9 @@ const appSettingSchema = new mongoose.Schema(
     ledgerStartAt: { type: Date, default: null },
     // key "courier_weeks": the end of the last courier week the background job closed.
     lastWeekEnd: { type: Date, default: null },
+    // key "ratings" (feature 3): the owner's two switches. Off = only test orders use the feature.
+    customerRatings: { type: Boolean, default: false },
+    courierScores: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

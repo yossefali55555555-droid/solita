@@ -3,6 +3,7 @@ import { Order } from '../models/index.js';
 import { notFound } from '../utils/errors.js';
 import { escapeRegex } from '../utils/sanitize.js';
 import { normalizePhone } from '../utils/phone.js';
+import { scoresOfCustomer } from './ratingService.js';
 import { assertCanSearch, decodeCustomerKey, FULL_VIEWER } from './visibilityService.js';
 
 /**
@@ -118,5 +119,7 @@ export async function getCustomer(key, viewer = FULL_VIEWER) {
     .populate('assignedTo', 'name')
     .lean();
   const { _id, ...rest } = summary;
-  return { customer: { key: _id, ...rest }, orders };
+  // Feature 3: what the couriers said about him, for whoever works on orders.
+  const scores = viewer.can('orders') && !raw.startsWith(NAME_PREFIX) ? await scoresOfCustomer(raw) : [];
+  return { customer: { key: _id, ...rest }, orders, scores };
 }

@@ -310,7 +310,8 @@ describe('phase 4: ready-made WhatsApp texts', () => {
     expect((await mod.patch('/api/admin/wa-templates', texts)).status).toBe(403);
     expect((await api.patch('/api/admin/wa-templates', texts)).status).toBe(200);
     const read = await mod.get('/api/admin/wa-templates');
-    expect(read.body.templates).toEqual(texts);
+    expect(read.body.templates).toEqual({ ...texts, ratingWhatsappTemplate: expect.stringContaining('{link}') }); // feature 3: kept when an older page saves without it
+    expect((await api.patch('/api/admin/wa-templates', { ...texts, ratingWhatsappTemplate: 'من غير رابط' })).status).toBe(400);
     const { exchangeMessages } = read.body; // feature 2-4: kept when an older page saves without them
     expect(exchangeMessages.received).toMatch(/\{name\}/);
     expect((await api.patch('/api/admin/wa-templates', { ...texts, exchangeMessages: { ...exchangeMessages, photo: 'صورة أوضح' } })).status).toBe(200);

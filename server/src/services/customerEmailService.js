@@ -7,6 +7,7 @@ import { SYSTEM_ACTOR, recordEvent } from './auditService.js';
 import { adminAlertEmail } from './alertService.js';
 import { bumpCounter, readCounter } from './counterService.js';
 import { sendMail } from './mailService.js';
+import { markRatingEmailed, ratingLinkForEmail } from './ratingService.js';
 
 /**
  * Customer status emails (phase 1a feature 1; the Apps Script "order-emails"
@@ -90,13 +91,13 @@ function trackLink(order) {
 }
 
 /** Pure: the email for one order and status. Every order value placed in the HTML is escaped. */
-export function buildCustomerEmail(order, status, { test = false } = {}) {
+export function buildCustomerEmail(order, status, { test = false, rateLink = null } = {}) {
   const m = MSG[status];
-  return m ? layout(order, m, { test }) : null;
+  return m ? layout(order, m, { test, rateLink }) : null;
 }
 
-/** `m.lines` = extra paragraphs (plain text, escaped here). */
-function layout(order, m, { test = false, greetByName = true } = {}) {
+/** `m.lines` = extra paragraphs (plain text, escaped here). `rateLink` = the customer's rating page (feature 3). */
+function layout(order, m, { test = false, greetByName = true, rateLink = null } = {}) {
   const no = orderNumber(order);
   const link = trackLink(order);
   const lines = (m.lines || []).filter(Boolean);
@@ -116,10 +117,11 @@ function layout(order, m, { test = false, greetByName = true } = {}) {
     lines.map((l) => `<p style="margin:0 0 6px;font-size:15px">${escapeHtml(l)}</p>`).join('') +
     `<p style="margin:0 0 18px;font-size:14px;color:#4A5140">رقم الطلب: ${escapeHtml(no)}</p>` +
     `<a href="${escapeHtml(link)}" style="display:inline-block;background:#4A5140;color:#F5F1E8;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">تابع طلبك</a>` +
+    (rateLink ? `<p style="margin:14px 0 0"><a href="${escapeHtml(rateLink)}" style="display:inline-block;background:#A65F45;color:#fff;text-decoration:none;padding:12px 26px;border-radius:50px;font-size:15px;font-weight:700">قيّموا تجربتكم</a></p>` : '') +
     wa +
     '<p style="margin:22px 0 0;font-size:12px;color:#8a7f6c">شكراً لثقتكم بسوليتا.</p>' +
     '</div></div>';
-  const text = `${hello}\n${[m.head, m.body, ...lines].join('\n')}\nرقم الطلب: ${no}\nتابع طلبك: ${link}\n\nشكراً لثقتكم بسوليتا.`;
+  const text = `${hello}\n${[m.head, m.body, ...lines].join('\n')}\nرقم الطلب: ${no}\nتابع طلبك: ${link}${rateLink ? `\nقيّموا تجربتكم: ${rateLink}` : ''}\n\nشكراً لثقتكم بسوليتا.`;
   return { subject, text, html };
 }
 
@@ -221,9 +223,10 @@ async function sendOne(job, mode) {
   if (!to) return finish(job, { state: 'skipped', reason: 'no_test_inbox' });
 
   const test = mode !== 'live';
+  const rateLink = !request && job.status === 'delivered' ? await ratingLinkForEmail(order._id) : null;
   const mail = request
     ? buildRequestEmail(order, request, job.status.replace(/^exchange_/, ''), { test, money: request.exchange ? await Exchange.findById(request.exchange).select('kind amount refundAmount').lean() : null })
-    : buildCustomerEmail(order, job.status, { test });
+    : buildCustomerEmail(order, job.status, { test, rateLink });
   if (!mail) return finish(job, { state: 'skipped', reason: 'no_template' });
 
   await bumpCounter('custmail:hour', HOUR_MS);
@@ -231,6 +234,7 @@ async function sendOne(job, mode) {
   const result = await sendMail({ to, ...mail });
   if (result.ok) {
     await finish(job, { state: 'sent', mode, sentAt: new Date(), reason: null });
+    if (rateLink) await markRatingEmailed(order._id, order.isTest);
     await recordEvent({
       order: order._id,
       type: 'customer_email_sent',

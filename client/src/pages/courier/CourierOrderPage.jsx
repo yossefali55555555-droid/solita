@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { Button, ConfirmDialog, Field, Modal } from '../../components/ui.jsx';
 import { ErrorState, LoadingState } from '../../components/States.jsx';
 import { DeliveryStatusBadge, DemoBadge, ReviewStatusBadge, SourceStatusBadge } from '../../components/StatusBadges.jsx';
@@ -56,6 +56,7 @@ export function CourierOrderPage() {
   const { id } = useParams();
   const toast = useToast();
   const { user } = useAuth();
+  const { askRating } = useOutletContext() || {};
   const { data, error, loading, reload } = useAsync(() => api.get(`/courier/orders/${id}`), [id]);
   const [startOpen, setStartOpen] = useState(false);
   const [failOpen, setFailOpen] = useState(false);
@@ -77,6 +78,7 @@ export function CourierOrderPage() {
     } catch (err) {
       setStartOpen(false);
       toast.error(err.message);
+      if (err.code === 'RATING_PENDING') askRating?.();
     }
   });
 
@@ -95,6 +97,7 @@ export function CourierOrderPage() {
       setFailOpen(false);
       setFail({ reason: '', note: '' });
       reload({ silent: true });
+      askRating?.();
     } catch (err) {
       setFormError(err.details?.[0]?.message || err.message);
     }
@@ -119,6 +122,7 @@ export function CourierOrderPage() {
       setDeliverOpen(false);
       setSubmittedMessage(res.message);
       reload({ silent: true });
+      askRating?.();
     } catch (err) {
       setFormError(err.details?.[0]?.message || err.message);
     }
@@ -176,6 +180,8 @@ export function CourierOrderPage() {
           <div className="small">يمكنك إعادة إرسال تأكيد التسليم بعد التأكد، أو تسجيل محاولة فاشلة.</div>
         </div>
       )}
+
+      {data.tip && <div className="alert alert--info"><strong>نصيحة لهذه الزيارة:</strong> {data.tip}</div>}
 
       <section className="panel">
         <h2 className="panel__title">العميل</h2>

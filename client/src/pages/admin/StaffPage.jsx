@@ -388,6 +388,7 @@ const WA_FIELDS = [
   ['cartWhatsappTemplate', 'رسالة السلة المتروكة', '{name} الاسم · {items} المنتجات · {total} الإجمالي'],
   ['couponWhatsappTemplate', 'رسالة الكوبون بعد التسليم', '{name} · {code} الكود · {start} و{end} فترة الصلاحية · {store} رابط المتجر'],
   ['confirmWhatsappTemplate', 'رسالة تأكيد بيانات الطلب', '{name} · {num} رقم الطلب · {items} · {total} · {payment} · {address}'],
+  ['ratingWhatsappTemplate', 'رسالة تقييم التجربة', '{name} · {num} رقم الطلب · {link} رابط التقييم (لازم يكون موجود)'],
 ];
 
 function WhatsAppTextsTab() {

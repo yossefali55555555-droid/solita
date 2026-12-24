@@ -16,11 +16,22 @@ const storefrontPreview = {
   },
 };
 
+// The customer's rating page (public/rate.html) at /rate/<key>, as the rewrite in vercel.json serves it.
+const ratingPage = {
+  name: 'rating-page',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      if (/^\/rate\/[^/]+$/.test(req.url.split('?')[0])) req.url = '/rate.html';
+      next();
+    });
+  },
+};
+
 // In development the API runs on :4000 and is proxied, so the browser sees a
 // single origin (same as production on Vercel, where /api is served by the
 // serverless function on the same domain).
 export default defineConfig({
-  plugins: [react(), storefrontPreview],
+  plugins: [react(), storefrontPreview, ratingPage],
   server: {
     port: 5173,
     proxy: {

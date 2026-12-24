@@ -14,6 +14,8 @@ import { applyApprovedPartial, planPartial } from './partialDeliveryService.js';
 import { PARTIAL_FEE_REASONS, PARTIAL_PHOTO_REASONS } from '../constants/statuses.js';
 import { attachPhoto, claimPhoto } from './orderPhotoService.js';
 import { blobConfigured } from './blobService.js';
+import { MET_FAILURES } from '../constants/ratings.js';
+import { askForScore, assertNothingToRate, visitTip } from './customerScoreService.js';
 
 /**
  * Courier delivery workflow and mandatory supervisor approval.
@@ -115,7 +117,10 @@ export async function getCourierOrder(courier, orderId) {
   const attempts = (order.deliveryAttempts || []).filter((a) => String(a.courier) === String(courier._id));
   // Feature 2: the extra fee the courier quotes after a no-show (double shipping on the next attempt).
   const noShowFee = extraShippingFee(order, await getCourierFees());
-  return { order: { ...order, deliveryAttempts: attempts }, reviews, allowedActions: allowedCourierActions(order), noShowFee, photosEnabled: blobConfigured() };
+  const allowedActions = allowedCourierActions(order);
+  // Feature 3: neutral advice before the visit; it never says the customer was rated.
+  const tip = allowedActions.length ? await visitTip(order._id) : null;
+  return { order: { ...order, deliveryAttempts: attempts }, reviews, allowedActions, noShowFee, photosEnabled: blobConfigured(), tip };
 }
 
 export function allowedCourierActions(order) {
@@ -139,6 +144,7 @@ export async function startDelivery(courier, orderId) {
     throw unprocessable('لا يمكن بدء التوصيل في حالة الطلب الحالية', 'INVALID_TRANSITION');
   }
   assertReadyToStart(order);
+  await assertNothingToRate(courier); // feature 3: he rates the last customer first
   const updated = await Order.findOneAndUpdate(
     { _id: orderId, assignedTo: courier._id, deliveryStatus: order.deliveryStatus },
     { $set: { deliveryStatus: 'out_for_delivery' } },
@@ -180,6 +186,7 @@ export async function reportFailedAttempt(courier, orderId, { reason, note, parc
   if (!['assigned', 'out_for_delivery'].includes(order.deliveryStatus)) {
     throw unprocessable('لا يمكن تسجيل محاولة فاشلة في حالة الطلب الحالية', 'INVALID_TRANSITION');
   }
+  await assertNothingToRate(courier);
   // At the customer's door the courier proves the parcel is in hand.
   const scanned = order.deliveryStatus === 'out_for_delivery' ? assertParcelScan(order, parcelCode) : null;
   const attempt = { courier: courier._id, outcome: 'failed', reason, note, at: new Date() };
@@ -201,6 +208,7 @@ export async function reportFailedAttempt(courier, orderId, { reason, note, parc
   });
   // Feature 2: a failure reported at the door (after start + a parcel scan) is a paid visit.
   const visit = order.deliveryStatus === 'out_for_delivery' ? await recordVisit({ courier, order, kind: 'failed' }) : null;
+  if (order.deliveryStatus === 'out_for_delivery' && MET_FAILURES.includes(reason)) await askForScore({ courier, orderId });
   const blacklisted = reason === 'refused_no_reason' ? await blacklistFromRefusal(order, courier) : false;
   return { order: updated, visitFee: visit?.fee ?? 0, blacklisted };
 }
@@ -214,6 +222,7 @@ export async function submitDeliveryReport(courier, orderId, { collectedAmount, 
   if (order.deliveryStatus !== 'out_for_delivery') {
     throw unprocessable('يجب بدء التوصيل قبل إرسال تأكيد التسليم', 'INVALID_TRANSITION');
   }
+  await assertNothingToRate(courier);
   const scanned = assertParcelScan(order, parcelCode);
   // Feature 2-2: a partial delivery takes the returned parcels' value off what is collected.
   const plan = partial ? await planPartial(order, partial.parcels) : null;
@@ -297,6 +306,8 @@ export async function submitDeliveryReport(courier, orderId, { collectedAmount, 
   });
   if (photo) await attachPhoto(photo, review._id);
   const visit = await recordVisit({ courier, order, kind: plan ? 'partial' : 'delivered' });
+  // Feature 3. Sending a corrected report again is not a new visit: he already rated this customer.
+  if (!(await DeliveryReview.exists({ order: orderId, courier: courier._id, _id: { $ne: review._id } }))) await askForScore({ courier, orderId, at: now });
   return { review, visitFee: visit?.fee ?? 0, message: 'تم إرسال الطلب للمراجعة' };
 }
 

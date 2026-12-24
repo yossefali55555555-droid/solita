@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { DELIVERY_STATUS_AR } from '../constants/activity.js';
-import { BlacklistEntry, CashRemittance, CourierVisit, CouponAssignment, DeliveryReview, Exchange, ExchangeRequest, Expense, Founder, MissedOrder, Order, StorefrontCart, User } from '../models/index.js';
+import { BlacklistEntry, CashRemittance, CourierVisit, CouponAssignment, CustomerScore, DeliveryReview, Exchange, ExchangeRequest, Expense, Founder, MissedOrder, Order, OrderRating, StorefrontCart, User } from '../models/index.js';
 import { SiteSettings } from '../models/index.js';
 import { mergeWithDefaults } from '../validators/siteSettings.js';
 import { parseParcelCode } from './labelService.js';
@@ -261,6 +261,34 @@ const requestRoute = (key, action, text) =>
   });
 requestRoute('POST /exchange-requests/:id/approve', 'order.exchange_request_approved', (what, body, r) => `الموافقة على ${what} (السبب: ${XREASON[body.reason]}${r && r.reason !== body.reason ? `، وكان ${XREASON[r.reason]}` : ''})`);
 requestRoute('POST /exchange-requests/:id/reject', 'order.exchange_request_rejected', (what, body) => withReason(`رفض ${what}`, body.reason));
+// ---------------------------------------------------------------- feature 3: ratings
+on('POST /orders/:id/rating-link', { action: 'order.rating_link_sent', load: loadOrder, describe: ({ pre: p, req }) => ({ sentence: `تجهيز رابط تقييم التجربة لعميل الطلب ${num(p)} على واتساب`, targets: [orderT(p, req)] }) });
+on('PATCH /ratings/settings', {
+  action: 'settings.ratings',
+  severity: 'danger',
+  describe: ({ body }) => {
+    const parts = [['customerRatings', 'تقييم العملاء'], ['courierScores', 'تقييم المندوبين للعملاء']].filter(([k]) => body[k] !== undefined).map(([k, text]) => `${body[k] ? 'تشغيل' : 'إيقاف'} ${text}`);
+    return { sentence: parts.join('، ') || 'حفظ إعدادات التقييم بلا تغيير', targets: [{ type: 'setting', label: 'التقييمات' }], after: body };
+  },
+});
+const CORRECTION = { edit: 'تعديل', void: 'إلغاء', restore: 'إرجاع' };
+const correctionRoute = (key, model, part, action, what) =>
+  on(key, {
+    action,
+    severity: 'danger',
+    load: async (req) => {
+      const r = await pre(model, req.params.id, `order ${part}`);
+      return r ? { stars: r[part]?.stars, order: await pre(Order, r.order, 'easyOrdersShortId easyOrdersId') } : null;
+    },
+    describe: ({ body, pre: p }) => ({
+      sentence: withReason(`${CORRECTION[body.action]} ${what} في الطلب ${num(p?.order)}${body.action === 'edit' ? ` من ${p?.stars ?? '؟'} إلى ${body.stars} من 5` : ` (${p?.stars ?? '؟'} من 5)`}`, body.reason),
+      targets: p?.order ? [orderT(p.order, {})] : [],
+      before: { stars: p?.stars },
+      after: { action: body.action, stars: body.stars },
+    }),
+  });
+correctionRoute('POST /ratings/:id/correct', OrderRating, 'courierPart', 'courier.rating_corrected', 'تقييم العميل للمندوب');
+correctionRoute('POST /customer-scores/:id/correct', CustomerScore, 'score', 'order.customer_score_corrected', 'تقييم المندوب للعميل');
 on('POST /exchanges/print', { action: 'delivery.exchange_labels_printed', describe: ({ body }) => ({ sentence: `طباعة ملصقات ${body.ids?.length ?? 0} استبدال أو استرجاع` }) });
 
 // ---------------------------------------------------------------- sync
@@ -435,6 +463,14 @@ const COURIER = {
       targets: p?.order ? [orderT(p.order, {})] : [],
       after: { outcome: body.outcome, amount: body.amount },
     }),
+  },
+  'POST /ratings/:id': {
+    action: 'delivery.customer_scored',
+    load: async (req) => {
+      const r = await pre(CustomerScore, req.params.id, 'order');
+      return r ? pre(Order, r.order, 'easyOrdersShortId easyOrdersId') : null;
+    },
+    describe: ({ body, pre: p }) => ({ sentence: `تقييم العميل في الطلب ${num(p)}: ${body.stars} من 5`, targets: p ? [orderT(p, {})] : [] }),
   },
   'POST /cash/remittances': { action: 'cash.courier_declared', describe: ({ body }) => ({ sentence: `إعلان تسليم نقدية بمبلغ ${egp(body.declaredAmount)} عن ${body.orderIds?.length ?? 0} طلب`, after: { amount: body.declaredAmount } }) },
 };
