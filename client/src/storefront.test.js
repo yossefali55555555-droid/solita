@@ -164,7 +164,12 @@ describe('the customer exchange page', () => {
     window.addEventListener('resize', rebuilt, { once: true });
     window.__solCfgAll = { headerTabs: ['/pages/my-orders', '/pages/size-guide', '/pages/exchange'] };
     await waitFor(() => expect(rebuilt).toHaveBeenCalled(), { timeout: 2000 });
-    expect(nav.__abOriginalItems.map((n) => n.getAttribute('href'))).toEqual([null, '/pages/my-orders', '/pages/size-guide', '/pages/exchange', '/pages/new']);
+    expect(nav.__abOriginalItems.map((n) => n.getAttribute('href'))).toEqual(['/pages/my-orders', '/pages/size-guide', '/pages/exchange', '/pages/new']); // not the pill, which the theme would count as a link
+    const again = vi.fn();
+    window.addEventListener('resize', again);
+    await new Promise((r) => setTimeout(r, 900));
+    window.removeEventListener('resize', again);
+    expect(again).not.toHaveBeenCalled(); // settled: the bar is not rebuilt on every tick
     delete window.__solCfgAll;
     delete window.solitaOpenOrders;
   });
