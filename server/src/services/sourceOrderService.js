@@ -2,8 +2,9 @@ import { Order } from '../models/index.js';
 import { paymentStatusFromSource } from '../constants/statuses.js';
 import { isDuplicateKeyError } from '../utils/errors.js';
 import { EASYORDERS_ACTOR, recordEvent } from './auditService.js';
-import { notify } from './notificationService.js';
-import { flagReprintIfChanged } from './labelService.js';
+import { closeMatter, stopCourier } from './notificationService.js';
+import { tellNewOrder } from './orderNoticeService.js';
+import { flagReprintIfChanged, orderLabelNumber } from './labelService.js';
 import { convertCartsForOrder } from './storefrontService.js';
 import { flagCouponMisuse } from './couponService.js';
 import { queueCustomerEmail } from './customerEmailService.js';
@@ -171,7 +172,9 @@ export async function upsertOrderFromSource(n, { via = 'webhook', isDemo = false
   // Customer-bound coupons: flag an order that used a code from another phone. Never throws.
   if (order.couponCode) await flagCouponMisuse(order);
 
-  return { order: await Order.findById(order._id), outcome: created ? 'created' : 'updated' };
+  const saved = await Order.findById(order._id);
+  if (created) await tellNewOrder(saved, { via });
+  return { order: saved, outcome: created ? 'created' : 'updated' };
 }
 
 /**
@@ -277,6 +280,8 @@ export async function applySourceStatusChange(
     await queueCustomerEmail(order, newStatus);
   }
 
+  if (newStatus !== 'pending') await closeMatter({ key: `unconfirmed:${order._id}` });
+
   if (cancelled) {
     await recordEvent({
       order: order._id,
@@ -286,8 +291,6 @@ export async function applySourceStatusChange(
       next: { deliveryStatus: 'cancelled' },
       reason: 'تم إلغاء الطلب من EasyOrders',
     });
-    if (order.assignedTo) {
-      await notify(order.assignedTo, 'order_cancelled', 'تم إلغاء أحد طلباتك من المتجر. لا تقم بتسليمه.', order._id);
-    }
+    await stopCourier(order, { cancelled: true, number: orderLabelNumber(order), message: 'تم إلغاء أحد طلباتك من المتجر. لا تقم بتسليمه.' });
   }
 }

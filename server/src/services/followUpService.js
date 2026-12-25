@@ -155,10 +155,10 @@ export async function followUpCounts(user) {
 /** Which of these orders are followed right now by someone other than `user`. */
 export async function ordersOfColleagues(user, orderIds) {
   const orders = await Order.find({ _id: { $in: orderIds }, 'followUp.owner': { $nin: [null, user._id] } })
-    .select('easyOrdersShortId easyOrdersId followUp')
+    .select('easyOrdersShortId easyOrdersId followUp isTest')
     .populate('followUp.owner', 'name status isActive')
     .lean();
   return orders
     .filter((o) => activeStaff(o.followUp?.owner)) // a stopped account follows nothing any more
-    .map((o) => ({ id: String(o._id), number: String(o.easyOrdersShortId ?? o.easyOrdersId), owner: { id: String(o.followUp.owner._id), name: o.followUp.owner.name } }));
+    .map((o) => ({ id: String(o._id), number: String(o.easyOrdersShortId ?? o.easyOrdersId), isTest: Boolean(o.isTest), owner: { id: String(o.followUp.owner._id), name: o.followUp.owner.name } }));
 }

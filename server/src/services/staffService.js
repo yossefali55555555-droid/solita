@@ -12,6 +12,7 @@ import { hashPassword } from './passwordService.js';
 import { raiseAlert } from './alertService.js';
 import { cairoDateTime, recordActivity } from './activityService.js';
 import { finishLogin } from './authService.js';
+import { forgetDevices } from './pushService.js';
 import { deviceLabel } from '../utils/device.js';
 import { PermissionTemplate } from '../models/index.js';
 import { ensureDefaultTemplates } from './templateService.js';
@@ -316,6 +317,7 @@ export async function setStatus(admin, id, status) {
     if (next === 'disabled') {
       await Session.deleteMany({ user: user._id }, opt(session));
       await AccountInvite.deleteMany({ user: user._id }, opt(session));
+      await forgetDevices(user._id, session);
     }
     await recordActivity({
       actor: admin,
@@ -340,6 +342,7 @@ export async function revokeSessions(admin, id, sessionId = null) {
       filter._id = sessionId;
     }
     const res = await Session.deleteMany(filter, opt(session));
+    if (!sessionId) await forgetDevices(user._id, session); // a lost phone must not keep ringing
     await recordActivity({
       actor: admin,
       action: 'account.sessions_revoked',
@@ -367,6 +370,7 @@ export async function resetPassword(admin, id, { newPassword } = {}) {
     user.lockedUntil = undefined;
     await user.save(opt(session));
     await Session.deleteMany({ user: user._id }, opt(session));
+    await forgetDevices(user._id, session);
     await recordActivity({
       actor: admin,
       action: 'auth.staff_password_reset',

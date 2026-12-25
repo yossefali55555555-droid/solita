@@ -27,6 +27,9 @@ async function main() {
     console.warn(`Demo admin:   ${summary.admin.phone}  /  ${summary.password}`);
     console.warn(`Demo courier: ${summary.courier.phone}  /  ${summary.password}`);
     console.warn('=======================================================\n');
+    // What the outside cron does every five minutes in production.
+    const { runNoticeUpkeep } = await import('./services/noticeUpkeepService.js');
+    setInterval(() => runNoticeUpkeep(), 60_000);
   } else {
     // Connect up front so a bad MONGODB_URI shows here, not only on the first login.
     try {

@@ -160,10 +160,10 @@ describe('the customer’s answers', () => {
   it('a bad rating or a note reaches the administrator', async () => {
     const t = await setup();
     expect((await rate(t.order)).status).toBe(201);
-    expect(await Notification.countDocuments({ type: 'rating_received' })).toBe(0);
+    expect(await Notification.countDocuments({ type: { $in: ['rating_received', 'bad_rating'] } })).toBe(0);
     const second = await newOrder(t.courier, t.admin);
     expect((await rate(second, { size: 'small', courier: 1, courierReasons: [] })).status).toBe(201);
-    const rows = await Notification.find({ type: 'rating_received' }).lean();
+    const rows = await Notification.find({ type: 'bad_rating' }).lean();
     expect(rows).toHaveLength(1);
     expect(String(rows[0].user)).toBe(String(t.admin._id));
   });

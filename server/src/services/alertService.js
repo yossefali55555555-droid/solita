@@ -3,6 +3,7 @@ import { ALERT_RETENTION_DAYS } from '../models/SecurityAlert.js';
 import { getConfig } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { sendMail } from './mailService.js';
+import { admins, closeMatter, setNoticeMailer, tell } from './notificationService.js';
 import { claimTicketDigest, releaseTicketDigest, ticketDigestLines } from './ticketDigest.js';
 
 /**
@@ -80,6 +81,7 @@ export async function raiseAlert({ type, message, actor = null, key, severity = 
         lastAt: now,
         expiresAt: new Date(now.getTime() + ALERT_RETENTION_DAYS * DAY_MS),
       });
+      if (severity === 'security') await tell({ users: await admins(), type: 'security', message, key: `security:${alert._id}`, url: '/admin/security' });
     }
     if (severity === 'security' && (!alert.emailedAt || now - alert.emailedAt > EMAIL_THROTTLE_MS)) {
       // Claim the email slot first so concurrent repeats do not all send.
@@ -120,6 +122,15 @@ export async function listAlerts({ limit = 50 } = {}) {
 export function unreadAlertCount() {
   return SecurityAlert.countDocuments({ readAt: null });
 }
+
+/** The administrator opened the security page: its notices leave the bell. */
+export const closeSecurityNotices = () => closeMatter({ type: 'security' });
+
+// None of his devices took a notice that matters: an email instead.
+setNoticeMailer(async (lines) => {
+  const to = await adminAlertEmail();
+  if (to) await sendMail({ to, subject: `تنبيه من نظام سوليتا: ${lines[0].split('.')[0]}`, text: `${lines.join('\n')}\n\nافتح النظام: ${appLink('/admin?bell=1')}\n\nوصلك هذا الإيميل لأن الإشعار لم يصل إلى أي جهاز من أجهزتك.` });
+});
 
 export async function markAlertsRead() {
   await SecurityAlert.updateMany({ readAt: null }, { $set: { readAt: new Date() } });

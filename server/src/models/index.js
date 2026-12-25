@@ -42,6 +42,8 @@ import { CustomerScore } from './CustomerScore.js';
 import { Complaint } from './Complaint.js';
 import { ComplaintMessage } from './ComplaintMessage.js';
 import { OrderTag } from './OrderTag.js';
+import { PushSubscription } from './PushSubscription.js';
+import { NotificationPref } from './NotificationPref.js';
 
 export {
   publicUser,
@@ -89,6 +91,8 @@ export {
   Complaint,
   ComplaintMessage,
   OrderTag,
+  PushSubscription,
+  NotificationPref,
 };
 
 export const allModels = [
@@ -136,4 +140,6 @@ export const allModels = [
   Complaint,
   ComplaintMessage,
   OrderTag,
+  PushSubscription,
+  NotificationPref,
 ];

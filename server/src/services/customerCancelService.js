@@ -7,8 +7,10 @@ import { SYSTEM_ACTOR, recordEvent } from './auditService.js';
 import { adminAlertEmail, raiseAlert } from './alertService.js';
 import { bumpCounter } from './counterService.js';
 import { sendMail } from './mailService.js';
-import { notify } from './notificationService.js';
+import { cancelRequestMatter } from './noticeUpkeepService.js';
+import { admins, closeMatter, notify, tell } from './notificationService.js';
 import { upsertOrderFromSource } from './sourceOrderService.js';
+import { orderLabelNumber } from './labelService.js';
 import { enqueueStatusSync, processOperation } from './syncService.js';
 
 /**
@@ -165,6 +167,8 @@ export async function customerCancelOrder(easyOrdersId) {
     // The order is cancelled here; the queue (or the sync problems page) finishes the EasyOrders side.
     logger.warn('Customer cancel: EasyOrders push not finished', { error: err.message });
   }
+  if (!updated.isTest) await tell({ users: await admins(), type: 'customer_cancelled', data: { number: orderLabelNumber(updated) }, key: `customer_cancelled:${updated._id}:${now.getTime()}`, order: updated._id, url: `/admin/orders/${updated._id}` });
+  await closeMatter({ type: { $in: ['cancel_request', 'order_unconfirmed'] }, order: updated._id });
   await tellAdmin(updated, 'العميل لغى طلبه بنفسه من صفحة التتبع');
   return { ok: true };
 }
@@ -210,6 +214,7 @@ export async function customerCancelRequest(easyOrdersId) {
     actor: SYSTEM_ACTOR,
     metadata: { by: 'customer', sourceStatus: sourceStatus || null },
   });
+  if (!stored.isTest) await tell({ type: 'cancel_request', ...cancelRequestMatter(stored, await admins()) });
   const paid = sourceStatus === 'paid';
   await tellAdmin(stored, paid ? 'طلب إلغاء من العميل (مدفوع أونلاين: محتاج استرداد)' : 'طلب إلغاء من العميل');
   return { ok: true };
@@ -224,6 +229,7 @@ export async function dismissCancelRequest(admin, orderId) {
     { returnDocument: 'after' },
   ).lean();
   if (!updated) return null;
+  await closeMatter({ type: 'cancel_request', order: updated._id });
   await recordEvent({
     order: updated._id,
     type: 'cancel_request_dismissed',

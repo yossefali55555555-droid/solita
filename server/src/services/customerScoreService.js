@@ -1,10 +1,10 @@
-import { AppSetting, CustomerScore, Order, OrderRating, User } from '../models/index.js';
+import { AppSetting, CustomerScore, Order, OrderRating } from '../models/index.js';
 import { BAD_STARS, COURIER_TIPS, TIP_RULES, VISIT_TIPS } from '../constants/ratings.js';
 import { conflict, notFound } from '../utils/errors.js';
 import { cairoDay } from '../utils/cairoTime.js';
 import { logger } from '../utils/logger.js';
 import { orderLabelNumber } from './labelService.js';
-import { notify } from './notificationService.js';
+import { admins, notify, tell } from './notificationService.js';
 import { correctRating } from './ratingCorrectionService.js';
 
 /**
@@ -28,10 +28,12 @@ export async function updateRatingSettings(changes) {
   return getRatingSettings();
 }
 
-/** Tell the administrator that a rating needs his eye. */
-export async function notifyAdmins(message, orderId) {
-  const admins = await User.find({ role: 'admin', isActive: true }).select('_id').lean();
-  await Promise.all(admins.map((a) => notify(a._id, 'rating_received', message.slice(0, 500), orderId)));
+/** Tell the administrator that a rating needs his eye. `stars` = a customer's rating; a bad one rings. */
+export async function notifyAdmins(message, order, { stars, now } = {}) {
+  const users = await admins();
+  if (stars <= BAD_STARS) {
+    await tell({ users, type: 'bad_rating', data: { number: orderLabelNumber(order), stars }, message: message.slice(0, 500), key: `bad_rating:${order._id}`, order: order._id, url: `/admin/orders/${order._id}`, silent: Boolean(order.isTest), now });
+  } else await Promise.all(users.map((a) => notify(a._id, 'rating_received', message.slice(0, 500), order?._id)));
 }
 
 // ---------------------------------------------------------------- the courier
@@ -84,7 +86,7 @@ export async function submitScore(courier, id, { stars, reasons, note }) {
   }
   if (stars <= BAD_STARS || note) {
     const order = await Order.findById(doc.order).select('easyOrdersShortId easyOrdersId').lean();
-    await notifyAdmins(`تقييم من المندوب ${courier.name} للعميل في الطلب رقم ${order ? orderLabelNumber(order) : '؟'}: ${stars} من 5${note ? `. الملاحظة: ${note}` : ''}`, doc.order);
+    await notifyAdmins(`تقييم من المندوب ${courier.name} للعميل في الطلب رقم ${order ? orderLabelNumber(order) : '؟'}: ${stars} من 5${note ? `. الملاحظة: ${note}` : ''}`, order);
   }
 }
 

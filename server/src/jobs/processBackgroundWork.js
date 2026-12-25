@@ -6,6 +6,7 @@ import { sendDueCustomerEmails } from '../services/customerEmailService.js';
 import { closeDueWeeks } from '../services/courierLedgerService.js';
 import { flagPaidCancellations } from '../services/orderMoneyService.js';
 import { runComplaintUpkeep } from '../services/complaintUpkeepService.js';
+import { noticeSyncGap, runNoticeUpkeep } from '../services/noticeUpkeepService.js';
 import { logger } from '../utils/logger.js';
 
 /** Run one stage; a failure is logged and reported, never stops the stages after it. */
@@ -30,6 +31,7 @@ async function stage(name, fn) {
  */
 export async function processBackgroundWork({ timeBudgetMs = 20_000 } = {}) {
   const started = Date.now();
+  await stage('syncGap', () => noticeSyncGap());
   // Pull new orders first: it is the fallback when webhooks do not arrive.
   const poll = await stage('poll', () => pollEasyOrders());
   const webhooks = await stage('webhooks', () => processPendingWebhooks({ timeBudgetMs: Math.floor(timeBudgetMs / 3) }));
@@ -41,8 +43,10 @@ export async function processBackgroundWork({ timeBudgetMs = 20_000 } = {}) {
   const refunds = await stage('refunds', () => flagPaidCancellations());
   // Feature 4: alerts for late complaints; solved ones close after a week.
   const complaints = await stage('complaints', () => runComplaintUpkeep());
+  // Phase 3: what must be done, escalations and reminders, and whatever is due to ring.
+  const notices = await stage('notices', () => runNoticeUpkeep());
   // Customer status emails last: they are queued by the stages above.
   const emailBudget = Math.max(1000, timeBudgetMs - (Date.now() - started));
   const customerEmails = await stage('customerEmails', () => sendDueCustomerEmails({ timeBudgetMs: emailBudget }));
-  return { poll, webhooks, operations, storefront, courierWeeks, refunds, complaints, customerEmails, durationMs: Date.now() - started };
+  return { poll, webhooks, operations, storefront, courierWeeks, refunds, complaints, notices, customerEmails, durationMs: Date.now() - started };
 }

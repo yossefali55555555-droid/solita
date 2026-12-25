@@ -26,15 +26,15 @@ describe('admin navigation', () => {
 
   it('shows a moderator only what the permissions open', () => {
     const nav = visibleNav(moderator({ orders: 'view', warehouse: 'edit' }));
-    expect(keys(nav)).toEqual(['orders', 'tickets']); // tickets are open to every staff member
+    expect(keys(nav)).toEqual(['orders', 'tickets', 'system']); // tickets are open to every staff member
     expect(nav[0].tabs.map((t) => t.label)).toEqual(['كل الطلبات', 'الطباعة', 'المرتجعات', 'استبدال واسترجاع']);
   });
 
   it('opens the first allowed tab and hides empty sections', () => {
     const nav = visibleNav(moderator({ storefront: 'view' }));
-    expect(keys(nav)).toEqual(['orders', 'site', 'tickets']);
+    expect(keys(nav)).toEqual(['orders', 'site', 'tickets', 'system']);
     expect(nav[0].to).toBe('/admin/abandoned-carts');
-    expect(keys(visibleNav(moderator({})))).toEqual(['tickets']); // a moderator with no section still has the tickets
+    expect(keys(visibleNav(moderator({})))).toEqual(['tickets', 'system']); // no section: still the tickets and his own notifications
   });
 
   it('knows where a detail page belongs', () => {

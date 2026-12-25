@@ -65,6 +65,7 @@ export const NAV_SECTIONS = [
     label: 'الأمان والمزامنة',
     utility: true,
     tabs: [
+      { label: 'إشعاراتي', pages: [{ to: '/admin/notifications', staff: true }] },
       { label: 'الأمان والتنبيهات', pages: [{ to: '/admin/security', adminOnly: true }] },
       { label: 'المزامنة مع EasyOrders', pages: [{ to: '/admin/sync', section: 'sync' }] },
       { label: 'علامات الطلبات', pages: [{ to: '/admin/order-tags', adminOnly: true }] },

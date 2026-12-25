@@ -5,6 +5,7 @@ import { recordEvent, userActor, SYSTEM_ACTOR } from './auditService.js';
 import { adminAlertEmail } from './alertService.js';
 import { sendMail } from './mailService.js';
 import { extraShippingFee, getCourierFees } from './courierLedgerService.js';
+import { closeMatter } from './notificationService.js';
 import { flagReprintIfChanged } from './labelService.js';
 import { refreshCodExpectation } from './sourceOrderService.js';
 import { getConfig } from '../config/env.js';
@@ -139,6 +140,7 @@ export async function resolveRefund(admin, orderId, { note }) {
     { $set: { 'refundDue.resolvedAt': new Date(), 'refundDue.resolvedBy': admin._id, 'refundDue.note': note } },
   );
   if (!res.modifiedCount) throw conflict('سُجّل الرد على هذا الطلب بالفعل', 'ALREADY_RESOLVED');
+  await closeMatter({ key: `refund_due:${order._id}` });
   await recordEvent({ order: order._id, type: 'refund_done', actor: userActor(admin), reason: note, metadata: { amount: order.refundDue.amount } });
   return { order: await Order.findById(orderId).lean() };
 }

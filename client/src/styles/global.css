@@ -1833,3 +1833,27 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
 .menu__note { padding: 10px 12px; }
 .menu__notice { display: grid; gap: 2px; border-block-end: 1px solid var(--border); white-space: normal; }
 .menu__notice .is-new { font-weight: 700; }
+
+/* Notifications (phase 3) */
+.menu__must { display: grid; gap: 4px; margin-block-end: 6px; padding: 12px; border-radius: 8px; background: var(--danger-bg); white-space: normal; }
+.btn-row { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.push-strip { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--danger); color: #fff; font-weight: 600; }
+.push-strip__btn { background: #fff; color: var(--danger); }
+.push-steps { display: grid; gap: 8px; margin: 0; padding-inline-start: 22px; }
+.prefs { display: grid; gap: 16px; max-width: 760px; }
+.prefs .page-header { margin-block-end: 0; }
+.pref-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding-block: 12px; border-block-end: 1px solid var(--border); }
+.pref-row:last-child { border-block-end: 0; }
+.pref-row > :first-child { flex: 1 1 220px; }
+.pref-row__hint { display: block; }
+.pref-row__number { width: 120px; }
+.pref-choice { display: flex; gap: 12px; align-items: flex-start; padding-block: 10px; cursor: pointer; }
+.pref-choice input { width: 20px; height: 20px; margin-block-start: 2px; accent-color: var(--brand); }
+.pref-pick { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
+.pref-pick button { min-height: 44px; padding: 4px 14px; border: 0; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.pref-pick button + button { border-inline-start: 1px solid var(--border-strong); }
+.pref-pick button[aria-pressed='true'] { background: var(--brand); color: #fff; }
+.stop-card { margin-block-end: 12px; padding: 16px; border-radius: 12px; background: var(--danger); color: #fff; }
+.stop-card h2 { margin: 0 0 4px; color: inherit; font-size: 1.2rem; }
+.stop-card p { margin: 0 0 12px; }
+.stop-card button { width: 100%; min-height: 52px; border: 0; border-radius: 8px; background: #fff; color: var(--danger); font: inherit; font-weight: 700; cursor: pointer; }

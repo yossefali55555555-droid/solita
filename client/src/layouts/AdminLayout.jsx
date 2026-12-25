@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { usePermissions } from '../features/auth/permissions.js';
-import { COUNTED_SECTIONS, NAV_COUNTS_STALE, locate, phoneNav, sectionCount, tabCount, visibleNav } from '../features/nav/sections.js';
+import { COUNTED_SECTIONS, NAV_COUNTS_STALE, locate, phoneNav, refreshNavCounts, sectionCount, tabCount, visibleNav } from '../features/nav/sections.js';
 import { BellMenu } from '../features/nav/Bell.jsx';
+import { usePushMessages } from '../features/push/push.js';
+import { PushStrip } from '../features/push/PushCard.jsx';
 import { DemoBanner, Logo } from '../components/ui.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { api } from '../services/api.js';
@@ -48,19 +50,20 @@ export function AdminLayout() {
   const { user, logout, mockMode } = useAuth();
   const perms = usePermissions();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   // A menu stays open only on the address it was opened on, so navigating closes it.
   const [menu, setMenu] = useState({ name: null, at: '' });
-  const openMenu = menu.at === pathname ? menu.name : null;
-  const toggle = (name) => setMenu(openMenu === name ? { name: null, at: '' } : { name, at: pathname });
-  const close = () => setMenu({ name: null, at: '' });
+  // A notification about several things opens the bell itself (?bell=1).
+  const openMenu = menu.at === pathname ? menu.name : new URLSearchParams(search).has('bell') ? 'bell' : null;
+  const toggle = (name) => setMenu({ name: openMenu === name ? null : name, at: pathname });
+  const close = () => setMenu({ name: null, at: pathname });
 
   useEffect(() => {
     if (!openMenu) return undefined;
-    const onKey = (e) => e.key === 'Escape' && setMenu({ name: null, at: '' });
+    const onKey = (e) => e.key === 'Escape' && setMenu({ name: null, at: pathname });
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [openMenu]);
+  }, [openMenu, pathname]);
 
   // On a phone the tab row scrolls sideways: bring the open tab into view.
   const subnav = useRef(null);
@@ -85,6 +88,7 @@ export function AdminLayout() {
     window.addEventListener(NAV_COUNTS_STALE, again);
     return () => window.removeEventListener(NAV_COUNTS_STALE, again);
   }, [reloadCounts]);
+  usePushMessages(navigate, refreshNavCounts);
   const counts = { ...(navCounts.data?.counts || {}), tickets: user?.tickets?.unread || 0 };
 
   const alerts = user?.role === 'admin' ? user?.security?.unreadAlerts || 0 : 0;
@@ -157,6 +161,7 @@ export function AdminLayout() {
         )}
       </header>
 
+      {pathname !== '/admin/notifications' && <PushStrip user={user} to="/admin/notifications" />}
       {here.section && here.section.tabs.length > 1 && (
         <nav ref={subnav} className="subnav" aria-label={here.section.label}>
           {here.section.tabs.map((tab) => (
