@@ -4,6 +4,7 @@
   "installCommand": "MONGOMS_DISABLE_POSTINSTALL=1 npm install --include=dev",
   "buildCommand": "npm run build",
   "outputDirectory": "client/dist",
+  "regions": ["arn1"],
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
