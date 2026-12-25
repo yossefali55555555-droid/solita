@@ -12,6 +12,8 @@ import { api } from '../../services/api.js';
 import { DELIVERY_STATUS_LABELS, SOURCE_STATUS_LABELS } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
 import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButtons.jsx';
+import { ChannelBadge } from '../../features/orders/OrderEditBits.jsx';
+import { CHANNELS } from '../../features/orders/orderEdit.js';
 import { TagChip } from '../../features/orders/TagChip.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { CustomerRiskBadge } from '../../features/orders/OrderInsights.jsx';
@@ -19,7 +21,7 @@ import { CustomerRiskBadge } from '../../features/orders/OrderInsights.jsx';
 /** Finished orders need nobody: «محدش مسكها» leaves them out, like the server. */
 const FINISHED = ['delivered', 'cancelled', 'returned'];
 
-const FILTER_KEYS = ['q', 'sourceStatus', 'deliveryStatus', 'courier', 'syncState', 'cleared', 'test', 'unconfirmed', 'couponFlagged', 'follower', 'follow', 'tags', 'from', 'to', 'page'];
+const FILTER_KEYS = ['q', 'sourceStatus', 'deliveryStatus', 'courier', 'syncState', 'cleared', 'test', 'unconfirmed', 'couponFlagged', 'channel', 'editRequest', 'follower', 'follow', 'tags', 'from', 'to', 'page'];
 
 /** One-tap views over the same list; the detailed filters stay below. */
 const QUICK_FILTERS = [
@@ -176,9 +178,10 @@ export function OrdersPage() {
     <>
       <PageHeader
         title="الطلبات"
-        subtitle="طلبات المتجر المستوردة من EasyOrders"
+        subtitle="طلبات الموقع، والطلبات اللي اتكتبت من هنا"
         actions={
           <>
+            {canEdit && perms.field('customerPhone') && <Link className="btn btn--primary" to="/admin/orders/new">طلب جديد</Link>}
             {perms.can('sync', 'edit') && <EasyOrdersSync onChange={() => reload({ silent: true })} />}
             {perms.danger('clearOrders') && <Button variant="danger" onClick={() => setClearOpen(true)}>مسح الطلبات من اللوحة</Button>}
           </>
@@ -222,6 +225,9 @@ export function OrdersPage() {
         <Button variant={filters.couponFlagged ? 'primary' : 'secondary'} onClick={() => setParams({ couponFlagged: 'true' }, { replace: true })}>
           كوبون غير مطابق
         </Button>
+        <Button variant={filters.editRequest ? 'primary' : 'secondary'} onClick={() => setParams({ editRequest: 'true' }, { replace: true })}>
+          طالبين تعديل
+        </Button>
       </div>
       <Card>
         <div className="filters">
@@ -247,6 +253,11 @@ export function OrdersPage() {
             {Object.entries(DELIVERY_STATUS_LABELS).map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}
+          </select>
+          <select className="input" aria-label="المصدر" value={filters.channel} onChange={(e) => update('channel', e.target.value)}>
+            <option value="">كل المصادر</option>
+            <option value="site">الموقع</option>
+            {Object.entries(CHANNELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           <select className="input" aria-label="المندوب" value={filters.courier} onChange={(e) => update('courier', e.target.value)}>
             <option value="">كل المندوبين</option>
@@ -435,6 +446,7 @@ export function OrdersPage() {
                         {orderNumber(o)}
                       </Link>
                       <DemoBadge show={o.isDemo} />
+                      <ChannelBadge channel={o.channel} />
                       {o.isTest && <Badge tone="warning" title="طلب تجريبي: لا يدخل في أي أرقام">تجريبي</Badge>}
                       {o.dashboardHiddenAt && <Badge tone="neutral" title="ممسوح من اللوحة ومحفوظ في قاعدة البيانات">ممسوح</Badge>}
                     </td>

@@ -157,6 +157,7 @@ export function normalizeEasyOrdersOrder(payload) {
   return {
     easyOrdersId,
     session: normalizeSession(payload),
+    sourceRef: has(payload, 'ref') ? optStr(payload.ref, 120) : undefined,
     storeId: has(payload, 'store_id') ? optStr(payload.store_id, 100) : undefined,
     customer,
     items,

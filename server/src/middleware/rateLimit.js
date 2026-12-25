@@ -160,6 +160,19 @@ export function publicOrderCancelRateLimiter({ limit = 10 } = {}) {
   });
 }
 
+/** «طلب تعديل» on the tracking page, per IP: reading the state is one request per page view. */
+export function publicOrderEditRateLimiter({ limit = 30 } = {}) {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    store: new MongoRateLimitStore('public-order-edit'),
+    message: tooMany('Too many requests'),
+    passOnStoreError: false,
+  });
+}
+
 /** The customer's rating page, per IP. The link is signed, so this only stops floods. */
 export function publicRatingRateLimiter(name, limit) {
   return rateLimit({

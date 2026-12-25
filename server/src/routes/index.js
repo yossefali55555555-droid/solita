@@ -30,6 +30,8 @@ import * as rt from '../validators/ratings.js';
 import * as followCtl from '../controllers/followUpController.js';
 import * as nt from '../validators/notifications.js';
 import * as fu from '../validators/followUp.js';
+import * as oe from '../validators/orderEdit.js';
+import * as editCtl from '../controllers/orderEditController.js';
 import { colleagueGuard } from '../middleware/colleagueGuard.js';
 import { courierActivityLog } from '../services/activityRoutes.js';
 
@@ -126,6 +128,17 @@ export function buildRouter() {
   a.post('/orders/:id/test', requirePermission('orders', 'edit', { dangerous: 'markTest' }), validate({ params: idParams, body: s.testFlagBody }), colleague, admin.setOrderTest);
   a.post('/orders/clear', requirePermission('orders', 'edit', { dangerous: 'clearOrders' }), validate({ body: s.clearOrdersBody }), admin.clearOrders);
   a.post('/orders/restore-cleared', requirePermission('orders', 'edit', { dangerous: 'clearOrders', stepUp: 'recent' }), admin.restoreClearedOrders);
+  // Phase 4: a manual order, and editing an order. Products = a new EasyOrders order in place of the old one.
+  a.get('/order-products', requirePermission('orders', 'edit'), editCtl.products);
+  a.get('/order-products/:id', requirePermission('orders', 'edit'), editCtl.product);
+  a.get('/shipping-fees', requirePermission('orders', 'view'), editCtl.getFees);
+  a.patch('/shipping-fees', requirePermission('orders', 'edit', { adminOnlyAction: true }), validate({ body: oe.shippingFeesBody }), editCtl.putFees);
+  a.post('/orders/customer-check', requirePermission('orders', 'edit', { fields: ['customerPhone'] }), validate({ body: oe.customerCheckBody }), editCtl.check);
+  a.post('/orders', requirePermission('orders', 'edit', { fields: ['customerPhone'] }), validate({ body: oe.createOrderBody }), editCtl.create);
+  a.post('/orders/:id/edit/preview', requirePermission('orders', 'edit'), validate({ params: idParams, body: oe.previewEditBody }), editCtl.preview);
+  a.post('/orders/:id/edit', requirePermission('orders', 'edit'), validate({ params: idParams, body: oe.editOrderBody }), colleague, editCtl.edit);
+  a.post('/orders/:id/replace', requirePermission('orders', 'edit', { dangerous: 'editOrderProducts' }), validate({ params: idParams, body: oe.replaceOrderBody }), colleague, editCtl.replace);
+  a.post('/orders/:id/edit-request/reject', requirePermission('orders', 'edit'), validate({ params: idParams, body: oe.rejectEditRequestBody }), colleague, editCtl.rejectEditRequest);
   a.get('/orders/:id', requirePermission('orders', 'view'), id, admin.getOrder);
   a.patch('/orders/:id/assignment', requirePermission('orders', 'edit'), validate({ params: idParams, body: s.assignmentBody }), colleague, admin.assignOrder);
   a.patch('/orders/:id/status', requirePermission('orders', 'edit', { dangerous: 'changeOrderStatus' }), validate({ params: idParams, body: s.adminStatusBody }), colleague, admin.changeOrderStatus);
@@ -341,6 +354,7 @@ export function buildRouter() {
   c.get('/orders', validate({ query: s.courierOrdersQuery }), courier.listOrders);
   c.get('/orders/:id', validate({ params: idParams }), courier.getOrder);
   c.patch('/orders/:id/status', courierActivityLog, validate({ params: idParams, body: s.courierStatusBody }), courier.updateStatus);
+  c.post('/orders/:id/edit-seen', courierActivityLog, validate({ params: idParams }), editCtl.editSeen);
   c.post('/orders/:id/delivery-report', courierActivityLog, validate({ params: idParams, body: s.deliveryReportBody }), courier.deliveryReport);
   c.get('/orders/:id/partial-preview', validate({ params: idParams, query: s.partialPreviewQuery }), courier.partialPreview);
   c.post('/orders/:id/photos', courierActivityLog, validate({ params: idParams }), express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '420kb' }), courier.uploadPhoto);

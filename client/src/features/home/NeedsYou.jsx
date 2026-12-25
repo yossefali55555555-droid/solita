@@ -24,6 +24,7 @@ export function NeedsYou({ stats }) {
     { section: 'cash', title: 'فلوس لازم ترجع لعملاء', hint: 'طلبات مدفوعة أونلاين واتلغت أو رجع منها جزء', count: cash?.refundsDue, to: '/admin/cash?tab=refunds', action: 'شوف' },
     { section: 'warehouse', title: 'مرتجع محتاج معاينة', hint: 'رجع من استبدال أو استرجاع، شوف حالته', count: exchanges?.inspection, to: '/admin/returns#inspection', action: 'عاين' },
     { section: 'complaints', title: 'شكاوى مستنية رد', hint: 'عملاء مستنيين ردنا خلال 24 ساعة', count: counts.data?.counts?.complaints, to: '/admin/complaints', action: 'رد' },
+    { section: 'orders', title: 'عملاء طالبين تعديل', hint: 'من صفحة التتبع، راجعها قبل الشحن', count: orders?.editRequests, to: '/admin/orders?editRequest=true', action: 'راجع' },
     { section: 'orders', title: 'طلبات استبدال واسترجاع', hint: 'عملاء بعتوها من الموقع ومستنيين رد', count: exchanges?.requests, to: '/admin/exchanges?tab=requests', action: 'رد' },
     { section: 'orders', title: 'استبدال مستني خطوة', hint: 'من غير مندوب، أو المحاولة ماتمتش', count: exchanges?.waiting, to: '/admin/exchanges', action: 'افتح' },
     { section: 'orders', title: 'طلبات من غير مندوب', hint: 'محتاجة تتعيّن', count: orders?.unassigned, to: '/admin/orders?courier=unassigned', action: 'عيّن' },

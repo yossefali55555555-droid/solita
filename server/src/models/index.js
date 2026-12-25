@@ -41,6 +41,7 @@ import { OrderRating } from './OrderRating.js';
 import { CustomerScore } from './CustomerScore.js';
 import { Complaint } from './Complaint.js';
 import { ComplaintMessage } from './ComplaintMessage.js';
+import { OrderEdit } from './OrderEdit.js';
 import { OrderTag } from './OrderTag.js';
 import { PushSubscription } from './PushSubscription.js';
 import { NotificationPref } from './NotificationPref.js';
@@ -90,6 +91,7 @@ export {
   CustomerScore,
   Complaint,
   ComplaintMessage,
+  OrderEdit,
   OrderTag,
   PushSubscription,
   NotificationPref,
@@ -139,6 +141,7 @@ export const allModels = [
   CustomerScore,
   Complaint,
   ComplaintMessage,
+  OrderEdit,
   OrderTag,
   PushSubscription,
   NotificationPref,

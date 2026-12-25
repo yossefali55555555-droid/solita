@@ -49,6 +49,7 @@ export const DANGEROUS = Object.freeze({
   clearOrders: { label: 'مسح الطلبات', section: 'orders', stepUpAlways: true },
   deleteExpense: { label: 'حذف المصروفات', section: 'finance' },
   changeOrderStatus: { label: 'تغيير حالة الطلب', section: 'orders' },
+  editOrderProducts: { label: 'تعديل منتجات الطلب (يتلغي ويتعمل من جديد)', section: 'orders' },
   resetCourierPassword: { label: 'إعادة تعيين كلمة سر مندوب', section: 'couriers', stepUpAlways: true },
   markTest: { label: 'تعليم طلب كتجريبي', section: 'orders' },
 });

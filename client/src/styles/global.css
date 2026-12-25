@@ -1480,6 +1480,7 @@ input[dir='ltr'].input {
 @media (max-width: 480px) {
   .modal-backdrop {
     place-items: end center;
+    grid-template-columns: minmax(0, 1fr);
     padding: 0;
   }
   .modal {
@@ -1857,3 +1858,44 @@ ol.plain-list { list-style: decimal; padding-inline-start: 20px; }
 .stop-card h2 { margin: 0 0 4px; color: inherit; font-size: 1.2rem; }
 .stop-card p { margin: 0 0 12px; }
 .stop-card button { width: 100%; min-height: 52px; border: 0; border-radius: 8px; background: #fff; color: var(--danger); font: inherit; font-weight: 700; cursor: pointer; }
+
+/* Manual order and order edit (phase 4) */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; margin-block-end: 12px; }
+.form-grid .field { margin: 0; }
+.form-grid__wide { grid-column: 1 / -1; }
+.order-form { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.order-form > * { min-width: 0; }
+.order-form__side { position: sticky; top: 12px; }
+.btn.is-picked, .btn.is-picked:hover:not(:disabled) { background: var(--brand); border-color: var(--brand); color: var(--brand-contrast); }
+.edit-line { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding-block: 12px; border-block-end: 1px solid var(--border); }
+.edit-line__controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.edit-line + .field { margin-block-start: 12px; }
+.size-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.size-pick { min-width: 52px; min-height: 44px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; line-height: 1.15; cursor: pointer; }
+.size-pick small { display: block; color: var(--muted); font-size: 0.75rem; }
+.size-pick[aria-pressed='true'] { background: var(--brand); border-color: var(--brand); color: var(--brand-contrast); }
+.size-pick[aria-pressed='true'] small { color: inherit; }
+.size-pick:disabled:not([aria-pressed='true']) { opacity: 0.5; cursor: not-allowed; }
+.qty { display: inline-flex; align-items: center; gap: 4px; }
+.qty button { width: 44px; height: 44px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: inherit; font-size: 1.1rem; cursor: pointer; }
+.qty button:disabled { opacity: 0.45; cursor: not-allowed; }
+.qty b { min-width: 28px; text-align: center; }
+.sum-box { display: grid; gap: 6px; margin-block: 12px; }
+.sum-box > div { display: flex; justify-content: space-between; gap: 12px; }
+.sum-box__total { padding-block-start: 10px; border-block-start: 1px solid var(--border); font-size: 1.1rem; font-weight: 700; }
+.change-list { display: grid; gap: 6px; margin-block: 6px 12px; overflow-wrap: anywhere; }
+.change-list s { color: var(--muted); }
+.steps { display: grid; gap: 6px; margin: 8px 0 14px; padding-inline-start: 20px; }
+.fee-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 10px 24px; margin: 0 0 16px; padding: 0; list-style: none; }
+.fee-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.fee-list label { display: grid; }
+.fee-list .input { width: 110px; }
+.edit-card { margin-block-end: 12px; padding: 16px; border: 2px solid var(--danger); border-radius: 12px; background: var(--surface); }
+.edit-card h2 { margin: 0 0 8px; color: var(--danger); font-size: 1.15rem; }
+.edit-card > p { margin-block-end: 12px; }
+@media (max-width: 860px) {
+  .order-form { grid-template-columns: minmax(0, 1fr); }
+  .modal .tabs { flex-wrap: wrap; }
+  .modal .tabs .btn { padding-inline: 12px; }
+  .order-form__side { position: static; }
+}

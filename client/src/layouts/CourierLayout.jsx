@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { DemoBanner, Logo } from '../components/ui.jsx';
 import { useAsync } from '../hooks/useAsync.js';
@@ -49,8 +49,12 @@ export function CourierLayout() {
       {mockMode && <DemoBanner />}
       <main className="courier-content" id="main">
         <StopCards stops={(data?.must || []).filter((n) => n.type === 'courier_stop')} onSeen={refresh} />
+        {/* Phase 4: the orders page and the order itself show the edit with its button. */}
+        {!/^\/courier(\/orders\/.*)?\/?$/.test(location.pathname) && (data?.must || []).filter((n) => n.type === 'courier_edit').map((n) => (
+          <section key={n._id} className="edit-card" role="alert"><h2>{n.message}</h2><Link className="btn btn--primary btn--block" to={n.url || '/courier'}>شوف التعديل</Link></section>
+        ))}
         <RatingReminder pending={pending} onOpen={() => setRateOpen(true)} />
-        <Outlet context={{ askRating, tip: rating.data?.tip || null }} />
+        <Outlet context={{ askRating, tip: rating.data?.tip || null, refreshNotices: refresh }} />
       </main>
       {rateOpen && pending && (
         <RateCustomerModal

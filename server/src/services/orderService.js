@@ -5,6 +5,7 @@ import { conflict, notFound, unprocessable } from '../utils/errors.js';
 import { escapeRegex } from '../utils/sanitize.js';
 import { normalizePhone } from '../utils/phone.js';
 import { assertCanSearch, FULL_VIEWER } from './visibilityService.js';
+import { scrubSentence } from './activityService.js';
 import { recordEvent, userActor } from './auditService.js';
 import { closeMatter, notify, stopCourier } from './notificationService.js';
 import { enqueueStatusSync, processOperation, refreshOrderSyncSummary } from './syncService.js';
@@ -15,6 +16,7 @@ import { attachCoupons } from './couponService.js';
 import { attachCustomerHistory } from './customerRiskService.js';
 import { blacklistEntryForOrder } from './orderMoneyService.js';
 import { addOrderNote, EasyOrdersError } from '../integrations/easyorders/client.js';
+import { assertNotReplacing, listEdits, onTheRoad } from './orderEditService.js';
 import { FOLLOW_UP_FIELDS, FOLLOW_UP_POPULATE, applyFollowUpFilters, setFollowUp, setOrderTags } from './followUpService.js';
 import { logger } from '../utils/logger.js';
 
@@ -29,6 +31,9 @@ function dropNormalizedPhone(orders, viewer) {
   if (viewer.phone) return;
   for (const o of orders) if (o.customer) delete o.customer.phoneNormalized;
 }
+
+/** Customers waiting for an answer to «طلب تعديل». */
+export const EDIT_REQUESTS_OPEN = { 'editRequest.at': { $ne: null }, 'editRequest.resolvedAt': null, deliveryStatus: { $in: ['new', 'assigned', 'out_for_delivery', 'failed'] } };
 
 // ---------------------------------------------------------------- queries
 
@@ -60,6 +65,8 @@ export async function listOrders(filters, { skip, limit }, viewer = FULL_VIEWER)
   if (filters.deliveryStatus) query.deliveryStatus = filters.deliveryStatus;
   if (filters.courier === 'unassigned') query.assignedTo = null;
   else if (filters.courier) query.assignedTo = filters.courier;
+  if (filters.channel) query.channel = filters.channel === 'site' ? null : filters.channel;
+  if (filters.editRequest) Object.assign(query, EDIT_REQUESTS_OPEN);
   applyFollowUpFilters(query, filters, viewer.user);
   if (filters.syncState) query['sync.state'] = filters.syncState;
   if (filters.unconfirmed) query.sourceStatus = 'pending';
@@ -95,6 +102,7 @@ export async function getOrderForAdmin(orderId, viewer = FULL_VIEWER) {
     .populate('assignedBy', 'name')
     .populate('deliveryAttempts.courier', 'name')
     .populate('cancellation.by', 'name')
+    .populate('replaces replacedBy', 'easyOrdersId easyOrdersShortId')
     .lean();
   if (!order) throw notFound('الطلب غير موجود');
   await attachCoupons([order]);
@@ -109,9 +117,15 @@ export async function getOrderForAdmin(orderId, viewer = FULL_VIEWER) {
       .lean(),
     SyncOperation.find({ order: orderId }).sort({ createdAt: -1 }).limit(50).lean(),
   ]);
-  const customerEmails = await listCustomerEmails(orderId);
-  return { order, reviews, syncOperations, customerEmails, blacklist };
+  const [customerEmails, edits] = await Promise.all([listCustomerEmails(orderId), listEdits(orderId, viewer)]);
+  if (order.editRequest?.text && !viewer.phone) order.editRequest.text = scrubSentence(order.editRequest.text);
+  // Phase 4: whether the parcel is out, for what an edit will say it does.
+  order.onTheRoad = onTheRoad(order);
+  return { edits, order, reviews, syncOperations, customerEmails, blacklist };
 }
+
+/** Phase 4: edited on the road, so the paper label still says the old words. Whoever takes it next gets a new one. */
+const oldLabel = (order) => ({ $set: order.courierEdit?.at ? { 'labels.needsReprint': true, 'labels.reprintReason': 'اتعدّلت بيانات الطلب بعد الطباعة' } : {} });
 
 // ---------------------------------------------------------------- assignment
 
@@ -122,6 +136,7 @@ export async function getOrderForAdmin(orderId, viewer = FULL_VIEWER) {
 export async function assignOrder(admin, orderId, { courierId, note }) {
   const order = await Order.findById(orderId).lean();
   if (!order) throw notFound('الطلب غير موجود');
+  assertNotReplacing(order);
   if (!ASSIGNABLE.includes(order.deliveryStatus)) {
     throw unprocessable('لا يمكن تغيير مندوب طلب في هذه الحالة', 'ASSIGNMENT_NOT_ALLOWED');
   }
@@ -154,7 +169,9 @@ export async function assignOrder(admin, orderId, { courierId, note }) {
         assignedAt: courierId ? now : null,
         deliveryStatus: nextStatus,
         parcels: parcelsAfterAssignment(order, courierId),
+        ...oldLabel(order).$set,
       },
+      $unset: { courierEdit: 1 },
     },
     { returnDocument: 'after' },
   )
@@ -193,6 +210,8 @@ export async function assignOrder(admin, orderId, { courierId, note }) {
 export async function adminChangeStatus(admin, orderId, body) {
   const order = await Order.findById(orderId).lean();
   if (!order) throw notFound('الطلب غير موجود');
+  assertNotReplacing(order);
+  if (order.replacedBy) throw unprocessable('الطلب ده اتعمل بداله طلب جديد. كمّل على الجديد.', 'ORDER_REPLACED');
   const now = new Date();
 
   if (body.status === 'cancelled') {
@@ -254,8 +273,8 @@ export async function adminChangeStatus(admin, orderId, body) {
   const updated = await Order.findOneAndUpdate(
     { _id: orderId, deliveryStatus: order.deliveryStatus },
     {
-      $set: { deliveryStatus: 'new', assignedTo: null, assignedBy: null, assignedAt: null },
-      ...(order.deliveryStatus === 'returned' ? { $unset: { returnInfo: 1 } } : {}),
+      $set: { deliveryStatus: 'new', assignedTo: null, assignedBy: null, assignedAt: null, ...oldLabel(order).$set },
+      $unset: { courierEdit: 1, ...(order.deliveryStatus === 'returned' ? { returnInfo: 1 } : {}) },
     },
     { returnDocument: 'after' },
   ).lean();
@@ -360,6 +379,8 @@ async function reopenThroughEasyOrders(admin, order, reason) {
 export async function adminSetStage(admin, orderId, { stage, expected }) {
   const order = await Order.findById(orderId).lean();
   if (!order) throw notFound('الطلب غير موجود');
+  assertNotReplacing(order);
+  if (order.replacedBy) throw unprocessable('الطلب ده اتعمل بداله طلب جديد. كمّل على الجديد.', 'ORDER_REPLACED');
   if (order.sourceStatus !== expected) throw conflict('تغيّرت حالة الطلب، حدّث الصفحة وحاول مرة أخرى');
   if (!STAGE_EDITABLE_DELIVERY.includes(order.deliveryStatus)) {
     throw unprocessable('لا يمكن تغيير مرحلة الطلب بعد خروجه للتوصيل أو إغلاقه', 'INVALID_TRANSITION');

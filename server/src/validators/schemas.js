@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CHANNEL_KEYS } from '../constants/orderEdit.js';
 import {
   DELIVERY_STATUSES,
   EXPENSE_CATEGORIES,
@@ -68,6 +69,9 @@ export const listOrdersQuery = z.object({
   // Orders waiting for data confirmation (EasyOrders status `pending`).
   unconfirmed: z.enum(['true']).optional(),
   couponFlagged: z.enum(['true']).optional(),
+  // Phase 4: where the order came from («site» = the store), and customers waiting for an edit.
+  channel: z.enum(['site', ...CHANNEL_KEYS]).optional(),
+  editRequest: z.enum(['true']).optional(),
   from: isoDate.optional(),
   to: isoDate.optional(),
   // Follow-up: «بتاعتي», «محدش مسكها» or one employee; open / finished; any of the tags (ids, comma separated).

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { CHANNEL_KEYS, EDIT_REQUEST_KEYS } from '../constants/orderEdit.js';
 import { DELIVERY_STATUSES, FAILURE_REASONS, PARTIAL_REASONS } from '../constants/statuses.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -173,7 +174,7 @@ const orderSchema = new mongoose.Schema(
     // Set by the background job (cancelled) or by a partial delivery; closed by «تم الرد».
     refundDue: {
       amount: { type: Number, validate: { validator: (v) => v === undefined || v === null || Number.isInteger(v), message: 'Money must be integer piasters' } },
-      reason: { type: String, enum: ['cancelled_paid', 'partial_return'] },
+      reason: { type: String, enum: ['cancelled_paid', 'partial_return', 'edited_paid'] },
       at: { type: Date },
       alertedAt: { type: Date },
       resolvedAt: { type: Date },
@@ -290,6 +291,36 @@ const orderSchema = new mongoose.Schema(
     },
     tags: { type: [{ type: ObjectId, ref: 'OrderTag' }], default: undefined, select: false },
 
+    // ---- Phase 4: written by the staff, or edited here ----
+    /** Where a manual order came from; empty = the store. */
+    channel: { type: String, enum: CHANNEL_KEYS },
+    /** EasyOrders `ref`: the key of the OrderEdit that created this order. */
+    sourceRef: { type: String, maxlength: 120 },
+    /** Products changed: this order was cancelled and written again with a new number. */
+    replaces: { type: ObjectId, ref: 'Order' },
+    replacedBy: { type: ObjectId, ref: 'Order' },
+    /** The OrderEdit that is replacing this order now; EasyOrders showing it cancelled is then our own work. */
+    replacing: { type: ObjectId, ref: 'OrderEdit' },
+    /** Source fields edited here (paths). EasyOrders has no edit, so its copy is old: a poll never writes over them. */
+    localFields: { type: [String], default: undefined },
+    editRev: { type: Number, default: 0 },
+    manualDiscount: { type: Number, validate: { validator: (v) => v === undefined || v === null || Number.isInteger(v), message: 'Money must be integer piasters' } },
+    manualDiscountReason: { type: String, maxlength: 300 },
+    /** What the customer already paid (transfer or online), once an edit may have moved the total away from it. */
+    prepaidAmount: { type: Number, validate: { validator: (v) => v === undefined || v === null || Number.isInteger(v), message: 'Money must be integer piasters' } },
+    /** Edited while with the courier: he confirms he saw it before he can record a delivery. */
+    courierEdit: { edit: { type: ObjectId, ref: 'OrderEdit' }, at: { type: Date }, seenAt: { type: Date } },
+    /** «طلب تعديل» from the tracking page. */
+    editRequest: {
+      at: { type: Date },
+      kind: { type: String, enum: EDIT_REQUEST_KEYS },
+      text: { type: String, maxlength: 500 },
+      resolvedAt: { type: Date },
+      resolvedBy: { type: ObjectId, ref: 'User' },
+      resolution: { type: String, enum: ['done', 'rejected'] },
+      answer: { type: String, maxlength: 300 },
+    },
+
     // Marked as a test order by an admin: every number, list and queue ignores it.
     isTest: { type: Boolean, default: false },
     testMarkedAt: { type: Date, default: null },
@@ -318,6 +349,7 @@ orderSchema.index({ 'labels.needsReprint': 1, deliveryStatus: 1 });
 orderSchema.index({ 'refundDue.resolvedAt': 1, 'refundDue.at': 1 }, { sparse: true });
 orderSchema.index({ 'followUp.owner': 1, 'followUp.done': 1, createdAt: -1 });
 orderSchema.index({ tags: 1, createdAt: -1 });
+orderSchema.index({ sourceRef: 1 }, { sparse: true });
 
 /** Spread into any query/$match that must ignore admin-marked test orders. */
 export const NOT_TEST = { isTest: { $ne: true } };

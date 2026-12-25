@@ -68,6 +68,7 @@ export const NAV_SECTIONS = [
       { label: 'إشعاراتي', pages: [{ to: '/admin/notifications', staff: true }] },
       { label: 'الأمان والتنبيهات', pages: [{ to: '/admin/security', adminOnly: true }] },
       { label: 'المزامنة مع EasyOrders', pages: [{ to: '/admin/sync', section: 'sync' }] },
+      { label: 'أسعار الشحن', pages: [{ to: '/admin/shipping-fees', adminOnly: true }] },
       { label: 'علامات الطلبات', pages: [{ to: '/admin/order-tags', adminOnly: true }] },
       { label: 'المودريتورز', pages: [{ to: '/admin/staff', adminOnly: true }] },
       { label: 'النشاطات', pages: [{ to: '/admin/activity', adminOnly: true }] },

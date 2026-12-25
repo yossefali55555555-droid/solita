@@ -1,4 +1,5 @@
 import { FRESH_ORDER_MS } from '../constants/notifications.js';
+import { OUR_REF } from '../constants/orderEdit.js';
 import { BlacklistEntry } from '../models/index.js';
 import { logger } from '../utils/logger.js';
 import { attachCustomerHistory } from './customerRiskService.js';
@@ -11,6 +12,7 @@ import { bigOrderValue, countNewOrder, staffWith, tell } from './notificationSer
  */
 export async function tellNewOrder(order, { via, now = new Date() } = {}) {
   try {
+    if (order.sourceRef?.startsWith(OUR_REF)) return; // written by the staff themselves
     if (order.isTest || order.isDemo || via === 'manual_import' || order.sourceStatus === 'canceled') return;
     if (!order.sourceCreatedAt || now - order.sourceCreatedAt > FRESH_ORDER_MS) return;
     const users = await staffWith('orders');

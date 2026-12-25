@@ -207,11 +207,12 @@ export function loadConfig(env = process.env, { forceMock } = {}) {
     }),
     testCouponCode: e.TEST_COUPON_CODE ? e.TEST_COUPON_CODE.toLowerCase() : undefined,
     easyOrders: Object.freeze({
-      apiKey: e.EASYORDERS_API_KEY,
+      // Local demo: never the real store (index.js answers for EasyOrders from memory).
+      apiKey: mockMode ? 'demo' : e.EASYORDERS_API_KEY,
       baseUrl: e.EASYORDERS_API_BASE_URL.replace(/\/+$/, ''),
       webhookSecret: e.EASYORDERS_WEBHOOK_SECRET,
       statusWebhookSecret: e.EASYORDERS_STATUS_WEBHOOK_SECRET || e.EASYORDERS_WEBHOOK_SECRET,
-      apiConfigured: Boolean(e.EASYORDERS_API_KEY),
+      apiConfigured: mockMode || Boolean(e.EASYORDERS_API_KEY),
       webhooksConfigured: Boolean(e.EASYORDERS_WEBHOOK_SECRET),
       timeoutMs: 10_000,
       // Documented limit is 40 requests/minute; keep a safety margin.

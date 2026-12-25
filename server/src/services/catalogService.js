@@ -21,6 +21,8 @@ const MAX_PAGES = 5;
 
 let source = null; // test hook: async () => raw products
 let cache = null; // { at, products }
+/** Local demo: units taken from each size by the orders made in this run. */
+export const demoTaken = new Map();
 
 export function setCatalogSource(fn) {
   source = fn;
@@ -57,9 +59,9 @@ export function normalizeProduct(p) {
   };
 }
 
-function demoProducts() {
+export function demoProducts() {
   const sizes = (price, out = []) =>
-    [40, 41, 42, 43, 44].map((s) => ({ id: `demo-variant-${price}-${s}`, price, quantity: out.includes(s) ? 0 : 5, variation_props: [{ variation: 'المقاس', variation_prop: String(s) }] }));
+    [40, 41, 42, 43, 44].map((s) => ({ id: `demo-variant-${price}-${s}`, price, quantity: Math.max(0, (out.includes(s) ? 0 : 5) - (demoTaken.get(`demo-variant-${price}-${s}`) || 0)), variation_props: [{ variation: 'المقاس', variation_prop: String(s) }] }));
   const row = (i, name, price, out) => ({ id: `demo-product-${i}`, name, price, track_stock: true, disable_orders_for_no_stock: true, variants: sizes(price, out) });
   return [row(0, 'حذاء جلد كلاسيك (تجريبي)', 1250, [44]), row(1, 'صندل صيفي (تجريبي)', 650), row(2, 'سنيكرز رياضي (تجريبي)', 980), { ...row(3, 'فوم تنظيف (تجريبي)', 200), sku: 'ADDON-DEMO', quantity: 5, variants: [] }];
 }
@@ -107,4 +109,33 @@ export async function findProduct(productId, variantId, { care = false } = {}) {
   if (!product.sizes.length) return variantId ? null : { productId: product.id, variantId: '', name: product.name, size: '', price: product.price, available: product.available };
   const size = product.sizes.find((s) => s.variantId === String(variantId || ''));
   return size ? { productId: product.id, variantId: size.variantId, name: product.name, size: size.size, price: size.price, available: size.available } : null;
+}
+
+/**
+ * One product with the units left of every size, read now. The list above is
+ * cached by EasyOrders itself for minutes; a single product is not (measured
+ * 2026-12-25). `left: null` = the store does not limit this product.
+ */
+export async function liveProduct(productId) {
+  let raw;
+  try {
+    if (source || getConfig().mockMode) raw = (source ? await source() : demoProducts()).find((p) => String(p.id) === String(productId));
+    else {
+      const origin = getConfig().storefrontOrigins[0];
+      const res = await fetch(`${URL_BASE}/${encodeURIComponent(productId)}?join=${JOIN}`, { headers: { Accept: 'application/json', Origin: origin, Referer: `${origin}/` }, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      raw = body?.data ?? body;
+    }
+  } catch (err) {
+    logger.warn('Could not read a store product', { error: err.message });
+    throw serviceUnavailable('تعذر قراءة المخزون من الموقع الآن، حاول بعد دقيقة', 'CATALOG_UNAVAILABLE');
+  }
+  const p = raw && normalizeProduct(raw);
+  if (!p) return null;
+  const strict = raw.track_stock === true && raw.disable_orders_for_no_stock === true;
+  const left = (row) => (strict ? Math.max(0, Number(row?.quantity) || 0) : null);
+  const row = new Map((Array.isArray(raw.variants) ? raw.variants : []).map((v) => [String(v?.id), v]));
+  return { ...p, left: p.sizes.length ? null : left(raw), sizes: p.sizes.map((s) => ({ ...s, left: left(row.get(s.variantId)) })) };
 }

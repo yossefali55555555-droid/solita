@@ -18,5 +18,6 @@ exports[`phase 2: every route x (none / view / edit / edit + grants) > refuses a
   "GET /orders/cleared/count",
   "GET /orders/follow-up/counts",
   "GET /orders/followers",
+  "GET /shipping-fees",
 ]
 `;

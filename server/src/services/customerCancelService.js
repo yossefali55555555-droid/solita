@@ -61,6 +61,7 @@ export function cancelDecision(remote, local) {
   if (!CANCEL_NOW.includes(remote.status)) return { mode: 'late' };
   if (String(remote.paymentMethod || '').toLowerCase() !== 'cod') return { mode: 'request' };
   if (LATE_DELIVERY.includes(local.deliveryStatus)) return { mode: 'late' };
+  if (local.replacing) return { mode: 'request' };
   // Cancelled here but not in EasyOrders, a courier assigned, or a label printed: a person decides.
   if (local.deliveryStatus !== 'new' || local.labels?.printedAt) return { mode: 'request' };
   return {};
@@ -129,7 +130,7 @@ export async function customerCancelOrder(easyOrdersId) {
 
   const now = new Date();
   const updated = await Order.findOneAndUpdate(
-    { _id: order._id, deliveryStatus: 'new', 'labels.printedAt': null },
+    { _id: order._id, deliveryStatus: 'new', 'labels.printedAt': null, replacing: null },
     {
       $set: {
         deliveryStatus: 'cancelled',

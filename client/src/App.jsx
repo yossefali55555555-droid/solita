@@ -46,6 +46,8 @@ import { TicketDetailPage } from './pages/admin/TicketDetailPage.jsx';
 import { TicketStoragePage } from './pages/admin/TicketStoragePage.jsx';
 import { InvitePage } from './pages/InvitePage.jsx';
 import { ColleaguePrompt } from './features/orders/ColleaguePrompt.jsx';
+import { NewOrderPage } from './pages/admin/NewOrderPage.jsx';
+import { ShippingFeesPage } from './pages/admin/ShippingFeesPage.jsx';
 import { OrderTagsPage } from './pages/admin/OrderTagsPage.jsx';
 import { StepUpPrompt } from './features/auth/StepUpPrompt.jsx';
 import { CourierOrdersPage } from './pages/courier/CourierOrdersPage.jsx';
@@ -96,6 +98,7 @@ export function App() {
       >
         <Route index element={<AdminHome />} />
         <Route path="orders" element={guard('orders', <OrdersPage />)} />
+        <Route path="orders/new" element={guard('orders', <NewOrderPage />)} />
         <Route path="orders/:id" element={guard('orders', <OrderDetailPage />)} />
         <Route path="reviews" element={guard('reviews', <ReviewsPage />)} />
         <Route path="reviews/:id" element={guard('reviews', <ReviewDetailPage />)} />
@@ -124,6 +127,7 @@ export function App() {
         <Route path="tickets" element={<TicketsPage />} />
         <Route path="tickets/storage" element={<TicketStoragePage />} />
         <Route path="tickets/:id" element={<TicketDetailPage />} />
+        <Route path="shipping-fees" element={<ShippingFeesPage />} />
         <Route path="order-tags" element={<OrderTagsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="security" element={<SecurityPage />} />

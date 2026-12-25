@@ -29,6 +29,7 @@ const CANCELLABLE_INTERNAL = ['new', 'assigned', 'out_for_delivery', 'failed'];
 export function codExpected(order) {
   const adjustments = order.amountAdjustments || [];
   const extras = adjustments.filter((a) => a.kind === 'no_show_fee').reduce((s, a) => s + a.amount, 0);
+  if (order.paymentStatus === 'paid' && Number.isInteger(order.prepaidAmount)) return Math.max(0, Math.max(0, (order.totalAmount || 0) - order.prepaidAmount) + extras); // phase 4: edited after it was paid
   if (!order.cod?.isCod || ['paid', 'refunded'].includes(order.paymentStatus)) return Math.max(0, extras);
   const all = adjustments.reduce((s, a) => s + a.amount, 0);
   return Math.max(0, (order.totalAmount || 0) + all);
@@ -40,6 +41,7 @@ function buildSourceSet(n, now) {
     if (value !== undefined) set[key] = value;
   };
   assign('storeId', n.storeId);
+  assign('sourceRef', n.sourceRef);
   assign('easyOrdersShortId', n.shortId);
   for (const [k, v] of Object.entries(n.customer || {})) assign(`customer.${k}`, v);
   assign('items', n.items);
@@ -105,6 +107,8 @@ export async function upsertOrderFromSource(n, { via = 'webhook', isDemo = false
     filter.$or = [{ sourceUpdatedAt: null }, { sourceUpdatedAt: { $lte: n.sourceUpdatedAt } }];
   }
   const set = buildSourceSet(n, now);
+  // Phase 4: what was edited here stays; EasyOrders has no edit, so its copy of these is the old one.
+  for (const path of (await Order.findOne({ easyOrdersId: n.easyOrdersId }).select('localFields').lean())?.localFields || []) delete set[path];
   const insertOnly = { deliveryStatus: 'new', isDemo };
 
   let previous;
@@ -222,6 +226,8 @@ export async function applySourceStatusChange(
 ) {
   const now = new Date();
   const order = orderDoc.toObject ? orderDoc.toObject() : orderDoc;
+  // Phase 4: cancelled by us while its replacement is being made. The edit itself closes it, or brings it back.
+  if (newStatus === 'canceled' && order.replacing) return;
   const previousStatus = created ? null : order.sourceStatus ?? null;
   const paymentStatus = paymentStatusFromSource(newStatus, order.paymentStatus);
 

@@ -334,7 +334,7 @@ describe('devices and choices', () => {
     for (const u of [admin, mona]) await device(u);
     const m = await loginAs(mona);
     const prefs = (await m.get('/api/auth/notifications/prefs')).body;
-    expect(prefs.events.map((e) => e.key)).toEqual(['exchange_request', 'colleague_edit']);
+    expect(prefs.events.map((e) => e.key)).toEqual(['exchange_request', 'edit_request', 'colleague_edit']);
     expect(prefs.bigOrder).toBeUndefined();
     expect((await m.patch('/api/auth/notifications/prefs', { events: { cancel_request: 'bell' } })).status).toBe(400);
     await m.patch('/api/auth/notifications/prefs', { events: { exchange_request: 'bell' } });

@@ -3,6 +3,7 @@ import './config/loadEnv.js';
 import { ConfigError, getConfig } from './config/env.js';
 import { connectDb } from './db/connect.js';
 import { initDatabase } from './db/initDatabase.js';
+import { setFetchImplementation } from './integrations/easyorders/client.js';
 import { createApp } from './app.js';
 
 async function main() {
@@ -18,6 +19,8 @@ async function main() {
   }
 
   if (config.mockMode) {
+    const { demoEasyOrders } = await import('./integrations/easyorders/demo.js');
+    setFetchImplementation(demoEasyOrders);
     await connectDb();
     await initDatabase();
     const { seedDemoData } = await import('../scripts/seed-demo-data.js');

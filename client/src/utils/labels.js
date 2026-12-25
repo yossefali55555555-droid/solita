@@ -166,6 +166,13 @@ export const EVENT_LABELS = {
   customer_email_sent: 'رسالة بريد للعميل بالحالة',
   cancel_requested: 'العميل طلب إلغاء الطلب',
   cancel_request_dismissed: 'إغلاق طلب الإلغاء دون إلغاء الطلب',
+  // Phase 4
+  order_written: 'اتكتب الطلب من اللوحة',
+  order_edited: 'اتعدّل الطلب',
+  order_replaced: 'اتعمل الطلب بدل طلب قديم (تعديل منتجات)',
+  order_edit_seen: 'المندوب أكّد إنه شاف التعديل',
+  edit_requested: 'العميل طلب تعديل الطلب',
+  edit_request_rejected: 'اترفض طلب التعديل من العميل',
   order_marked_test: 'تحديد الطلب كتجريبي',
   order_unmarked_test: 'إلغاء علامة التجريبي',
 };

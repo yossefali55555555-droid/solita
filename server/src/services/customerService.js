@@ -1,4 +1,4 @@
-import { NOT_TEST } from '../models/Order.js';
+import { NOT_TEST as NO_TESTS } from '../models/Order.js';
 import { Order, OrderRating } from '../models/index.js';
 import { notFound } from '../utils/errors.js';
 import { escapeRegex } from '../utils/sanitize.js';
@@ -22,6 +22,9 @@ const KEY_EXPR = {
     { $concat: [NAME_PREFIX, { $ifNull: ['$customer.name', ''] }] },
   ],
 };
+
+/** An order that was made again with another number is one order, not two. */
+const NOT_TEST = { ...NO_TESTS, replacedBy: null };
 
 const countIf = (status) => ({ $sum: { $cond: [{ $eq: ['$deliveryStatus', status] }, 1, 0] } });
 
@@ -85,7 +88,7 @@ export async function listCustomers({ q, sort = 'recent', rated } = {}, { skip =
   assertCanSearch(viewer, q);
   // Sorting by spend would rank customers by figures the viewer may not see.
   const order = sort === 'spent' && !viewer.money ? 'recent' : sort;
-  const ratings = await OrderRating.find({ answeredAt: { $ne: null }, ...NOT_TEST }).select('order overall').lean();
+  const ratings = await OrderRating.find({ answeredAt: { $ne: null }, ...NO_TESTS }).select('order overall').lean();
   const starsOf = new Map(ratings.map((r) => [String(r.order), r.overall]));
   const [result] = await Order.aggregate([
     { $match: searchMatch(q, viewer) },
