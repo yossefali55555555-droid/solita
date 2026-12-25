@@ -10,6 +10,7 @@ import { FAILURE_REASON_LABELS, PAYMENT_STATUS_LABELS, label } from '../../utils
 import { PartialDeliveryFields } from './PartialDeliveryFields.jsx';
 import { AMOUNT_PENDING, emptyPartial, partialPayload } from './partialDelivery.js';
 import { formatDateTime, formatMoney, isValidMoneyInput, minorToInput, toAsciiDigits, orderNumber } from '../../utils/format.js';
+import { CourierEditCard, editUnseen } from '../../features/orders/CourierEditCard.jsx';
 import { QrScanner } from '../../features/labels/QrScanner.jsx';
 import { orderStatusMessage, whatsappLink } from '../../features/whatsapp/whatsapp.js';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
@@ -56,7 +57,7 @@ export function CourierOrderPage() {
   const { id } = useParams();
   const toast = useToast();
   const { user } = useAuth();
-  const { askRating } = useOutletContext() || {};
+  const { askRating, refreshNotices } = useOutletContext() || {};
   const { data, error, loading, reload } = useAsync(() => api.get(`/courier/orders/${id}`), [id]);
   const [startOpen, setStartOpen] = useState(false);
   const [failOpen, setFailOpen] = useState(false);
@@ -150,6 +151,7 @@ export function CourierOrderPage() {
         <h1 className="mono">{orderNumber(order)}</h1>
         <DemoBadge show={order.isDemo} />
       </div>
+      <CourierEditCard order={order} onSeen={() => { reload({ silent: true }); refreshNotices?.(); }} />
       <div className="badge-stack">
         <DeliveryStatusBadge status={order.deliveryStatus} />
         <SourceStatusBadge status={order.sourceStatus} />
@@ -266,7 +268,7 @@ export function CourierOrderPage() {
         </section>
       )}
 
-      {allowedActions.length > 0 && (
+      {allowedActions.length > 0 && !editUnseen(order) && (
         <div className="sticky-actions">
           {allowedActions.includes('start_delivery') && (
             <Button size="lg" className="btn--block" onClick={() => setStartOpen(true)}>بدء التوصيل</Button>

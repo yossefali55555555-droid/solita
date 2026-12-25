@@ -1,3 +1,4 @@
+import { EDIT_REQUESTS_OPEN } from './orderService.js';
 import { CashRemittance, DeliveryReview, MissedOrder, Order, StorefrontCart, SyncOperation, WebhookEvent } from '../models/index.js';
 import { NOT_TEST } from '../models/Order.js';
 import { getConfig } from '../config/env.js';
@@ -22,7 +23,7 @@ const VISIBLE = { dashboardHiddenAt: null, ...NOT_TEST };
  */
 export async function getOverview(viewer = FULL_VIEWER) {
   const none = Promise.resolve(null);
-  const [byDelivery, unassigned, pendingReviews, syncFailures, webhookFailures, total, cash, refundsDue, wrongItems, exchanges] = await Promise.all([
+  const [byDelivery, unassigned, pendingReviews, syncFailures, webhookFailures, total, cash, refundsDue, wrongItems, exchanges, editRequests] = await Promise.all([
     viewer.can('orders') ? Order.aggregate([{ $match: VISIBLE }, { $group: { _id: '$deliveryStatus', n: { $sum: 1 } } }]) : none,
     viewer.can('orders') ? Order.countDocuments({ ...VISIBLE, assignedTo: null, deliveryStatus: { $in: ['new', 'failed'] } }) : none,
     viewer.can('reviews') ? DeliveryReview.countDocuments({ status: 'pending' }) : none,
@@ -33,6 +34,7 @@ export async function getOverview(viewer = FULL_VIEWER) {
     viewer.can('cash') ? countRefundsDue() : none, // feature 2: money owed back to customers
     viewer.can('warehouse') ? Order.countDocuments(WRONG_ITEMS_OPEN) : none, // feature 2-2: wrong item sent, not checked yet
     viewer.can('orders') || viewer.can('warehouse') || viewer.can('reviews') ? exchangeCounts() : none, // feature 2-3
+    viewer.can('orders') ? Order.countDocuments({ ...VISIBLE, ...EDIT_REQUESTS_OPEN }) : none, // phase 4
   ]);
   const stats = {};
   if (byDelivery) {
@@ -50,6 +52,7 @@ export async function getOverview(viewer = FULL_VIEWER) {
       returned: d.returned || 0,
     };
   }
+  if (stats.orders) stats.orders.editRequests = editRequests;
   if (pendingReviews !== null) stats.pendingReviews = pendingReviews + exchanges.review;
   if (exchanges) stats.exchanges = { waiting: exchanges.waiting, inspection: exchanges.inspection, requests: exchanges.requests };
   if (wrongItems !== null) stats.wrongItems = wrongItems;

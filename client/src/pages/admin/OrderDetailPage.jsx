@@ -1,6 +1,6 @@
 import { PageTabs } from '../../components/PageTabs.jsx';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, ConfirmDialog, DefinitionList, Field, Modal, PageHeader } from '../../components/ui.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import {
@@ -28,6 +28,9 @@ import { ComplaintsCard } from '../../features/complaints/ComplaintsCard.jsx';
 import { OrderExchangesCard } from '../../features/exchanges/OrderExchangesCard.jsx';
 import { OrderRatingsCard } from '../../features/ratings/OrderRatingsCard.jsx';
 import { trackingUrl } from '../../features/whatsapp/orderMessages.js';
+import { EditOrderModal } from '../../features/orders/EditOrderModal.jsx';
+import { ChannelBadge, OrderEditAlerts, OrderEditsCard } from '../../features/orders/OrderEditBits.jsx';
+import { canEditOrder } from '../../features/orders/orderEdit.js';
 import { FollowUpCard } from '../../features/orders/FollowUpCard.jsx';
 import { OrderActivityCard } from '../../features/activity/OrderActivityCard.jsx';
 import { CustomerRecordCard, NotesCard, SessionCard } from '../../features/orders/OrderInsights.jsx';
@@ -49,6 +52,7 @@ const CUSTOMER_EMAIL_REASON = {
   mail_not_configured: 'البريد غير مُعدّ',
   duplicate: 'مكرر',
   too_old: 'مرّ عليه يوم',
+  replaced: 'اتعمل بداله طلب جديد',
   request_missing: 'الطلب غير موجود',
   run_died: 'توقف التشغيل أثناء الإرسال',
 };
@@ -149,7 +153,7 @@ const CANCELLABLE = ['new', 'assigned', 'out_for_delivery', 'failed'];
 const STAGE_EDITABLE = ['new', 'assigned'];
 // A cancelled/returned order whose EasyOrders status is one of these reopens at once (nothing is sent).
 const REOPEN_KEEPS_SOURCE = ['confirmed', 'processing', 'waiting_for_pickup'];
-const EMAIL_STATUS_LABELS = { ...SOURCE_STATUS_LABELS, reopened: 'إعادة تفعيل الطلب', exchange_received: 'وصلنا طلب الاستبدال أو الاسترجاع', exchange_approved: 'الموافقة على الاستبدال أو الاسترجاع', exchange_rejected: 'رفض الاستبدال أو الاسترجاع' };
+const EMAIL_STATUS_LABELS = { ...SOURCE_STATUS_LABELS, reopened: 'إعادة تفعيل الطلب', exchange_received: 'وصلنا طلب الاستبدال أو الاسترجاع', exchange_approved: 'الموافقة على الاستبدال أو الاسترجاع', exchange_rejected: 'رفض الاستبدال أو الاسترجاع', edited: 'تعديل الطلب', edit_rejected: 'رفض طلب التعديل' };
 
 /** Stages the admin may pick from the current EasyOrders status (same rules as the server). */
 function stageOptions(order) {
@@ -165,6 +169,8 @@ export function OrderDetailPage() {
   const canEdit = perms.can('orders', 'edit'); // «مشاهدة» only: no action buttons
   const { id } = useParams();
   const toast = useToast();
+  const navigate = useNavigate();
+  const [editTab, setEditTab] = useState(null); // phase 4: the open edit form, on this tab
   const detail = useAsync(() => api.get(`/admin/orders/${id}`), [id]);
   const events = useAsync(() => api.get(`/admin/orders/${id}/events`), [id]);
   const couriers = useAsync(() => api.get('/admin/couriers-brief'), []);
@@ -302,7 +308,7 @@ export function OrderDetailPage() {
 
   if (detail.loading && !detail.data) return <LoadingState />;
   if (detail.error) return <ErrorState error={detail.error} onRetry={detail.reload} />;
-  const { order, reviews, syncOperations, customerEmails = [], blacklist } = detail.data;
+  const { order, reviews, syncOperations, customerEmails = [], blacklist, edits } = detail.data;
   const c = order.customer || {};
   const stages = perms.danger('changeOrderStatus') ? stageOptions(order) : [];
   const mismatch = order.deliveryStatus === 'new' && order.sourceStatus === 'canceled';
@@ -318,9 +324,15 @@ export function OrderDetailPage() {
             طلب <span className="mono">{orderNumber(order)}</span> <DemoBadge show={order.isDemo} />
           </>
         }
-        subtitle={`تاريخ الطلب: ${formatDateTime(order.sourceCreatedAt || order.createdAt)}`}
+        subtitle={
+          <>
+            تاريخ الطلب: {formatDateTime(order.sourceCreatedAt || order.createdAt)}
+            {order.replaces && <> · بدل طلب <Link className="link mono" to={`/admin/orders/${order.replaces._id}`}>{orderNumber(order.replaces)}</Link> (اتلغى واتعمل من جديد)</>}
+          </>
+        }
         actions={
           <>
+            {canEdit && canEditOrder(order) && <Button onClick={() => setEditTab('customer')}>تعديل الطلب</Button>}
             <OpenTicketLink type="order" refId={order._id} label={`طلب ${orderNumber(order)}`} />
             <Button variant="secondary" onClick={copyTracking}>
               نسخ لينك صفحة التتبع
@@ -346,7 +358,24 @@ export function OrderDetailPage() {
         <SourceStatusBadge status={order.sourceStatus} />
         <DeliveryStatusBadge status={order.deliveryStatus} />
         <OrderSyncBadge state={order.sync?.state} />
+        <ChannelBadge channel={order.channel} />
       </div>
+
+      <OrderEditAlerts order={order} canEdit={canEdit} onReview={setEditTab} onChanged={refresh} />
+      {editTab && (
+        <EditOrderModal
+          order={order}
+          startTab={editTab}
+          onClose={() => setEditTab(null)}
+          onSaved={(res) => {
+            setEditTab(null);
+            if (res.state === 'running') toast.info('ايزي اوردرز لسه ما ردش. التعديل بيكمل لوحده خلال دقايق.');
+            else toast.success(res.oldNumber ? `اتعمل الطلب ${res.number} بدل ${res.oldNumber}` : 'اتحفظ التعديل');
+            if (res.orderId && res.orderId !== order._id) navigate(`/admin/orders/${res.orderId}`);
+            else refresh();
+          }}
+        />
+      )}
 
       {blacklist && (
         <div className="alert alert--danger" role="alert">
@@ -358,7 +387,7 @@ export function OrderDetailPage() {
         <div className="alert alert--danger row-between" role="alert">
           <span>
             <strong>لازم يرجع للعميل {formatMoney(order.refundDue.amount)}</strong>
-            {order.refundDue.reason === 'partial_return' ? ' (رجّع جزء من طلب مدفوع أونلاين)' : ' (طلب مدفوع أونلاين واتلغى)'}. بعد ما ترجّع الفلوس اضغط «تم الرد».
+            {order.refundDue.reason === 'edited_paid' ? ' (الطلب اتعدّل بعد الدفع والإجمالي قل)' : order.refundDue.reason === 'partial_return' ? ' (رجّع جزء من طلب مدفوع أونلاين)' : ' (طلب مدفوع أونلاين واتلغى)'}. بعد ما ترجّع الفلوس اضغط «تم الرد».
           </span>
           {perms.can('cash', 'edit') && (
             <Button size="sm" loading={refunding} onClick={refundDone}>
@@ -715,6 +744,7 @@ export function OrderDetailPage() {
       </Card>
 
 </> },
+              { key: 'edits', label: 'التعديلات', content: <OrderEditsCard edits={edits} /> },
               { key: 'sync', label: 'المزامنة', content: <>
       <Card title="المزامنة مع EasyOrders">
         {!syncOperations.length ? (

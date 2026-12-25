@@ -1,3 +1,4 @@
+import { CHANNELS, EDIT_FIELDS } from '../constants/orderEdit.js';
 import mongoose from 'mongoose';
 import { DELIVERY_STATUS_AR } from '../constants/activity.js';
 import { FOLLOW_UP_POPULATE } from './followUpService.js';
@@ -282,6 +283,42 @@ on('POST /courier-visits/:id/void', {
 });
 on('POST /orders/:id/no-show-fee', { action: 'order.no_show_fee', severity: 'danger', load: loadOrder, describe: ({ pre: p, req, result }) => ({ sentence: `تطبيق رسوم الغياب على الطلب ${num(p)} (+${egp(result?.fee)})`, targets: [orderT(p, req)], after: { fee: result?.fee } }) });
 on('POST /orders/:id/refund-done', { action: 'order.refund_done', severity: 'danger', load: loadOrder, describe: ({ body, pre: p, req }) => ({ sentence: withReason(`تسجيل رد المبلغ لعميل الطلب ${num(p)}`, body.note), targets: [orderT(p, req)] }) });
+// Phase 4. A number or an email never appears: only that it changed.
+const EDIT_HIDDEN = ['phone', 'alternativePhone', 'email'];
+const editWords = (changes) => changes.map((c) => (EDIT_HIDDEN.includes(c.field) || !c.to ? EDIT_FIELDS[c.field] : `${EDIT_FIELDS[c.field]} من ${q(cut(c.from || '—', 90))} إلى ${q(cut(c.to, 90))}`)).join('، ');
+const editState = (changes, side) => Object.fromEntries(changes.filter((c) => !EDIT_HIDDEN.includes(c.field)).map((c) => [c.field, cut(c[side])]));
+const MONEY_EDITS = ['items', 'discount', 'payment', 'shipping'];
+const describeEdit = ({ result, pre: p, req }) => {
+  if (result.state === 'failed') return { sentence: `محاولة تعديل الطلب ${num(p)} لم تكتمل`, targets: [orderT(p, req)] };
+  const names = result.changes.map((c) => EDIT_FIELDS[c.field]).join('، ');
+  const moved = result.oldNumber && result.oldNumber !== result.number ? `، والرقم الجديد ${result.number}` : '';
+  return {
+    sentence: `تعديل الطلب ${num(p)}${moved}: ${editWords(result.changes)}`,
+    notice: `تعديل (${names})`,
+    severity: result.changes.some((c) => MONEY_EDITS.includes(c.field)) ? 'danger' : 'normal',
+    targets: [orderT(p, req), ...(moved ? [{ type: 'order', id: result.orderId, label: `طلب ${result.number}` }] : [])],
+    before: editState(result.changes, 'from'),
+    after: editState(result.changes, 'to'),
+  };
+};
+on('POST /orders/:id/edit', { action: 'order.edited', load: loadOrder, describe: describeEdit });
+on('POST /orders/:id/replace', { action: 'order.products_edited', load: loadOrder, describe: describeEdit });
+on('POST /orders/:id/edit/preview', { action: 'order.edited', describe: () => null });
+on('POST /orders/customer-check', { action: 'order.created', describe: () => null });
+on('POST /orders/:id/edit-request/reject', { action: 'order.edit_request_rejected', load: loadOrder, describe: ({ body, pre: p, req }) => ({ sentence: withReason(`رفض طلب التعديل من عميل الطلب ${num(p)}`, body.answer), targets: [orderT(p, req)] }) });
+on('POST /orders', {
+  action: 'order.created',
+  describe: ({ body, result }) =>
+    result.state === 'failed'
+      ? null
+      : {
+          sentence: `كتابة طلب جديد${result.number ? ` رقم ${result.number}` : ''} (المصدر: ${CHANNELS[body.channel]}): ${cut(result.changes.map((c) => c.to).join('، '), 200)}${body.payment === 'transfer' ? '، مدفوع تحويل' : ''}`,
+          severity: body.payment === 'transfer' || body.manualDiscount?.amount ? 'danger' : 'normal',
+          targets: result.orderId ? [{ type: 'order', id: result.orderId, label: `طلب ${result.number}` }] : [],
+        },
+});
+on('PATCH /shipping-fees', { action: 'settings.shipping_fees_changed', describe: ({ body }) => ({ sentence: `تعديل أسعار الشحن (${body.fees.filter((f) => f.fee !== null).length} محافظة)`, after: Object.fromEntries(body.fees.filter((f) => f.fee !== null).map((f) => [f.government, egp(f.fee)])) }) });
+
 on('POST /blacklist/:id/remove', {
   action: 'order.blacklist_removed',
   load: async (req) => {
@@ -545,6 +582,7 @@ on('PATCH /site-settings', {
 // ---------------------------------------------------------------- couriers' own routes
 const courierOrder = (req) => pre(Order, req.params.id, 'easyOrdersShortId easyOrdersId deliveryStatus');
 const COURIER = {
+  'POST /orders/:id/edit-seen': { action: 'delivery.edit_seen', load: courierOrder, describe: ({ pre: p, req }) => ({ sentence: `تأكيد المندوب أنه رأى تعديل الطلب ${num(p)}`, targets: [orderT(p, req)] }) },
   'PATCH /orders/:id/status': { action: 'delivery.courier_status', load: courierOrder, describe: ({ body, pre: p, req }) => ({ sentence: withReason(`تحديث حالة الطلب ${num(p)} من ${q(st(p?.deliveryStatus))} إلى ${q(st(body.status))}`, body.reason), targets: [orderT(p, req)], before: { status: p?.deliveryStatus }, after: { status: body.status } }) },
   'POST /orders/:id/delivery-report': { action: 'delivery.report_submitted', load: courierOrder, describe: ({ pre: p, req }) => ({ sentence: `تقديم تقرير تسليم الطلب ${num(p)}`, targets: [orderT(p, req)] }) },
   'POST /scan': {
@@ -617,8 +655,8 @@ const noticeText = (out) => out.notice || out.sentence.split(' (السبب:')[0]
 async function writeLine(req, d, key, severityDefault, pre, result) {
   const ctx = { req, body: valid(req), pre, result };
   const out = d ? await d.describe(ctx) : { sentence: `تنفيذ إجراء (${key})` };
-  const severity = d?.severity || severityDefault;
   if (!out) return; // the request changed nothing
+  const severity = out.severity || d?.severity || severityDefault;
   // Only the orders that were really changed count as edits of a colleague's order.
   const changed = result?.doneIds ? new Set(result.doneIds) : null;
   const theirs = (req.colleagueOrders || []).filter((o) => !changed || changed.has(o.id));

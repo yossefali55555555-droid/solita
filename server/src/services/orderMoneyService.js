@@ -62,6 +62,9 @@ export async function applyNoShowFee(admin, orderId) {
 
 // ---------------------------------------------------------------- refunds owed
 
+/** Nothing owed yet, or only the difference of an edit (then the whole of what he paid is owed). */
+const NOT_FLAGGED = { $or: [{ 'refundDue.at': null }, { 'refundDue.reason': 'edited_paid' }] };
+
 /**
  * Background job: a paid online order that is now cancelled must get its
  * money back. Flag it once (conditional update) and email the owner.
@@ -75,21 +78,23 @@ export async function flagPaidCancellations({ limit = 20 } = {}) {
     $or: [{ 'cancellation.at': { $gte: ledgerStartAt } }, { 'cancellation.at': null, updatedAt: { $gte: ledgerStartAt } }],
     paymentStatus: 'paid',
     isTest: { $ne: true },
-    'refundDue.at': null,
+    replacedBy: null, // phase 4: the money moved to the order that took its place
+    $and: [NOT_FLAGGED],
   })
     .limit(limit)
-    .select('easyOrdersShortId easyOrdersId totalAmount')
+    .select('easyOrdersShortId easyOrdersId totalAmount prepaidAmount')
     .lean();
   let flagged = 0;
   for (const o of due) {
+    const amount = o.prepaidAmount ?? o.totalAmount ?? 0;
     const res = await Order.updateOne(
-      { _id: o._id, 'refundDue.at': null },
-      { $set: { refundDue: { amount: o.totalAmount || 0, reason: 'cancelled_paid', at: new Date() } } },
+      { _id: o._id, ...NOT_FLAGGED },
+      { $set: { refundDue: { amount, reason: 'cancelled_paid', at: new Date() } } },
     );
     if (!res.modifiedCount) continue;
     flagged += 1;
-    await recordEvent({ order: o._id, type: 'refund_due', actor: SYSTEM_ACTOR, next: { amount: o.totalAmount || 0, reason: 'cancelled_paid' } });
-    await alertRefund(o, o.totalAmount || 0, 'طلب مدفوع أونلاين وأُلغي: لا يُشحن شيء، ويُرَدّ المبلغ للعميل.');
+    await recordEvent({ order: o._id, type: 'refund_due', actor: SYSTEM_ACTOR, next: { amount, reason: 'cancelled_paid' } });
+    await alertRefund(o, amount, 'طلب مدفوع أونلاين وأُلغي: لا يُشحن شيء، ويُرَدّ المبلغ للعميل.');
   }
   return { flagged };
 }
@@ -97,8 +102,11 @@ export async function flagPaidCancellations({ limit = 20 } = {}) {
 /** Partial delivery of a prepaid order (feature 2-2): what came back is owed to the customer. */
 export async function flagPartialRefund(order, amount) {
   if (order.isTest || amount <= 0) return false;
+  // The difference of an earlier edit, if nobody returned it yet, is owed on top.
+  const { refundDue } = (await Order.findById(order._id).select('refundDue').lean()) || {};
+  if (refundDue?.reason === 'edited_paid' && !refundDue.resolvedAt) amount += refundDue.amount;
   const res = await Order.updateOne(
-    { _id: order._id, 'refundDue.at': null },
+    { _id: order._id, ...NOT_FLAGGED },
     { $set: { refundDue: { amount, reason: 'partial_return', at: new Date() } } },
   );
   if (!res.modifiedCount) return false;
@@ -137,7 +145,7 @@ export async function resolveRefund(admin, orderId, { note }) {
   if (!order.refundDue?.at) throw unprocessable('لا يوجد مبلغ مطلوب رده لهذا الطلب', 'NO_REFUND_DUE');
   const res = await Order.updateOne(
     { _id: orderId, 'refundDue.at': { $ne: null }, 'refundDue.resolvedAt': null },
-    { $set: { 'refundDue.resolvedAt': new Date(), 'refundDue.resolvedBy': admin._id, 'refundDue.note': note } },
+    { $set: { 'refundDue.resolvedAt': new Date(), 'refundDue.resolvedBy': admin._id, 'refundDue.note': note }, ...(order.refundDue.reason === 'edited_paid' ? { $inc: { prepaidAmount: -order.refundDue.amount } } : {}) },
   );
   if (!res.modifiedCount) throw conflict('سُجّل الرد على هذا الطلب بالفعل', 'ALREADY_RESOLVED');
   await closeMatter({ key: `refund_due:${order._id}` });

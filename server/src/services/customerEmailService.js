@@ -1,4 +1,5 @@
-import { Complaint, ComplaintMessage, CustomerEmail, Exchange, ExchangeRequest, Order } from '../models/index.js';
+import { CUSTOMER_WORDS } from '../constants/orderEdit.js';
+import { Complaint, ComplaintMessage, CustomerEmail, Exchange, ExchangeRequest, Order, OrderEdit } from '../models/index.js';
 import { CUSTOMER_EMAIL_RETENTION_DAYS } from '../models/CustomerEmail.js';
 import { getConfig } from '../config/env.js';
 import { isDuplicateKeyError } from '../utils/errors.js';
@@ -200,6 +201,44 @@ export async function queueRequestEmail(request, event) {
   }
 }
 
+// ---------------------------------------------------------------- phase 4: an edited order
+
+/** Pure. `edit` = what changed; null = his request was refused. Only the names of the fields: the values stay on the order. */
+export function buildEditEmail(order, edit, { test = false, oldNumber = null } = {}) {
+  if (!edit) {
+    return layout(order, { subject: 'بخصوص طلب تعديل طلبكم رقم {no}', head: 'تعذّر تعديل طلبكم', body: 'راجع فريقنا التعديل المطلوب، ونعتذر لعدم إمكانية تنفيذه. طلبكم مستمر كما هو.', lines: [order.editRequest?.answer && `السبب: ${order.editRequest.answer}`] }, { test });
+  }
+  const what = edit.changes.map((c) => CUSTOMER_WORDS[c.field]).filter(Boolean);
+  const items = edit.changes.find((c) => c.field === 'items');
+  return layout(
+    order,
+    {
+      subject: 'تم تعديل طلبكم رقم {no}',
+      head: 'تم تعديل طلبكم',
+      body: oldNumber ? 'أنشأنا لكم طلبًا جديدًا بالتعديل بدلًا من الطلب السابق، ورابط المتابعة الجديد في هذه الرسالة.' : 'حدّثنا بيانات طلبكم، ورقم الطلب كما هو.',
+      lines: [oldNumber && `الطلب السابق: ${oldNumber}`, what.length && `ما تم تعديله: ${what.join('، ')}`, items && `المنتجات الآن: ${items.to}`, `إجمالي الطلب: ${egp(order.totalAmount)}`, 'إن لم تطلبوا هذا التعديل، فتواصلوا معنا.'],
+    },
+    { test },
+  );
+}
+
+/** Queue it, once per edit (or per refused request). Never throws. */
+export async function queueEditEmail(order, edit, dedupe = `edited:${edit?._id}`) {
+  try {
+    if (customerEmailMode() === 'off') return null;
+    return await CustomerEmail.create({
+      order: order._id,
+      edit: edit?._id || null,
+      status: edit ? 'edited' : 'edit_rejected',
+      dedupeKey: `${order._id}:${dedupe}`,
+      expiresAt: new Date(Date.now() + CUSTOMER_EMAIL_RETENTION_DAYS * DAY_MS),
+    });
+  } catch (err) {
+    if (!isDuplicateKeyError(err)) logger.warn('Edit email could not be queued', { error: err.message });
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------- feature 4: complaints and suggestions
 
 /** Pure. event: received | reply | solved. `text` = what our staff wrote (escaped in frame). `link` = his follow-up page, when it is open. */
@@ -244,10 +283,16 @@ async function complaintMail(job, test) {
 }
 
 async function orderMail(job, test) {
-  const order = await Order.findById(job.order).select('easyOrdersId easyOrdersShortId customer.name customer.email isTest isDemo').lean();
+  const order = await Order.findById(job.order).select('easyOrdersId easyOrdersShortId customer.name customer.email isTest isDemo totalAmount replacedBy editRequest.answer').lean();
   if (!order) return { skip: 'order_missing' };
   if (order.isDemo) return { skip: 'demo_order' };
   if (!test && order.isTest) return { skip: 'test_order' };
+  // Its replacement has an email of its own.
+  if (job.status === 'canceled' && order.replacedBy) return { skip: 'replaced' };
+  if (job.status === 'edited' || job.status === 'edit_rejected') {
+    const edit = job.edit ? await OrderEdit.findById(job.edit).select('kind order changes').populate('order', 'easyOrdersId easyOrdersShortId').lean() : null;
+    return { order, email: order.customer?.email, mail: buildEditEmail(order, edit, { test, oldNumber: edit?.kind === 'replace' ? orderNumber(edit.order) : null }) };
+  }
   const request = job.request ? await ExchangeRequest.findById(job.request).lean() : null;
   if (job.request && !request) return { skip: 'request_missing' };
   if (request) {

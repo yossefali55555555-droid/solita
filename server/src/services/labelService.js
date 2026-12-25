@@ -90,7 +90,7 @@ export function labelAmount(order) {
   return order.cod?.expectedAmount || 0;
 }
 
-function labelSignature(order) {
+export function labelSignature(order) {
   return JSON.stringify([buildParcelPlan(order), labelAmount(order)]);
 }
 

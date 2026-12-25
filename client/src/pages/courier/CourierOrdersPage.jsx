@@ -5,6 +5,7 @@ import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { ExchangeKindBadge, ExchangeStatusBadge } from '../../features/exchanges/ExchangeBits.jsx';
 import { courierMoney } from '../../features/exchanges/exchangeUi.js';
+import { CourierEditCard, editUnseen } from '../../features/orders/CourierEditCard.jsx';
 import { formatMoney, orderNumber } from '../../utils/format.js';
 
 const TABS = [
@@ -15,7 +16,7 @@ const TABS = [
 
 export function CourierOrdersPage() {
   const [params, setParams] = useSearchParams();
-  const { tip } = useOutletContext() || {};
+  const { tip, refreshNotices } = useOutletContext() || {};
   const scope = params.get('scope') || 'active';
   const { data, error, loading, reload } = useAsync(async () => {
     const [orders, exchanges] = await Promise.all([api.get('/courier/orders', { scope }), api.get('/courier/exchanges', { scope })]);
@@ -52,6 +53,8 @@ export function CourierOrdersPage() {
           description={scope === 'active' ? 'سيظهر هنا أي طلب يعيّنه لك المشرف.' : undefined}
         />
       ) : (
+        <>
+        {data.items.filter(editUnseen).map((o) => <CourierEditCard key={o._id} order={o} onSeen={() => { reload({ silent: true }); refreshNotices?.(); }} />)}
         <ul className="order-cards">
           {data.exchanges.map((x) => (
             <li key={x._id}>
@@ -93,6 +96,7 @@ export function CourierOrdersPage() {
             </li>
           ))}
         </ul>
+        </>
       )}
     </>
   );

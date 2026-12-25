@@ -67,7 +67,7 @@ export async function attachCustomerHistory(orders) {
   const byPhone = new Map();
   if (phones.length) {
     const rows = await Order.aggregate([
-      { $match: { ...NOT_TEST, 'customer.phoneNormalized': { $in: phones } } },
+      { $match: { ...NOT_TEST, replacedBy: null, 'customer.phoneNormalized': { $in: phones } } },
       { $group: { _id: { phone: '$customer.phoneNormalized', status: '$deliveryStatus' }, n: { $sum: 1 } } },
     ]);
     for (const r of rows) {
@@ -88,7 +88,7 @@ export async function attachCustomerHistory(orders) {
     const phone = o.customer?.phoneNormalized;
     const all = (phone && byPhone.get(phone)) || { delivered: 0, refused: 0, cancelled: 0, open: 0 };
     const c = { ...all };
-    if (!o.isTest && phone) c[bucketOf(o.deliveryStatus)] = Math.max(0, c[bucketOf(o.deliveryStatus)] - 1);
+    if (!o.isTest && !o.replacedBy && phone) c[bucketOf(o.deliveryStatus)] = Math.max(0, c[bucketOf(o.deliveryStatus)] - 1);
     const courierScores = scoresFor(o, scores.get(phone) || []);
     o.customerHistory = classifyCustomer(c, courierScores);
     o.customerHistory.courierScores = courierScores;

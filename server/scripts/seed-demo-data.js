@@ -11,6 +11,7 @@ import { hashPassword } from '../src/services/passwordService.js';
 import { createForCustomer } from '../src/services/complaintService.js';
 import { updateRatingSettings } from '../src/services/customerScoreService.js';
 import { upsertOrderFromSource } from '../src/services/sourceOrderService.js';
+import { setShippingFees } from '../src/services/shippingFeeService.js';
 import { normalizeEasyOrdersOrder } from '../src/integrations/easyorders/normalize.js';
 
 export const DEMO_PASSWORD = 'Demo12345678';
@@ -37,6 +38,8 @@ export async function seedDemoData() {
     { $setOnInsert: { name: 'مندوب تجريبي 2', phone: '01000000003', passwordHash, role: 'courier', isDemo: true } },
     { upsert: true, returnDocument: 'after' },
   );
+
+  await setShippingFees([['القاهرة', 5000], ['الجيزة', 5000], ['الإسكندرية', 6500], ['القليوبية', 5500], ['الدقهلية', 7000], ['أسوان', 9000]].map(([government, fee]) => ({ government, fee })));
 
   const governments = ['القاهرة', 'الجيزة', 'الإسكندرية', 'القليوبية'];
   const products = [
@@ -70,10 +73,11 @@ export async function seedDemoData() {
         {
           id: `demo-item-${i}`,
           product_id: `demo-product-${i % products.length}`,
+          variant_id: `demo-variant-${product.price}-${40 + (i % 4)}`,
           price: product.price,
           quantity: qty,
           product: { name: product.name, price: product.price, sku: `DEMO-${i % products.length}` },
-          variant: { variation_props: [{ variation: 'المقاس', variation_prop: String(38 + (i % 6)) }] },
+          variant: { variation_props: [{ variation: 'المقاس', variation_prop: String(40 + (i % 4)) }] },
         },
         ...(care ? [{ id: `demo-care-${i}`, product_id: 'demo-product-3', price: care, quantity: 1, product: { name: 'فوم تنظيف (تجريبي)', price: care, sku: 'ADDON-DEMO' } }] : []),
       ],

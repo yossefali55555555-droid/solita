@@ -3,13 +3,15 @@ import cors from 'cors';
 import { getConfig } from '../config/env.js';
 import { connectDb } from '../db/connect.js';
 import { notFoundHandler } from '../middleware/errorHandler.js';
-import { publicConfigRateLimiter, publicCouponCheckRateLimiter, publicEventsRateLimiter, publicFormRateLimiter, publicOrderCancelRateLimiter, publicRatingRateLimiter } from '../middleware/rateLimit.js';
+import { publicConfigRateLimiter, publicCouponCheckRateLimiter, publicEventsRateLimiter, publicFormRateLimiter, publicOrderCancelRateLimiter, publicOrderEditRateLimiter, publicRatingRateLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { badRequest, forbidden } from '../utils/errors.js';
 import { couponCheckBody, eventsEnvelopeSchema, orderCancelBody, PUBLIC_BODY_LIMIT } from '../validators/storefront.js';
 import { answerSolutionBody, customerReplyBody, passBody, sendComplaintBody, trackComplaintBody } from '../validators/complaints.js';
 import { openRatingBody, sendRatingBody } from '../validators/ratings.js';
 import { exchangeLookupBody, requestPlanBody, sendRequestBody } from '../validators/exchanges.js';
+import { customerEditBody } from '../validators/orderEdit.js';
+import { customerEdit } from '../controllers/orderEditController.js';
 import * as pub from '../controllers/publicController.js';
 import * as couponCtl from '../controllers/couponController.js';
 import * as complaint from '../controllers/customerComplaintController.js';
@@ -93,6 +95,9 @@ export function buildPublicRouter() {
     validate({ body: orderCancelBody }),
     pub.postOrderCancel,
   );
+
+  // Phase 4: «طلب تعديل» on the tracking page.
+  r.post('/order-edit', requireStorefrontOrigin, publicOrderEditRateLimiter(), validate({ body: customerEditBody }), customerEdit);
 
   const photoBody = express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '420kb' });
 

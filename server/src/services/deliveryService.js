@@ -15,6 +15,7 @@ import { PARTIAL_FEE_REASONS, PARTIAL_PHOTO_REASONS } from '../constants/statuse
 import { attachPhoto, claimPhoto } from './orderPhotoService.js';
 import { blobConfigured } from './blobService.js';
 import { MET_FAILURES } from '../constants/ratings.js';
+import { assertEditSeen, attachCourierEdits } from './orderEditService.js';
 import { askForScore, assertNothingToRate, visitTip } from './customerScoreService.js';
 
 /**
@@ -65,6 +66,7 @@ const COURIER_ORDER_FIELDS = [
   'partialDelivery.parcels',
   'partialDelivery.value',
   'parcels.warehouseAt',
+  'courierEdit',
   'isDemo',
   'createdAt',
   'sourceCreatedAt',
@@ -97,6 +99,7 @@ export async function listCourierOrders(courier, { scope = 'active', skip = 0, l
     Order.countDocuments(query),
     Order.aggregate([{ $match: { assignedTo: courier._id } }, { $group: { _id: '$deliveryStatus', n: { $sum: 1 } } }]),
   ]);
+  await attachCourierEdits(items);
   const byStatus = Object.fromEntries(counts.map((c) => [c._id, c.n]));
   const sum = (list) => list.reduce((acc, s) => acc + (byStatus[s] || 0), 0);
   return {
@@ -109,6 +112,7 @@ export async function listCourierOrders(courier, { scope = 'active', skip = 0, l
 export async function getCourierOrder(courier, orderId) {
   const order = await Order.findOne({ _id: orderId, assignedTo: courier._id }).select(COURIER_ORDER_FIELDS).lean();
   if (!order) throw notFound('الطلب غير موجود');
+  await attachCourierEdits([order]);
   // Only this courier's own reports are visible to them.
   const reviews = await DeliveryReview.find({ order: orderId, courier: courier._id })
     .sort({ submittedAt: -1 })
@@ -143,6 +147,7 @@ export async function startDelivery(courier, orderId) {
   if (!['assigned', 'failed'].includes(order.deliveryStatus)) {
     throw unprocessable('لا يمكن بدء التوصيل في حالة الطلب الحالية', 'INVALID_TRANSITION');
   }
+  assertEditSeen(order);
   assertReadyToStart(order);
   await assertNothingToRate(courier); // feature 3: he rates the last customer first
   const updated = await Order.findOneAndUpdate(
@@ -186,6 +191,7 @@ export async function reportFailedAttempt(courier, orderId, { reason, note, parc
   if (!['assigned', 'out_for_delivery'].includes(order.deliveryStatus)) {
     throw unprocessable('لا يمكن تسجيل محاولة فاشلة في حالة الطلب الحالية', 'INVALID_TRANSITION');
   }
+  assertEditSeen(order);
   await assertNothingToRate(courier);
   // At the customer's door the courier proves the parcel is in hand.
   const scanned = order.deliveryStatus === 'out_for_delivery' ? assertParcelScan(order, parcelCode) : null;
@@ -222,6 +228,7 @@ export async function submitDeliveryReport(courier, orderId, { collectedAmount, 
   if (order.deliveryStatus !== 'out_for_delivery') {
     throw unprocessable('يجب بدء التوصيل قبل إرسال تأكيد التسليم', 'INVALID_TRANSITION');
   }
+  assertEditSeen(order);
   await assertNothingToRate(courier);
   const scanned = assertParcelScan(order, parcelCode);
   // Feature 2-2: a partial delivery takes the returned parcels' value off what is collected.

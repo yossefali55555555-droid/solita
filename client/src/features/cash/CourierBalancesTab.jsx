@@ -12,7 +12,7 @@ import { balanceWords } from './balanceWords.js';
 
 // Feature 2: courier balances, «دفعت له», the visit fee setting, and refunds owed to customers.
 
-const REFUND_REASON = { cancelled_paid: 'طلب مدفوع واتلغى', partial_return: 'رجّع جزء من الطلب', exchange_exchange: 'بدّل بحذاء أرخص', exchange_return: 'رجّع حذاء واتعاين' };
+const REFUND_REASON = { cancelled_paid: 'طلب مدفوع واتلغى', partial_return: 'رجّع جزء من الطلب', edited_paid: 'اتعدّل بعد الدفع والإجمالي قل', exchange_exchange: 'بدّل بحذاء أرخص', exchange_return: 'رجّع حذاء واتعاين' };
 
 function money(setter) {
   return (e) => setter(toAsciiDigits(e.target.value).replace(/[^\d.]/g, ''));

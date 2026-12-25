@@ -73,11 +73,11 @@ async function unconfirmed(now) {
 
 /** A courier who did not press «تمام، شفت» within ten minutes. */
 async function unseenStops(now) {
-  const late = await Notification.find({ type: 'courier_stop', must: true, resolvedAt: null, createdAt: { $lte: new Date(now - COURIER_ACK_MS) } }).select('order push').populate('order', `${NUMBER} deliveryStatus`).lean();
+  const late = await Notification.find({ type: { $in: ['courier_stop', 'courier_edit'] }, must: true, resolvedAt: null, createdAt: { $lte: new Date(now - COURIER_ACK_MS) } }).select('order push type').populate('order', `${NUMBER} deliveryStatus`).lean();
   const users = await admins();
   const matters = late.filter((n) => n.order).map((n) => ({
     users,
-    data: { number: orderLabelNumber(n.order), cancelled: n.order.deliveryStatus === 'cancelled' },
+    data: { number: orderLabelNumber(n.order), edited: n.type === 'courier_edit', cancelled: n.order.deliveryStatus === 'cancelled' },
     key: `unseen:${n._id}`,
     order: n.order._id,
     url: orderUrl(n.order._id),

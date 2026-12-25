@@ -5,6 +5,7 @@ import { expireStaleCarts } from '../services/storefrontService.js';
 import { sendDueCustomerEmails } from '../services/customerEmailService.js';
 import { closeDueWeeks } from '../services/courierLedgerService.js';
 import { flagPaidCancellations } from '../services/orderMoneyService.js';
+import { resumeEdits } from '../services/orderReplaceService.js';
 import { runComplaintUpkeep } from '../services/complaintUpkeepService.js';
 import { noticeSyncGap, runNoticeUpkeep } from '../services/noticeUpkeepService.js';
 import { logger } from '../utils/logger.js';
@@ -35,6 +36,8 @@ export async function processBackgroundWork({ timeBudgetMs = 20_000 } = {}) {
   // Pull new orders first: it is the fallback when webhooks do not arrive.
   const poll = await stage('poll', () => pollEasyOrders());
   const webhooks = await stage('webhooks', () => processPendingWebhooks({ timeBudgetMs: Math.floor(timeBudgetMs / 3) }));
+  // Phase 4: edits a request left half way. After the poll, which finds an order whose answer never came.
+  const edits = await stage('edits', () => resumeEdits());
   const remaining = Math.max(1000, timeBudgetMs - (Date.now() - started));
   const operations = await stage('operations', () => processDueOperations({ timeBudgetMs: remaining }));
   const storefront = await stage('storefront', () => expireStaleCarts());
@@ -48,5 +51,5 @@ export async function processBackgroundWork({ timeBudgetMs = 20_000 } = {}) {
   // Customer status emails last: they are queued by the stages above.
   const emailBudget = Math.max(1000, timeBudgetMs - (Date.now() - started));
   const customerEmails = await stage('customerEmails', () => sendDueCustomerEmails({ timeBudgetMs: emailBudget }));
-  return { poll, webhooks, operations, storefront, courierWeeks, refunds, complaints, notices, customerEmails, durationMs: Date.now() - started };
+  return { poll, webhooks, edits, operations, storefront, courierWeeks, refunds, complaints, notices, customerEmails, durationMs: Date.now() - started };
 }

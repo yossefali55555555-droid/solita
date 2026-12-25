@@ -10,6 +10,7 @@ import { RateLimitCounter } from '../../models/index.js';
  *  - GET   /api/v1/external-apps/orders/short/:short_id    (permission orders:read)
  *  - PATCH /api/v1/external-apps/orders/:order_id/status   (permission orders:update)
  *          body: { "status": "<one of the documented statuses>" }
+ *  - POST  /api/v1/external-apps/orders                     (permission orders:create)
  *  - Rate limit: 40 requests/minute, HTTP 429 when exceeded.
  *
  * The docs do not document error bodies or the PATCH response body, so the
@@ -23,7 +24,7 @@ export class EasyOrdersError extends Error {
    * ambiguous: the request may have reached EasyOrders (outcome unknown)
    * permanent: retrying the same request will not help
    */
-  constructor(kind, message, { status, retryAfterMs, ambiguous = false, permanent = false } = {}) {
+  constructor(kind, message, { status, retryAfterMs, ambiguous = false, permanent = false, fields = [] } = {}) {
     super(message);
     this.name = 'EasyOrdersError';
     this.kind = kind;
@@ -31,6 +32,8 @@ export class EasyOrdersError extends Error {
     this.retryAfterMs = retryAfterMs;
     this.ambiguous = ambiguous;
     this.permanent = permanent;
+    /** 422: [{ field, message }] as EasyOrders named them. */
+    this.fields = fields;
   }
 }
 
@@ -148,6 +151,7 @@ async function request(method, path, body) {
     throw new EasyOrdersError('client', `EasyOrders rejected the request (HTTP ${response.status})${detail}`, {
       status: response.status,
       permanent: true,
+      fields: (Array.isArray(data?.errors) ? data.errors : []).slice(0, 10).map((e) => ({ field: String(e?.field || '').slice(0, 80), message: String(e?.message || '').slice(0, 200) })),
     });
   }
   return { status: response.status, data };
@@ -174,6 +178,15 @@ export async function getOrder(orderId) {
 /** Fetch the full order by its numeric order number (`short_id`). */
 export async function getOrderByShortId(shortId) {
   const { data } = await request('GET', `/api/v1/external-apps/orders/short/${encodeURIComponent(String(shortId))}`);
+  return orderFromResponse(data);
+}
+
+/**
+ * Create an order. Only 201 creates one, and an identical repeat creates a
+ * second one: after an ambiguous failure look for `body.ref` before trying again.
+ */
+export async function createOrder(body) {
+  const { data } = await request('POST', '/api/v1/external-apps/orders', body);
   return orderFromResponse(data);
 }
 
