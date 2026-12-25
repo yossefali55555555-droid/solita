@@ -28,6 +28,7 @@ import * as ex from '../validators/exchanges.js';
 import * as rating from '../controllers/ratingController.js';
 import * as rt from '../validators/ratings.js';
 import * as followCtl from '../controllers/followUpController.js';
+import * as nt from '../validators/notifications.js';
 import * as fu from '../validators/followUp.js';
 import { colleagueGuard } from '../middleware/colleagueGuard.js';
 import { courierActivityLog } from '../services/activityRoutes.js';
@@ -46,6 +47,14 @@ export function buildRouter() {
   authRoutes.post('/invite/accept', loginRateLimiter(), validate({ body: st.inviteAcceptBody }), staffCtl.acceptInvite);
   authRoutes.get('/notifications', requireAuth, auth.getNotifications);
   authRoutes.post('/notifications/read', requireAuth, auth.postNotificationsRead);
+  // Notifications phase: each person's own bell, choices and devices.
+  authRoutes.get('/notifications/prefs', requireAuth, auth.getNotificationPrefs);
+  authRoutes.patch('/notifications/prefs', requireAuth, requireRole(...STAFF_ROLES), validate({ body: nt.prefsBody }), auth.patchNotificationPrefs);
+  authRoutes.post('/notifications/:id/seen', requireAuth, validate({ params: idParams }), auth.postNotificationSeen);
+  authRoutes.get('/push', requireAuth, auth.getPush);
+  authRoutes.post('/push/on', requireAuth, validate({ body: nt.deviceBody }), auth.postPushOn);
+  authRoutes.post('/push/off', requireAuth, validate({ body: nt.endpointBody }), auth.postPushOff);
+  authRoutes.post('/push/test', requireAuth, validate({ body: nt.endpointBody }), auth.postPushTest);
   // Phase 3: second stage of the admin sign-in, step-up, and the admin's
   // own security page (2FA, recovery codes, personal email, alerts).
   authRoutes.post('/2fa/verify', mfaRateLimiter(), validate({ body: s.mfaCodeBody }), auth.postMfaVerify);

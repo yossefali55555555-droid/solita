@@ -5,7 +5,7 @@ import { recordEvent, SYSTEM_ACTOR, userActor } from './auditService.js';
 import { recordVisit } from './courierLedgerService.js';
 import { exchangeOptions, loadOrderForExchange, planExchange } from './exchangePlanService.js';
 import { MAX_PRINT_BATCH, orderLabelNumber } from './labelService.js';
-import { notify } from './notificationService.js';
+import { closeMatter, notify } from './notificationService.js';
 import { askForScore, assertNothingToRate, visitTip } from './customerScoreService.js';
 import { REFUNDS_OPEN, sendRefundAlert } from './orderMoneyService.js';
 import { FULL_VIEWER } from './visibilityService.js';
@@ -610,6 +610,7 @@ export async function resolveExchangeRefund(admin, id, { note }) {
   if (!x.refund?.at) throw unprocessable('لا يوجد مبلغ مطلوب رده', 'NO_REFUND_DUE');
   const res = await Exchange.updateOne({ _id: id, 'refund.at': { $ne: null }, 'refund.resolvedAt': null }, { $set: { 'refund.resolvedAt': new Date(), 'refund.resolvedBy': admin._id, 'refund.note': note } });
   if (!res.modifiedCount) throw conflict('سُجّل الرد بالفعل', 'ALREADY_RESOLVED');
+  await closeMatter({ key: `refund_due:${x._id}` });
   await log(x, 'refund_done', admin, { reason: note, metadata: { amount: x.refund.amount } });
   return findExchange(id);
 }

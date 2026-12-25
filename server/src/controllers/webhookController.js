@@ -3,6 +3,7 @@ import { sweepImages } from '../services/ticketImageService.js';
 import { sweepOrderPhotos } from '../services/orderPhotoService.js';
 import { purgeOldClosedTickets } from '../services/ticketRetention.js';
 import { purgeOldComplaints } from '../services/complaintUpkeepService.js';
+import { runNoticeUpkeep } from '../services/noticeUpkeepService.js';
 import { getConfig } from '../config/env.js';
 import { receiveWebhook } from '../services/webhookService.js';
 import { processBackgroundWork } from '../jobs/processBackgroundWork.js';
@@ -77,6 +78,8 @@ export async function cronProcess(req, res) {
 export async function cronDigest(req, res) {
   if (!cronAuthorized(req, res)) return;
   const digest = await sendDailyDigest();
+  // Vercel's own daily call: it still notices a stopped sync when the outside cron is dead.
+  await runNoticeUpkeep().catch((err) => logger.error('Notice upkeep failed', { error: err.message }));
   // The same daily run also sweeps ticket pictures (closed tickets, older than 30 days, never attached); a failure never hides the digest.
   const images = await sweepImages().catch((err) => ({ error: err.message }));
   // Feature 2-2: defect photos older than 90 days, or never put in a report.

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { pauseDevice } from '../push/push.js';
 import { ApiError, api, onUnauthorized, setCsrfToken } from '../../services/api.js';
 
 const AuthContext = createContext(null);
@@ -104,6 +105,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    // A shared computer must not keep ringing for someone who left. Never holds up signing out.
+    await Promise.race([pauseDevice().catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
     try {
       await api.post('/auth/logout');
     } finally {

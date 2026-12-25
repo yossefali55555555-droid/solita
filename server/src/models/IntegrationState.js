@@ -11,6 +11,7 @@ const integrationStateSchema = new mongoose.Schema(
     lastShortId: { type: Number, default: 0 },
     lockedUntil: { type: Date, default: null },
     lastRunAt: { type: Date, default: null },
+    lastOkAt: { type: Date, default: null }, // the last run that EasyOrders answered in full
     lastResult: { type: mongoose.Schema.Types.Mixed, default: null },
   },
   { timestamps: true },

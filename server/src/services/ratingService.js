@@ -116,7 +116,7 @@ export async function saveRating(input) {
   const worst = Math.min(input.overall, input.courier || 5);
   const notes = Object.values(input.notes).filter(Boolean).length + (input.note ? 1 : 0);
   if (worst <= BAD_STARS || notes) {
-    await notifyAdmins(`تقييم جديد من عميل الطلب رقم ${orderLabelNumber(order)}: التجربة ${input.overall} من 5${input.courier ? `، والمندوب ${input.courier} من 5` : ''}${notes ? `، ومعه ${notes === 1 ? 'ملاحظة' : `ملاحظات (${notes})`}` : ''}`, order._id);
+    await notifyAdmins(`تقييم جديد من عميل الطلب رقم ${orderLabelNumber(order)}: التجربة ${input.overall} من 5${input.courier ? `، والمندوب ${input.courier} من 5` : ''}${notes ? `، ومعه ${notes === 1 ? 'ملاحظة' : `ملاحظات (${notes})`}` : ''}`, order, { stars: worst });
   }
 }
 

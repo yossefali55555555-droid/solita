@@ -31,6 +31,9 @@ const appSettingSchema = new mongoose.Schema(
     courierScores: { type: Boolean, default: false },
     // key "complaints" (feature 4): the customer's page on the store. Off = only a test order can send one.
     customerPage: { type: Boolean, default: false },
+    // key "notifications" (phase 3): an order of this value (piasters) or more rings on its own; only orders after `startedAt` are chased for a confirmation.
+    bigOrder: { type: Number, default: null },
+    startedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

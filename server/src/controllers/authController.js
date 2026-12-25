@@ -4,9 +4,12 @@ import { preAuthCookieName, sessionCookieName, sessionCookieOptions } from '../m
 import { createCsrfToken, csrfCookieName, isValidCsrfToken, setCsrfCookie } from '../middleware/csrf.js';
 import { changeOwnPassword, completeMfaLogin, login, logout, reissueSession } from '../services/authService.js';
 import * as mfa from '../services/mfaService.js';
-import { listAlerts, markAlertsRead, unreadAlertCount } from '../services/alertService.js';
-import { STAFF_BELL_TYPE, listNotifications, markAllRead } from '../services/notificationService.js';
-import { effectivePermissions, isStaff } from '../services/permissionService.js';
+import { closeSecurityNotices, listAlerts, markAlertsRead, unreadAlertCount } from '../services/alertService.js';
+import * as notices from '../services/notificationService.js';
+import * as push from '../services/pushService.js';
+import { recordActivity } from '../services/activityService.js';
+import { badRequest } from '../utils/errors.js';
+import { effectivePermissions, isAdmin, isStaff } from '../services/permissionService.js';
 import { unreadCount as unreadTickets } from '../services/ticketService.js';
 import { recordLogin } from '../services/activityService.js';
 
@@ -100,12 +103,53 @@ export async function postChangePassword(req, res) {
 }
 
 export async function getNotifications(req, res) {
-  res.json(await listNotifications(req.user._id, { type: isStaff(req.user) ? STAFF_BELL_TYPE : undefined }));
+  res.json(await notices.listNotifications(req.user));
 }
 
 export async function postNotificationsRead(req, res) {
-  await markAllRead(req.user._id, { type: isStaff(req.user) ? STAFF_BELL_TYPE : undefined });
+  await notices.markAllRead(req.user);
   res.json({ ok: true });
+}
+
+export async function postNotificationSeen(req, res) {
+  await notices.markSeen(req.user, req.valid.params.id);
+  res.json({ ok: true });
+}
+
+export async function getNotificationPrefs(req, res) {
+  res.json(await notices.getPrefs(req.user));
+}
+
+/** Each person's own choices. The value of a big order is the administrator's, for everyone, so it is logged. */
+export async function patchNotificationPrefs(req, res) {
+  const { bigOrder, ...choices } = req.valid.body;
+  if (bigOrder !== undefined) {
+    if (!isAdmin(req.user)) throw badRequest('حد الطلب الكبير يحدده المدير فقط');
+    const before = await notices.bigOrderValue();
+    await notices.setBigOrderValue(bigOrder);
+    if (before !== bigOrder) await recordActivity({ actor: req.user, action: 'settings.big_order', sentence: `تغيير حد الطلب الكبير من ${before / 100} إلى ${bigOrder / 100} ج.م`, before: { bigOrder: before }, after: { bigOrder } });
+  }
+  res.json(await notices.setPrefs(req.user, choices));
+}
+
+/** The key a device needs (null = notifications are not set up on the server yet) and how many devices he has. */
+export async function getPush(req, res) {
+  res.json({ key: push.pushKey(), devices: await push.countDevices(req.user._id) });
+}
+
+export async function postPushOn(req, res) {
+  await push.addDevice(req.user, req.valid.body);
+  res.json({ ok: true });
+}
+
+export async function postPushOff(req, res) {
+  await push.removeDevice(req.user, req.valid.body.endpoint);
+  res.json({ ok: true });
+}
+
+export async function postPushTest(req, res) {
+  const sent = await push.ring(req.user._id, { title: 'سوليتا', body: 'الإشعارات تعمل على هذا الجهاز', url: '/', tag: 'test' }, { endpoint: req.valid.body.endpoint });
+  res.json({ sent });
 }
 
 // ---------------- Step-up and admin security (phase 3) ----------------
@@ -143,6 +187,7 @@ export async function postSecurityEmailTest(req, res) {
 }
 
 export async function getAlerts(req, res) {
+  await closeSecurityNotices();
   res.json(await listAlerts());
 }
 

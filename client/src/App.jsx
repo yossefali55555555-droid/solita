@@ -36,6 +36,7 @@ import { FoundersPage } from './pages/admin/FoundersPage.jsx';
 import { CouponsPage } from './pages/admin/CouponsPage.jsx';
 import { SiteSettingsPage } from './pages/admin/SiteSettingsPage.jsx';
 import { SizeGuidePage } from './pages/admin/SizeGuidePage.jsx';
+import { NotificationsPage } from './pages/admin/NotificationsPage.jsx';
 import { SecurityPage } from './pages/admin/SecurityPage.jsx';
 import { StaffPage } from './pages/admin/StaffPage.jsx';
 import { StaffDetailPage } from './pages/admin/StaffDetailPage.jsx';
@@ -124,6 +125,7 @@ export function App() {
         <Route path="tickets/storage" element={<TicketStoragePage />} />
         <Route path="tickets/:id" element={<TicketDetailPage />} />
         <Route path="order-tags" element={<OrderTagsPage />} />
+        <Route path="notifications" element={<NotificationsPage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="staff" element={<StaffPage />} />
         <Route path="staff/:id" element={<StaffDetailPage />} />

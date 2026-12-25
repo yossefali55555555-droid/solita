@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { DemoBanner, Logo } from '../components/ui.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { api } from '../services/api.js';
+import { usePushMessages } from '../features/push/push.js';
+import { PushStrip } from '../features/push/PushCard.jsx';
+import { StopCards } from '../features/push/StopCard.jsx';
 import { RateCustomerModal, RatingReminder } from '../features/ratings/CourierRating.jsx';
 
 export function CourierLayout() {
@@ -11,8 +14,10 @@ export function CourierLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   // Refresh the unread counter whenever the courier navigates.
-  const { data } = useAsync(() => api.get('/auth/notifications'), [location.pathname]);
+  const { data, reload } = useAsync(() => api.get('/auth/notifications'), [location.pathname]);
   const unread = data?.unread || 0;
+  const refresh = useCallback(() => reload({ silent: true }), [reload]);
+  usePushMessages(navigate, refresh);
   // Feature 3: the customer he still has to rate, and a piece of advice for the orders page.
   const rating = useAsync(() => api.get('/courier/rating'), [location.pathname]);
   const pending = rating.data?.pending || null;
@@ -40,8 +45,10 @@ export function CourierLayout() {
           خروج
         </button>
       </header>
+      {location.pathname !== '/courier/notifications' && <PushStrip user={user} to="/courier/notifications" />}
       {mockMode && <DemoBanner />}
       <main className="courier-content" id="main">
+        <StopCards stops={(data?.must || []).filter((n) => n.type === 'courier_stop')} onSeen={refresh} />
         <RatingReminder pending={pending} onOpen={() => setRateOpen(true)} />
         <Outlet context={{ askRating, tip: rating.data?.tip || null }} />
       </main>

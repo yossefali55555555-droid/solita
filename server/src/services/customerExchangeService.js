@@ -3,6 +3,7 @@ import { Exchange, ExchangeRequest, Order } from '../models/index.js';
 import { AppError, conflict, isDuplicateKeyError, notFound, serviceUnavailable, unauthorized, unprocessable } from '../utils/errors.js';
 import { normalizePhone } from '../utils/phone.js';
 import { raiseAlert } from './alertService.js';
+import { staffWith, tell } from './notificationService.js';
 import { SYSTEM_ACTOR, recordEvent } from './auditService.js';
 import { blobConfigured } from './blobService.js';
 import { listShoes } from './catalogService.js';
@@ -221,6 +222,7 @@ export async function sendRequest({ pass, photos, email, phone, note, shown, ...
   await recordEvent({ order: order._id, type: 'exchange_requested', actor: SYSTEM_ACTOR, metadata: { by: 'customer', request: request._id, kind: plan.kind, reason: plan.reason } });
   await queueRequestEmail(request, 'received');
   if (!order.isTest) {
+    await tell({ users: await staffWith('orders'), type: 'exchange_request', data: { number: orderLabelNumber(order), isReturn: plan.kind === 'return' }, key: `exchange_request:${request._id}`, order: order._id, url: `/admin/exchanges/requests/${request._id}` });
     await raiseAlert({ type: 'exchange_request', message: `العميل طلب ${plan.kind === 'return' ? 'استرجاع' : 'استبدال'} للطلب ${orderLabelNumber(order)}`, key: `exchange_request:${request._id}` });
   }
   return { stage: 'pending', kind: plan.kind, at: request.createdAt };

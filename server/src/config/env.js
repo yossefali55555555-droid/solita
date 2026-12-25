@@ -71,6 +71,9 @@ const envSchema = z.object({
     }),
   // Test inbox for CUSTOMER_EMAILS_MODE=test. Unset = the administrator's verified alert email.
   CUSTOMER_EMAILS_TEST_TO: optionalString,
+  // Phase 3: the pair of keys that lets our server ring the staff's devices (`npm run push:keygen`). Unset = the bell only.
+  PUSH_PUBLIC_KEY: optionalString,
+  PUSH_PRIVATE_KEY: optionalString,
   // Orders that arrive with this coupon are marked as test orders on import. Unset = no automatic marking.
   TEST_COUPON_CODE: optionalString,
 });
@@ -195,6 +198,12 @@ export function loadConfig(env = process.env, { forceMock } = {}) {
     customerEmails: Object.freeze({
       mode: e.CUSTOMER_EMAILS_MODE,
       testTo: e.CUSTOMER_EMAILS_TEST_TO && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.CUSTOMER_EMAILS_TEST_TO) ? e.CUSTOMER_EMAILS_TEST_TO : undefined,
+    }),
+    push: Object.freeze({
+      publicKey: e.PUSH_PUBLIC_KEY,
+      privateKey: e.PUSH_PRIVATE_KEY,
+      // Push services want an address of the sender. Our own site is enough, so no email leaves the system.
+      subject: clientOrigins.find((o) => o.startsWith('https://')) || 'mailto:dev@solita.local',
     }),
     testCouponCode: e.TEST_COUPON_CODE ? e.TEST_COUPON_CODE.toLowerCase() : undefined,
     easyOrders: Object.freeze({

@@ -41,6 +41,16 @@ export function cairoMidnight(y, m, d) {
   return new Date(t);
 }
 
+/** The Cairo hour (0-23) of `date`. */
+export const cairoHour = (date = new Date()) => parts(date).h;
+
+/** The instant of `hour`:00 Cairo time on the Cairo day of `date`, or `days` days later. */
+export function cairoHourOn(date, hour, days = 0) {
+  const p = parts(date);
+  const guess = Date.UTC(p.y, p.m - 1, p.d + days, hour);
+  return new Date(guess - offsetMs(guess - offsetMs(guess)));
+}
+
 /** "2026-12-17" for the Cairo calendar day of `date`. */
 export function cairoDay(date = new Date()) {
   const p = parts(date);

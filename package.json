@@ -23,6 +23,7 @@
     "admin:reset-2fa": "npm run admin:reset-2fa -w server",
     "admin:transfer": "npm run admin:transfer -w server",
     "mfa:keygen": "npm run mfa:keygen -w server",
+    "push:keygen": "npm run push:keygen -w server",
     "sync:run": "npm run sync:run -w server"
   },
   "overrides": {

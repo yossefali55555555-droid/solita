@@ -91,6 +91,16 @@ export async function seedDemoData() {
     await order.save();
   }
 
+  // Notifications: an order on the road with the courier (cancel it to try «توقف»), and a customer who asked to cancel.
+  const onRoad = await Order.findOne({ easyOrdersId: 'demo-0002' }).lean();
+  const picked = new Date();
+  const units = onRoad.items.flatMap((item) => Array.from({ length: item.quantity }, () => item.name));
+  await Order.updateOne(
+    { _id: onRoad._id },
+    { $set: { deliveryStatus: 'out_for_delivery', sourceStatus: 'in_delivery', labels: { printedAt: picked, printCount: 1, total: units.length }, parcels: units.map((content, i) => ({ n: i + 1, content, pickedUpAt: picked, pickedUpBy: courier._id })) } },
+  );
+  await Order.updateOne({ easyOrdersId: 'demo-0006' }, { $set: { cancelRequest: { at: new Date() } } });
+
   // Delivered orders, for trying exchanges and returns: cash, paid online, and one from 20 days ago.
   const paidOnline = { 'cod.isCod': false, 'cod.expectedAmount': 0, paymentStatus: 'paid', paymentMethod: 'instapay' };
   const delivered = [

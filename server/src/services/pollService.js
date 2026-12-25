@@ -145,7 +145,7 @@ export async function pollEasyOrders(options = {}) {
     await IntegrationState.updateOne(
       { key: STATE_KEY },
       {
-        $set: { lockedUntil: null, lastRunAt: new Date(), lastResult: summary },
+        $set: { lockedUntil: null, lastRunAt: new Date(), lastResult: summary, ...(summary.status === 'ok' ? { lastOkAt: new Date() } : {}) },
         $max: { lastShortId: cursor || 0 },
       },
     );

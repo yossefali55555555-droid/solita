@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { AccountSecurity, PreAuth, Session, User } from '../models/index.js';
 import { recordEvent, SYSTEM_ACTOR } from './auditService.js';
 import { raiseAlert } from './alertService.js';
+import { forgetDevices } from './pushService.js';
 
 /**
  * Local recovery of the administrator account (SPEC (هـ)). Used ONLY by
@@ -26,6 +27,7 @@ export async function resetAdminMfa() {
   );
   const sessions = await Session.deleteMany({ user: admin._id });
   await PreAuth.deleteMany({ user: admin._id });
+  await forgetDevices(admin._id);
   await recordEvent({ subjectUser: admin._id, type: 'admin_mfa_reset_cli', actor: SYSTEM_ACTOR, previous: { mfaEnabled: hadMfa } });
   await raiseAlert({
     type: 'admin_mfa_reset_cli',
@@ -75,6 +77,7 @@ export async function transferAdmin({ targetPhone, create = null }) {
       await AccountSecurity.deleteMany({ user: { $in: [current._id, target._id] } }, { session });
       await Session.deleteMany({ user: { $in: [current._id, target._id] } }, { session });
       await PreAuth.deleteMany({ user: { $in: [current._id, target._id] } }, { session });
+      for (const u of [current, target]) await forgetDevices(u._id, session);
     });
   } finally {
     await session.endSession();

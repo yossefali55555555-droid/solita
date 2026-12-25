@@ -6,11 +6,11 @@ import { escapeRegex } from '../utils/sanitize.js';
 import { normalizePhone } from '../utils/phone.js';
 import { assertCanSearch, FULL_VIEWER } from './visibilityService.js';
 import { recordEvent, userActor } from './auditService.js';
-import { notify } from './notificationService.js';
+import { closeMatter, notify, stopCourier } from './notificationService.js';
 import { enqueueStatusSync, processOperation, refreshOrderSyncSummary } from './syncService.js';
 import { REOPENABLE_FROM_CANCEL } from './reopenService.js';
 import { listCustomerEmails } from './customerEmailService.js';
-import { parcelsAfterAssignment } from './labelService.js';
+import { orderLabelNumber, parcelsAfterAssignment } from './labelService.js';
 import { attachCoupons } from './couponService.js';
 import { attachCustomerHistory } from './customerRiskService.js';
 import { blacklistEntryForOrder } from './orderMoneyService.js';
@@ -173,10 +173,11 @@ export async function assignOrder(admin, orderId, { courierId, note }) {
   });
 
   if (courierId && previousCourierId !== String(courierId)) {
+    await closeMatter({ type: 'courier_stop', user: courierId, order: order._id }); // it is his again
     await notify(courierId, 'order_assigned', `تم تعيين طلب جديد لك (${order.easyOrdersId})`, order._id);
   }
   if (previousCourierId && previousCourierId !== String(courierId || '')) {
-    await notify(previousCourierId, 'order_unassigned', `تم سحب الطلب (${order.easyOrdersId}) منك`, order._id);
+    await stopCourier(order, { number: orderLabelNumber(order), message: `تم سحب الطلب (${order.easyOrdersId}) منك` });
   }
   return updated;
 }
@@ -224,9 +225,8 @@ export async function adminChangeStatus(admin, orderId, body) {
       reason: body.reason,
       metadata: { syncToEasyOrders: body.syncToEasyOrders },
     });
-    if (order.assignedTo) {
-      await notify(order.assignedTo, 'order_cancelled', `تم إلغاء الطلب (${order.easyOrdersId}). لا تقم بتسليمه.`, order._id);
-    }
+    await closeMatter({ type: 'cancel_request', order: order._id });
+    await stopCourier(order, { cancelled: true, number: orderLabelNumber(order), message: `تم إلغاء الطلب (${order.easyOrdersId}). لا تقم بتسليمه.` });
     let syncOperation = null;
     if (body.syncToEasyOrders && order.sourceStatus !== 'canceled') {
       const op = await enqueueStatusSync({
@@ -268,9 +268,7 @@ export async function adminChangeStatus(admin, orderId, body) {
     next: { deliveryStatus: 'new', assignedTo: null },
     reason: body.reason,
   });
-  if (order.assignedTo) {
-    await notify(order.assignedTo, 'order_unassigned', `تم سحب الطلب (${order.easyOrdersId}) منك`, order._id);
-  }
+  await stopCourier(order, { number: orderLabelNumber(order), message: `تم سحب الطلب (${order.easyOrdersId}) منك` });
   // After a failed attempt the order is "ready to ship" again (no customer email).
   let syncOperation = null;
   if (order.deliveryStatus === 'failed' && REOPEN_FAILED_PUSH_FROM.includes(order.sourceStatus)) {

@@ -1,6 +1,7 @@
 import { Order, User } from '../models/index.js';
 import { SYSTEM_ACTOR, recordEvent, userActor } from './auditService.js';
-import { notify } from './notificationService.js';
+import { orderLabelNumber } from './labelService.js';
+import { stopCourier } from './notificationService.js';
 
 /**
  * Reopening a cancelled or returned order (feature 1b, fixes order 75).
@@ -43,9 +44,7 @@ export async function completeReopen(op) {
     reason: order.reopenPending?.reason || undefined,
     metadata: { operation: op._id },
   });
-  if (order.assignedTo) {
-    await notify(order.assignedTo, 'order_unassigned', `تم سحب الطلب (${order.easyOrdersId}) منك`, order._id);
-  }
+  await stopCourier(order, { number: orderLabelNumber(order), message: `تم سحب الطلب (${order.easyOrdersId}) منك` });
   return updated;
 }
 
