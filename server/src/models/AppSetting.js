@@ -34,6 +34,10 @@ const appSettingSchema = new mongoose.Schema(
     // key "notifications" (phase 3): an order of this value (piasters) or more rings on its own; only orders after `startedAt` are chased for a confirmation.
     bigOrder: { type: Number, default: null },
     startedAt: { type: Date, default: null },
+    // key "stock" (phase 5): returns before `startedAt` are not asked about. `outOfStock` = the sizes that were at zero at the last look.
+    // key "work_notices" (phase 6): only what happened after `startedAt` rings.
+    outOfStock: { type: [String], default: undefined },
+    checkedAt: { type: Date, default: null },
     // key "shipping_fees" (phase 4): the delivery fee of each governorate, integer piasters.
     fees: { type: [new mongoose.Schema({ government: { type: String, maxlength: 120 }, fee: { type: Number } }, { _id: false })], default: undefined },
   },

@@ -194,11 +194,12 @@ describe('what must be done', () => {
       await runNoticeUpkeep(at(NOON, m * MIN));
       await settled();
     }
-    expect(titles(admin)).toHaveLength(2);
+    const asked = () => titles(admin).filter((t) => t.includes('طلب إلغاء')); // the warehouse hears about the confirmed order too
+    expect(asked()).toHaveLength(2);
     await dismissCancelRequest(admin, order._id);
     await runNoticeUpkeep(at(NOON, 90 * MIN));
-    expect(titles(admin)).toHaveLength(2);
-    expect(await Notification.countDocuments({ resolvedAt: null })).toBe(0);
+    expect(asked()).toHaveLength(2);
+    expect(await Notification.countDocuments({ type: 'cancel_request', resolvedAt: null })).toBe(0);
   });
 
   it('a refund reaches the administrator and whoever may do it, every day until it is done', async () => {
@@ -236,7 +237,7 @@ describe('what must be done', () => {
     expect(await Notification.countDocuments()).toBe(3);
     await Order.updateMany({}, { $set: { sourceStatus: 'confirmed' } });
     await runNoticeUpkeep(at(NOON, 4 * HOUR));
-    expect(await Notification.countDocuments({ resolvedAt: null })).toBe(0);
+    expect(await Notification.countDocuments({ type: 'order_unconfirmed', resolvedAt: null })).toBe(0);
   });
 
   it('a stopped sync rings every hour until it works again; a long silence of the cron is said once', async () => {
@@ -334,7 +335,7 @@ describe('devices and choices', () => {
     for (const u of [admin, mona]) await device(u);
     const m = await loginAs(mona);
     const prefs = (await m.get('/api/auth/notifications/prefs')).body;
-    expect(prefs.events.map((e) => e.key)).toEqual(['exchange_request', 'edit_request', 'colleague_edit']);
+    expect(prefs.events.map((e) => e.key)).toEqual(['exchange_request', 'edit_request', 'colleague_edit', 'payment_failed', 'ticket', 'daily_summary']);
     expect(prefs.bigOrder).toBeUndefined();
     expect((await m.patch('/api/auth/notifications/prefs', { events: { cancel_request: 'bell' } })).status).toBe(400);
     await m.patch('/api/auth/notifications/prefs', { events: { exchange_request: 'bell' } });

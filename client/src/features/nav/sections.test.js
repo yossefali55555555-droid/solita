@@ -48,7 +48,7 @@ describe('admin navigation', () => {
   it('keeps four sections on the phone bar and the rest under more', () => {
     const { bar, more } = phoneNav(visibleNav(admin));
     expect(keys(bar)).toEqual(['home', 'orders', 'couriers', 'money']);
-    expect(keys(more)).toEqual(['customers', 'site', 'tickets', 'system']);
+    expect(keys(more)).toEqual(['customers', 'products', 'site', 'tickets', 'system']);
   });
 
   it('counts «لم تكتمل» from its pages and the print tab by itself', () => {

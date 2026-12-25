@@ -32,6 +32,7 @@ export const SECTIONS = Object.freeze({
   coupons: { label: 'الكوبونات' },
   founders: { label: 'أوائل سوليتا' },
   siteSettings: { label: 'إعدادات الموقع' },
+  products: { label: 'المنتجات والمخزون', lockedByDefault: true },
   sync: { label: 'المزامنة والتكامل' },
 });
 export const SECTION_KEYS = Object.freeze(Object.keys(SECTIONS));

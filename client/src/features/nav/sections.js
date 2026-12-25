@@ -45,6 +45,14 @@ export const NAV_SECTIONS = [
     ],
   },
   {
+    key: 'products',
+    label: 'المنتجات',
+    tabs: [
+      { label: 'المخزون', pages: [{ to: '/admin/stock', section: 'products' }] },
+      { label: 'حركة المخزون', pages: [{ to: '/admin/stock-moves', section: 'products' }] },
+    ],
+  },
+  {
     key: 'site',
     label: 'الموقع',
     tabs: [
@@ -65,6 +73,7 @@ export const NAV_SECTIONS = [
     label: 'الأمان والمزامنة',
     utility: true,
     tabs: [
+      { label: 'ملخص اليوم', pages: [{ to: '/admin/summary', staff: true }] },
       { label: 'إشعاراتي', pages: [{ to: '/admin/notifications', staff: true }] },
       { label: 'الأمان والتنبيهات', pages: [{ to: '/admin/security', adminOnly: true }] },
       { label: 'المزامنة مع EasyOrders', pages: [{ to: '/admin/sync', section: 'sync' }] },
@@ -124,7 +133,7 @@ export const COUNTED_SECTIONS = ['orders', 'missedOrders', 'storefront', 'wareho
 export const NAV_COUNTS_STALE = 'solita:nav-counts-stale';
 export const refreshNavCounts = () => window.dispatchEvent(new Event(NAV_COUNTS_STALE));
 
-const PHONE_BAR = ['home', 'orders', 'couriers', 'money', 'tickets', 'customers', 'site'];
+const PHONE_BAR = ['home', 'orders', 'couriers', 'money', 'tickets', 'customers', 'products', 'site'];
 
 /** Phone bottom bar: the first four sections the user has, everything else under «المزيد». */
 export function phoneNav(nav) {

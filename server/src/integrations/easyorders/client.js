@@ -190,6 +190,21 @@ export async function createOrder(body) {
   return orderFromResponse(data);
 }
 
+const productPath = (...parts) => `/api/v1/external-apps/products/${parts.map((p) => encodeURIComponent(String(p))).join('/')}`;
+
+/** One product as the store has it now, with the codes stock is written by (permission products:read). */
+export async function getProduct(productId) {
+  const { data } = await request('GET', productPath(productId));
+  const product = data?.data && data.id === undefined ? data.data : data;
+  if (!product?.id) throw new EasyOrdersError('invalid_response', 'EasyOrders returned a product response without an id');
+  return product;
+}
+
+/** Set the stock of one size, or of a product without sizes (permission products:update). `quantity` replaces the number there. */
+export async function setStock({ productCode, variantCode, sku, quantity }) {
+  await request('PATCH', variantCode ? productPath('variants', productCode, variantCode, 'quantity') : productPath('sku', sku, 'quantity'), { quantity });
+}
+
 /** Update the order status. Resolves only when EasyOrders answered with 2xx. */
 export async function updateOrderStatus(orderId, status) {
   const result = await request('PATCH', `${orderPath(orderId)}/status`, { status });

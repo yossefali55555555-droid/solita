@@ -4,6 +4,7 @@ import { DELIVERY_STATUS_AR } from '../constants/activity.js';
 import { FOLLOW_UP_POPULATE } from './followUpService.js';
 import { notifyColleagueEdit } from './notificationService.js';
 import { BlacklistEntry, CashRemittance, Complaint, CourierVisit, CouponAssignment, CustomerScore, DeliveryReview, Exchange, ExchangeRequest, Expense, Founder, MissedOrder, Order, OrderRating, OrderTag, StorefrontCart, User } from '../models/index.js';
+import { MANUAL_REASONS } from '../constants/stock.js';
 import { APPROVAL_KINDS, COMPLAINT_SOURCES } from '../constants/complaints.js';
 import { SiteSettings } from '../models/index.js';
 import { mergeWithDefaults } from '../validators/siteSettings.js';
@@ -317,6 +318,11 @@ on('POST /orders', {
           targets: result.orderId ? [{ type: 'order', id: result.orderId, label: `طلب ${result.number}` }] : [],
         },
 });
+// phase 5
+const units = (n) => `${n > 0 ? 'زيادة' : 'نقص'} ${Math.abs(n)}`;
+on('POST /stock/adjust', { action: 'stock.adjusted', describe: ({ body, result }) => ({ sentence: withReason(`تعديل المخزون: ${units(body.delta)} في ${result?.move?.text || 'منتج'}`, [MANUAL_REASONS[body.reason], body.note].filter(Boolean).join('، ')), before: { units: result?.move?.before }, after: { units: result?.move?.after } }) });
+on('POST /stock/moves/:id/settle', { action: 'stock.move_settled', describe: ({ body, result }) => ({ sentence: `${body.done ? 'تأكيد إن المخزون مظبوط' : 'إعادة محاولة تعديل المخزون'}: ${result?.move?.text || 'منتج'}` }) });
+on('POST /returns/:id/stock-check', { action: 'stock.return_checked', load: loadOrder, describe: ({ pre: p, req, result }) => ({ sentence: `فحص مرتجع الطلب ${num(p)}: ${result?.good ?? 0} سليم و${result?.damaged ?? 0} تالف`, targets: [orderT(p, req)] }) });
 on('PATCH /shipping-fees', { action: 'settings.shipping_fees_changed', describe: ({ body }) => ({ sentence: `تعديل أسعار الشحن (${body.fees.filter((f) => f.fee !== null).length} محافظة)`, after: Object.fromEntries(body.fees.filter((f) => f.fee !== null).map((f) => [f.government, egp(f.fee)])) }) });
 
 on('POST /blacklist/:id/remove', {

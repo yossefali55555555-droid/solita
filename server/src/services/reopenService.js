@@ -28,7 +28,7 @@ export async function completeReopen(op) {
     { _id: order._id, deliveryStatus: order.deliveryStatus },
     {
       $set: { deliveryStatus: 'new', assignedTo: null, assignedBy: null, assignedAt: null },
-      $unset: { reopenPending: 1, ...(order.deliveryStatus === 'returned' ? { returnInfo: 1 } : {}) },
+      $unset: { reopenPending: 1, stockCheck: 1, ...(order.deliveryStatus === 'returned' ? { returnInfo: 1 } : {}) },
     },
     { returnDocument: 'after' },
   ).lean();

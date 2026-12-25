@@ -145,6 +145,8 @@ const orderSchema = new mongoose.Schema(
       reason: { type: String, maxlength: 1000 },
     },
     // Set when an administrator confirms a failed delivery as a return.
+    /** Phase 5: the warehouse said which of the returned shoes are fit to sell again. */
+    stockCheck: { at: { type: Date }, by: { type: ObjectId, ref: 'User' }, damaged: { type: Number } },
     returnInfo: {
       at: { type: Date },
       by: { type: ObjectId, ref: 'User' },

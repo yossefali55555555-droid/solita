@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import { AppSetting, CashRemittance, CourierPayout, CourierVisit, CourierWeek, DeliveryReview, Exchange, User } from '../models/index.js';
 import { conflict, isDuplicateKeyError, notFound, unprocessable } from '../utils/errors.js';
 import { cairoDay, cairoMidnight, courierWeekOf } from '../utils/cairoTime.js';
@@ -305,6 +306,7 @@ export async function recordPayout(admin, courierId, { amount, note, expectBalan
     throw err;
   }
   await CourierWeek.updateMany({ courier: courierId, payable: { $gt: 0 }, paidAt: null, end: { $lt: now } }, { $set: { paidAt: now, payout: payout._id } });
+  await notify(courierId, 'courier_paid', `دفعنا لك ${(amount / 100).toLocaleString('en-US')} ج.م من مستحقاتك`);
   return { payout: payout.toObject(), courier, position: await courierPosition(courierId) };
 }
 
