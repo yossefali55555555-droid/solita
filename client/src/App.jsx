@@ -36,6 +36,9 @@ import { FoundersPage } from './pages/admin/FoundersPage.jsx';
 import { CouponsPage } from './pages/admin/CouponsPage.jsx';
 import { SiteSettingsPage } from './pages/admin/SiteSettingsPage.jsx';
 import { SizeGuidePage } from './pages/admin/SizeGuidePage.jsx';
+import { StockPage } from './pages/admin/StockPage.jsx';
+import { StockMovesPage } from './pages/admin/StockMovesPage.jsx';
+import { DailySummaryPage } from './pages/admin/DailySummaryPage.jsx';
 import { NotificationsPage } from './pages/admin/NotificationsPage.jsx';
 import { SecurityPage } from './pages/admin/SecurityPage.jsx';
 import { StaffPage } from './pages/admin/StaffPage.jsx';
@@ -129,6 +132,9 @@ export function App() {
         <Route path="tickets/:id" element={<TicketDetailPage />} />
         <Route path="shipping-fees" element={<ShippingFeesPage />} />
         <Route path="order-tags" element={<OrderTagsPage />} />
+        <Route path="stock" element={guard('products', <StockPage />)} />
+        <Route path="stock-moves" element={guard('products', <StockMovesPage />)} />
+        <Route path="summary" element={<DailySummaryPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="staff" element={<StaffPage />} />

@@ -12,7 +12,8 @@ const orders = new Map();
 let shortId = 2000;
 
 const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const move = (o, sign) => o.cart_items.forEach((i) => i.variant_id && demoTaken.set(i.variant_id, (demoTaken.get(i.variant_id) || 0) + sign * i.quantity));
+const take = (id, units) => demoTaken.set(id, (demoTaken.get(id) || 0) + units);
+const move = (o, sign) => o.cart_items.forEach((i) => take(i.variant_id || i.product_id, sign * i.quantity));
 
 function create(body) {
   const products = demoProducts();
@@ -35,10 +36,25 @@ function create(body) {
   return reply(201, { id: order.id, order_number: shortId, status: order.status });
 }
 
+/** Products: the codes are the ids themselves. */
+function products(method, path, data) {
+  const [, , ...rest] = path.split('/');
+  const list = demoProducts();
+  if (method === 'GET') {
+    const p = list.find((x) => x.id === rest[0]);
+    return p ? reply(200, { ...p, taager_code: p.id, variants: p.variants.map((v) => ({ ...v, taager_code: v.id })) }) : reply(404, { message: 'record not found' });
+  }
+  const row = rest[0] === 'sku' ? list.find((p) => p.sku === rest[1]) : list.find((p) => p.id === rest[1])?.variants.find((v) => v.id === rest[2]);
+  if (!row) return reply(404, { message: 'record not found' });
+  take(row.id, row.quantity - data.quantity);
+  return reply(200, { quantity: data.quantity });
+}
+
 export async function demoEasyOrders(url, { method, body } = {}) {
   const path = new URL(url).pathname.replace('/api/v1/external-apps', '');
   const data = body ? JSON.parse(body) : null;
   if (method === 'POST' && path === '/orders') return create(data);
+  if (path.startsWith('/products/')) return products(method, path, data);
   if (path === '/order-notes') return reply(200, { ok: true });
   const [, , id, tail] = path.split('/');
   const order = orders.get(id);

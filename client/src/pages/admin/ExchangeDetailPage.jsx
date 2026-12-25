@@ -145,15 +145,15 @@ function StockCard({ x, canEdit, act, busy }) {
   if (!x.stockTasks.length) return null;
   return (
     <Card title="المخزون على الموقع">
-      <p className="muted small">السيستم مابيعدّلش مخزون EasyOrders لوحده. عدّله بإيدك وبعدين دوس «عدّلته».</p>
+      <p className="muted small">بيتعدّل على ايزي اوردرز لوحده خلال دقايق. دوس «عدّلته بإيدي» بس لو غيّرت الكمية هناك بنفسك.</p>
       <ul className="simple-list">
         {x.stockTasks.map((t) => (
           <li key={t._id} className="row-between">
             <span>{t.kind === 'decrease' ? 'نقّص واحد من' : 'رجّع واحد لـ'} <strong>{t.text}</strong></span>
             {t.doneAt ? (
-              <span className="text-success small">اتعدّل · {t.doneBy?.name}</span>
+              <span className="text-success small">اتعدّل{t.doneBy?.name && ` · ${t.doneBy.name}`}</span>
             ) : canEdit ? (
-              <Button size="sm" variant="secondary" loading={busy} onClick={() => act('post', 'stock-done', { taskId: t._id }, 'اتعلّم عليه')}>عدّلته</Button>
+              <Button size="sm" variant="secondary" loading={busy} onClick={() => act('post', 'stock-done', { taskId: t._id }, 'اتعلّم عليه')}>عدّلته بإيدي</Button>
             ) : <span className="text-warning small">لسه</span>}
           </li>
         ))}

@@ -10,7 +10,7 @@ import {
   NOTICE_KEEP_MS,
   QUIET,
 } from '../constants/notifications.js';
-import { AppSetting, Notification, NotificationPref, User } from '../models/index.js';
+import { AppSetting, Notification, NotificationPref, Order, User } from '../models/index.js';
 import { inBackground } from '../utils/background.js';
 import { cairoHour, cairoHourOn } from '../utils/cairoTime.js';
 import { isDuplicateKeyError, notFound, unprocessable } from '../utils/errors.js';
@@ -27,11 +27,28 @@ import { ring } from './pushService.js';
  * still due, so nothing is lost and nothing is sent twice.
  */
 
-/** A line inside the application only (a courier's list). Never fails the calling workflow. */
+/**
+ * A line on a courier's list; the kinds marked `courier` also reach his phone.
+ * `message` may hold what somebody typed, so the phone shows the event's own
+ * text only. A test order stays on the list. Never fails the calling workflow.
+ */
 export async function notify(userId, type, message, orderId = null) {
   if (!userId) return null;
   try {
-    return await Notification.create({ user: userId, type, message, order: orderId, expiresAt: new Date(Date.now() + NOTICE_KEEP_MS) });
+    const now = new Date();
+    const event = EVENTS[type]?.courier ? EVENTS[type] : null;
+    const rings = event && !(orderId && (await Order.exists({ _id: orderId, isTest: true })));
+    const [title, body] = event ? event.text({}) : [];
+    const row = await Notification.create({
+      user: userId,
+      type,
+      message,
+      order: orderId,
+      expiresAt: new Date(now.getTime() + NOTICE_KEEP_MS),
+      ...(rings ? { push: { title, body, silent: Boolean(event.quiet) }, pushDue: new Date(now.getTime() + (event.wait || 0)), url: type.startsWith('remittance') || type === 'courier_paid' ? '/courier/cash' : orderId && !['order_unassigned', 'order_cancelled'].includes(type) ? `/courier/orders/${orderId}` : '/courier' } : {}),
+    });
+    if (rings && !event.wait) inBackground(() => sendDue({ ids: [row._id] }));
+    return row;
   } catch (err) {
     logger.warn('Failed to create notification', { type, error: err.message });
     return null;
@@ -61,8 +78,9 @@ export const admins = () => User.find({ role: 'admin', isActive: { $ne: false } 
  *   message  the line on the bell; the phone's text when missing
  *   key      the matter: a person is told once about each
  *   silent   a test order: on the bell, never on a phone
+ *   hold     the caller runs sendDue itself, so several matters go out as one message
  */
-export async function tell({ users, type, data = {}, message, key, url, order = null, silent = false, now = new Date() }) {
+export async function tell({ users, type, data = {}, message, key, url, order = null, silent = false, hold = false, now = new Date() }) {
   try {
     const event = EVENTS[type];
     const known = key ? await Notification.find({ key, user: { $in: users.map((u) => u._id) } }).distinct('user') : [];
@@ -94,7 +112,7 @@ export async function tell({ users, type, data = {}, message, key, url, order = 
       }
     }
     const due = saved.filter((n) => n.pushDue).map((n) => n._id);
-    if (due.length) inBackground(() => sendDue({ now, ids: due }));
+    if (due.length && !hold) inBackground(() => sendDue({ now, ids: due }));
   } catch (err) {
     logger.warn('Failed to notify', { type, error: err.message });
   }
@@ -230,7 +248,7 @@ async function mailInstead(list) {
 // ---------------------------------------------------------------- the bell
 
 /** On the staff bell. The rest of the stored kinds belong to a couriers' list or to another page. */
-const STAFF_TYPES = [...Object.keys(EVENTS), 'rating_received'];
+const STAFF_TYPES = [...Object.keys(EVENTS).filter((k) => !EVENTS[k].courier), 'rating_received'];
 const mine = (user) => ({ user: user._id, ...(isStaff(user) ? { type: { $in: STAFF_TYPES } } : {}) });
 const OPEN_MUST = { must: true, resolvedAt: null };
 const SHOWN = 'type order message url must readAt createdAt';
@@ -268,7 +286,7 @@ async function prefsOf(users) {
   return (u) => ({ newOrders: DEFAULT_NEW_ORDERS, events: {}, ...byUser.get(String(u._id)) });
 }
 
-const allowed = (user) => (c) => (c.admin ? isAdmin(user) : hasSection(user, c.section, c.need));
+const allowed = (user) => (c) => (c.staff ? isStaff(user) : c.admin ? isAdmin(user) : hasSection(user, c.section, c.need));
 
 const SETTINGS_KEY = 'notifications';
 export async function bigOrderValue() {

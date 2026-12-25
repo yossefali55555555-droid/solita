@@ -13,6 +13,7 @@ import { usePermissions } from '../../features/auth/permissions.js';
 import { QrScanner } from '../../features/labels/QrScanner.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { ExchangeKindBadge, PairLines } from '../../features/exchanges/ExchangeBits.jsx';
+import { StockCheckCard } from '../../features/stock/StockCheckCard.jsx';
 import { WrongItemsCard } from '../../features/cash/WrongItemsCard.jsx';
 
 const SCAN_TONE = { ok: 'success', mine: 'info', block: 'danger' };
@@ -136,6 +137,7 @@ export function ReturnsPage() {
         />
       )}
       <InspectionCard version={scans} />
+      <StockCheckCard version={scans} canEdit={canEdit} />
       <WrongItemsCard canEdit={canEdit} />
       <div className="tabs" role="tablist">
         {TABS.map((t) => (

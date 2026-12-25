@@ -11,6 +11,7 @@ import { EXCHANGE_REFUNDS_OPEN } from './exchangeService.js';
 import { orderLabelNumber } from './labelService.js';
 import { admins, closeMatter, isQuiet, noticesStart, sendDue, staffWith, tell } from './notificationService.js';
 import { REFUNDS_OPEN } from './orderMoneyService.js';
+import { WORK_STEPS } from './workNoticeService.js';
 
 /**
  * Runs with the cron, every five minutes: what must be done is read from the
@@ -132,7 +133,7 @@ export async function noticeSyncGap(now = new Date()) {
   await tell({ users: await admins(), type: 'sync_gap', key: `sync_gap:${new Date(last).getTime()}`, url: '/admin/sync', now });
 }
 
-const STEPS = { cancelRequests, refunds, unconfirmed, unseenStops, complaintsDue, syncStopped };
+const STEPS = { cancelRequests, refunds, unconfirmed, unseenStops, complaintsDue, syncStopped, ...WORK_STEPS };
 
 export async function runNoticeUpkeep(now = new Date()) {
   const failed = [];

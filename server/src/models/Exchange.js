@@ -128,11 +128,14 @@ const exchangeSchema = new mongoose.Schema(
       note: { type: String, maxlength: 1000 },
       refundApproved: { type: Boolean, default: null },
     },
-    /** Reminders to change the stock on EasyOrders by hand (we never write stock ourselves). */
+    /** Changes to the stock on EasyOrders this exchange needs. */
     stockTasks: [
       {
         kind: { type: String, enum: ['decrease', 'increase'], required: true },
         text: { type: String, maxlength: 500 },
+        // Phase 5: with a product the change is written on EasyOrders by itself (see StockMove).
+        productId: String,
+        variantId: String,
         doneAt: { type: Date, default: null },
         doneBy: { type: ObjectId, ref: 'User', default: null },
       },

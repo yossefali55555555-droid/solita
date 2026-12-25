@@ -63,7 +63,7 @@ export function demoProducts() {
   const sizes = (price, out = []) =>
     [40, 41, 42, 43, 44].map((s) => ({ id: `demo-variant-${price}-${s}`, price, quantity: Math.max(0, (out.includes(s) ? 0 : 5) - (demoTaken.get(`demo-variant-${price}-${s}`) || 0)), variation_props: [{ variation: 'المقاس', variation_prop: String(s) }] }));
   const row = (i, name, price, out) => ({ id: `demo-product-${i}`, name, price, track_stock: true, disable_orders_for_no_stock: true, variants: sizes(price, out) });
-  return [row(0, 'حذاء جلد كلاسيك (تجريبي)', 1250, [44]), row(1, 'صندل صيفي (تجريبي)', 650), row(2, 'سنيكرز رياضي (تجريبي)', 980), { ...row(3, 'فوم تنظيف (تجريبي)', 200), sku: 'ADDON-DEMO', quantity: 5, variants: [] }];
+  return [row(0, 'حذاء جلد كلاسيك (تجريبي)', 1250, [44]), row(1, 'صندل صيفي (تجريبي)', 650), row(2, 'سنيكرز رياضي (تجريبي)', 980), { ...row(3, 'فوم تنظيف (تجريبي)', 200), sku: 'ADDON-DEMO', quantity: 5 - (demoTaken.get('demo-product-3') || 0), variants: [] }];
 }
 
 async function fetchAll() {
@@ -81,6 +81,24 @@ async function fetchAll() {
   return out;
 }
 
+const rawList = () => (source ? source() : getConfig().mockMode ? demoProducts() : fetchAll());
+
+/** Every product with the units left of each size. EasyOrders caches this list for some minutes: right for looking, never for writing. */
+export async function listStock() {
+  let raw;
+  try {
+    raw = await rawList();
+  } catch (err) {
+    logger.warn('Could not read the store stock', { error: err.message });
+    throw serviceUnavailable('تعذر قراءة المخزون من الموقع الآن، حاول بعد دقيقة', 'CATALOG_UNAVAILABLE');
+  }
+  return raw.map((p) => ({ p, product: normalizeProduct(p) })).filter(({ product }) => product).map(({ p, product }) => {
+    const units = new Map((p.variants || []).map((v) => [String(v?.id), Number(v?.quantity) || 0]));
+    const sizes = product.sizes.length ? product.sizes.map((s) => ({ variantId: s.variantId, size: s.size, left: units.get(s.variantId) })) : [{ variantId: '', size: '', left: Number(p.quantity) || 0 }];
+    return { id: product.id, name: product.name, image: product.image, sku: String(p.sku || ''), tracked: p.track_stock === true, sizes };
+  });
+}
+
 /** The shoes to choose a replacement from. */
 export const listShoes = async () => (await listProducts()).filter((p) => !p.care);
 
@@ -89,7 +107,7 @@ export async function listProducts({ fresh = false } = {}) {
   const now = Date.now();
   if (cache && now - cache.at < FRESH_MS) return cache.products;
   try {
-    const raw = source ? await source() : getConfig().mockMode ? demoProducts() : await fetchAll();
+    const raw = await rawList();
     const products = raw.map(normalizeProduct).filter(Boolean);
     if (!products.length) throw new Error('no products');
     cache = { at: now, products };

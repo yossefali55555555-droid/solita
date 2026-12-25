@@ -8,6 +8,7 @@ import { MAX_PRINT_BATCH, orderLabelNumber } from './labelService.js';
 import { closeMatter, notify } from './notificationService.js';
 import { askForScore, assertNothingToRate, visitTip } from './customerScoreService.js';
 import { REFUNDS_OPEN, sendRefundAlert } from './orderMoneyService.js';
+import { forgetTasks, moveExchangeStock, rememberTasks, taskDoneByHand } from './stockService.js';
 import { FULL_VIEWER } from './visibilityService.js';
 
 /**
@@ -118,7 +119,7 @@ export async function createExchange(admin, orderId, { shown, note, ...input }, 
     ...(plan.kind === 'exchange' ? [{ type: 'E', n: p.n, content: pairText(p.fresh.name, p.fresh.size) }] : []),
     { type: 'R', n: p.n, content: pairText(p.old.name, p.old.size) },
   ]);
-  const stockTasks = plan.pairs.filter((p) => p.fresh).map((p) => ({ kind: 'decrease', text: pairText(p.fresh.name, p.fresh.size) }));
+  const stockTasks = plan.pairs.filter((p) => p.fresh).map((p) => ({ kind: 'decrease', text: pairText(p.fresh.name, p.fresh.size), ...unitOf(p.fresh) }));
   let created;
   try {
     created = await Exchange.create({
@@ -137,6 +138,7 @@ export async function createExchange(admin, orderId, { shown, note, ...input }, 
     throw err;
   }
   await log(created, 'exchange_created', admin, { next: { amount: plan.amount, refundAmount: plan.refundAmount, pairs: plan.pairs.length }, reason: note, metadata: { reason: plan.reason } });
+  await moveExchangeStock(created.toObject());
   return created.toObject();
 }
 
@@ -168,19 +170,29 @@ export async function assignExchange(admin, id, { courierId }) {
   return after;
 }
 
+const unitOf = ({ productId, variantId }) => (productId ? { productId, variantId: variantId || '' } : {});
+
 /** The replacement did not go to the customer: a stock change already made must be undone, one not made yet is dropped. */
-function undoStock(x) {
-  const done = x.stockTasks.filter((t) => t.kind === 'decrease' && t.doneAt);
-  return [...x.stockTasks.filter((t) => t.doneAt), ...done.map((t) => ({ kind: 'increase', text: t.text, doneAt: null, doneBy: null }))];
+async function changeUndoingStock(x, set, options) {
+  const forgotten = await forgetTasks(x);
+  try {
+    return await change(x, { $set: { ...set, stockTasks: undone(x, forgotten) } }, options);
+  } catch (err) {
+    await rememberTasks(x, forgotten); // somebody else changed it first: the lines still count
+    throw err;
+  }
+}
+function undone(x, forgotten) {
+  const kept = x.stockTasks.filter((t) => t.doneAt || (t.kind === 'decrease' && !forgotten.has(String(t._id))));
+  return [...kept, ...kept.filter((t) => t.kind === 'decrease').map((t) => ({ kind: 'increase', text: t.text, ...unitOf(t), doneAt: null, doneBy: null }))];
 }
 
 export async function cancelExchange(admin, id, { reason }) {
   const x = await findExchange(id);
   if (!['open', 'failed'].includes(x.status)) throw unprocessable('الإلغاء قبل ما المندوب يتحرك بس', 'CANCEL_NOT_ALLOWED');
   if (x.parcels.some(heldByCourier)) throw unprocessable('الشحنة مع المندوب. امسحها راجعة للمخزن الأول وبعدين الغي.', 'PARCELS_WITH_COURIER');
-  const after = await change(x, {
-    $set: { status: 'cancelled', open: false, cancellation: { reason, at: new Date(), by: admin._id }, stockTasks: undoStock(x) },
-  });
+  const after = await changeUndoingStock(x, { status: 'cancelled', open: false, cancellation: { reason, at: new Date(), by: admin._id } });
+  await moveExchangeStock(after);
   await log(x, 'exchange_cancelled', admin, { reason });
   if (x.courier) await notify(x.courier, 'order_cancelled', `اتلغى ${KIND_AR[x.kind]} الطلب ${orderLabelNumber(await orderOf(x))}`, x.order);
   return after;
@@ -481,10 +493,11 @@ export async function approveExchange(admin, id) {
     settledAmount: report.amount,
     status: afterReturn(x, report.outcome),
   };
-  if (!done) set.stockTasks = undoStock(x);
   if (done && x.kind === 'exchange') Object.assign(set, { salesEffect: report.amount - refundNow, salesAt: now });
   if (refundNow > 0) Object.assign(set, { 'refund.amount': refundNow, 'refund.at': now });
-  const after = await change(x, { $set: set }, { arrayFilters: [{ 'r._id': report._id }] });
+  const options = { arrayFilters: [{ 'r._id': report._id }] };
+  const after = done ? await change(x, { $set: set }, options) : await changeUndoingStock(x, set, options);
+  await moveExchangeStock(after);
   const order = await orderOf(x);
   await log(x, 'exchange_approved', admin, { next: { outcome: report.outcome, amount: report.amount } });
   await notify(report.courier, 'review_approved', `اتوافق على ${KIND_AR[x.kind]} الطلب ${orderLabelNumber(order)}`, x.order);
@@ -556,7 +569,7 @@ export async function inspectExchange(admin, id, { pairs, note, refundApproved }
   if (isReturn && refundApproved === false && !(note && note.length >= 3)) throw badRequest('اكتب ليه المبلغ مش هيترد');
   const refund = isReturn && refundApproved ? x.refundAmount : 0;
   const now = new Date();
-  const back = x.pairs.filter((p) => conditions.get(p.n) === 'good').map((p) => ({ kind: 'increase', text: pairText(p.old.name, p.old.size) }));
+  const back = x.pairs.filter((p) => conditions.get(p.n) === 'good').map((p) => ({ kind: 'increase', text: pairText(p.old.name, p.old.size), ...unitOf(p.old) }));
   const after = await change(x, {
     $set: {
       status: 'done',
@@ -567,13 +580,15 @@ export async function inspectExchange(admin, id, { pairs, note, refundApproved }
       ...(refund > 0 ? { 'refund.amount': refund, 'refund.at': now } : {}),
     },
   });
+  await moveExchangeStock(after);
   await log(x, 'exchange_inspected', admin, { reason: note, next: { refund, conditions: Object.fromEntries(conditions) } });
   if (refund > 0) await announceRefund(after, await orderOf(x), 'العميل رجّع حذاء واتعاين في المخزن.');
   return after;
 }
 
-/** The reminder «عدّل المخزون على الموقع» was done by hand on EasyOrders. */
+/** The stock line was done by hand on EasyOrders. */
 export async function markStockTask(admin, id, taskId) {
+  await taskDoneByHand(admin, await findExchange(id), taskId);
   const res = await Exchange.updateOne({ _id: id, stockTasks: { $elemMatch: { _id: taskId, doneAt: null } } }, { $set: { 'stockTasks.$.doneAt': new Date(), 'stockTasks.$.doneBy': admin._id } });
   if (!res.modifiedCount) {
     if (!(await Exchange.exists({ _id: id, 'stockTasks._id': taskId }))) throw notFound('التنبيه غير موجود');

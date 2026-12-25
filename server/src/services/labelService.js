@@ -66,7 +66,7 @@ function codeMatchesOrder(parsed, order) {
 
 // ---------------------------------------------------------------- parcels
 
-function itemSize(item) {
+export function itemSize(item) {
   const opts = item.options || [];
   const size = opts.find((o) => /size|مقاس/i.test(o.name || ''));
   if (size?.value) return size.value;
@@ -156,7 +156,7 @@ const QUEUE_FIELDS =
   'easyOrdersId easyOrdersShortId customer.name customer.government items totalAmount cod paymentStatus sourceStatus deliveryStatus assignedTo labels parcels isDemo createdAt';
 
 const notCancelled = { sourceStatus: { $ne: 'canceled' }, ...NOT_TEST };
-const QUEUE_QUERIES = {
+export const QUEUE_QUERIES = {
   pending: { 'labels.printedAt': null, deliveryStatus: { $in: ['new', 'assigned'] }, dashboardHiddenAt: null, ...notCancelled },
   reprint: { 'labels.needsReprint': true, deliveryStatus: { $in: PRINTABLE_STATUSES }, ...notCancelled },
   printed: { 'labels.printedAt': { $ne: null }, ...NOT_TEST },

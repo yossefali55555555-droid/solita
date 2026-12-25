@@ -8,6 +8,7 @@ import { flagPaidCancellations } from '../services/orderMoneyService.js';
 import { resumeEdits } from '../services/orderReplaceService.js';
 import { runComplaintUpkeep } from '../services/complaintUpkeepService.js';
 import { noticeSyncGap, runNoticeUpkeep } from '../services/noticeUpkeepService.js';
+import { runStockUpkeep } from '../services/stockService.js';
 import { logger } from '../utils/logger.js';
 
 /** Run one stage; a failure is logged and reported, never stops the stages after it. */
@@ -38,6 +39,8 @@ export async function processBackgroundWork({ timeBudgetMs = 20_000 } = {}) {
   const webhooks = await stage('webhooks', () => processPendingWebhooks({ timeBudgetMs: Math.floor(timeBudgetMs / 3) }));
   // Phase 4: edits a request left half way. After the poll, which finds an order whose answer never came.
   const edits = await stage('edits', () => resumeEdits());
+  // Phase 5: returned and exchanged shoes, on the stock of the store.
+  const stock = await stage('stock', () => runStockUpkeep());
   const remaining = Math.max(1000, timeBudgetMs - (Date.now() - started));
   const operations = await stage('operations', () => processDueOperations({ timeBudgetMs: remaining }));
   const storefront = await stage('storefront', () => expireStaleCarts());
@@ -51,5 +54,5 @@ export async function processBackgroundWork({ timeBudgetMs = 20_000 } = {}) {
   // Customer status emails last: they are queued by the stages above.
   const emailBudget = Math.max(1000, timeBudgetMs - (Date.now() - started));
   const customerEmails = await stage('customerEmails', () => sendDueCustomerEmails({ timeBudgetMs: emailBudget }));
-  return { poll, webhooks, edits, operations, storefront, courierWeeks, refunds, complaints, notices, customerEmails, durationMs: Date.now() - started };
+  return { poll, webhooks, edits, stock, operations, storefront, courierWeeks, refunds, complaints, notices, customerEmails, durationMs: Date.now() - started };
 }

@@ -6,6 +6,8 @@
  *   urgent  also rings between midnight and 9 in the morning
  *   always  rings once, whatever the person chose
  *   level   the default when the person may choose: ring | quiet | bell (inside the dashboard only)
+ *   courier one of a courier's own lines (`notify`): rings, or arrives without a sound when `quiet`;
+ *           `wait` = hold it this long, so ten orders handed over together are one message
  *   mail    the administrator gets an email when none of his devices took it
  *
  * `text` is what a locked phone shows: an order or complaint number and what
@@ -26,6 +28,7 @@ export const EVENTS = Object.freeze({
   sync_stopped: { must: true, every: HOUR, mail: true, text: () => ['المزامنة مع EasyOrders متوقفة', 'الطلبات الجديدة لا تصل الآن'] },
   security: { must: true, urgent: true, text: () => ['تنبيه أمني', 'افتح صفحة «الأمان والتنبيهات»'] },
   order_unconfirmed: { must: true, mail: true, text: (d) => [order(d.number, 'بدون تأكيد من ساعتين'), 'أكّده مع العميل أو ألغِه'] },
+  stock_hand: { must: true, every: 24 * HOUR, text: (d) => ['حركة مخزون محتاجة إيدك', d.unsure ? 'ايزي اوردرز ماردّش، راجع الكمية' : 'عدّل الكمية على ايزي اوردرز'] },
   // ---- always
   customer_cancelled: { always: true, text: (d) => [`العميل ألغى الطلب ${d.number}`, 'ألغاه من صفحة التتبع'] },
   risky_order: { always: true, text: (d) => [`طلب من عميل خطر: ${d.number}`, 'راجع سجل العميل قبل التأكيد'] },
@@ -40,6 +43,34 @@ export const EVENTS = Object.freeze({
   complaint_due: { level: 'ring', text: (d) => [`الشكوى ${d.number}: مهلة الرد تقترب`, 'موعد العميل 48 ساعة ولم نرد بعد'] },
   bad_rating: { level: 'ring', text: (d) => [`تقييم سيئ في الطلب ${d.number}`, `${d.stars} من 5`] },
   colleague_edit: { level: 'quiet', text: (d) => (d.count > 1 ? [`تعديل في ${d.count} طلبات يتابعها زميل`, 'التفاصيل في الجرس'] : [`تعديل في الطلب ${d.number}`, 'الطلب يتابعه موظف آخر']) },
+  // phase 6: daily work. Several at once become one message (see sendDue).
+  review_waiting: { level: 'ring', text: (d) => [`تقرير تسليم للطلب ${d.number}`, d.partial ? 'تسليم جزء، راجع الصور والسبب' : 'مستني موافقتك'] },
+  cash_waiting: { level: 'ring', text: () => ['مندوب سلّم كاش', 'مستني الاستلام والمراجعة'] },
+  cash_difference: { level: 'ring', text: () => ['فرق في كاش مندوب', 'افتح نقدية المناديب'] },
+  stock_out: { level: 'ring', text: (d) => ['مقاس نفد من الموقع', d.what || 'افتح المخزون'] },
+  paid_online: { level: 'quiet', text: (d) => [`الطلب ${d.number} اتدفع أونلاين`, 'الدفع وصل على EasyOrders'] },
+  payment_failed: { level: 'quiet', text: (d) => [`فشل دفع الطلب ${d.number}`, 'كلّم العميل يكمّله'] },
+  coupon_attempt: { level: 'quiet', text: () => ['محاولة كوبون غير سليمة', 'التفاصيل في الجرس'] },
+  to_pack: { level: 'quiet', text: (d) => [d.count === 1 ? `الطلب ${d.number} جاهز للتغليف` : `${d.count} طلبات جديدة جاهزة للتغليف`, 'اطبع البوالص وغلّف'] },
+  reprint: { level: 'ring', text: (d) => [`الطلب ${d.number} محتاج بوليصة جديدة`, 'اتعدّل بعد الطباعة'] },
+  return_waiting: { level: 'quiet', text: (d) => [`مرتجع الطلب ${d.number} مستني الفحص`, 'سليم ولا تالف؟'] },
+  wrong_item: { level: 'ring', text: (d) => [`منتج غلط راح في الطلب ${d.number}`, 'راجع حصل إزاي'] },
+  ticket: { level: 'ring', text: (d) => [d.fresh ? `تذكرة جديدة ليك رقم ${d.number}` : `جديد في التذكرة ${d.number}`, 'افتحها وشوف المطلوب'] },
+  daily_summary: { level: 'ring', text: (d) => ['ملخص اليوم', d.line] },
+  // couriers. They choose nothing; `quiet` ones make no sound.
+  order_assigned: { courier: true, wait: MIN, text: () => ['طلب جديد معاك', 'افتح طلباتك'] },
+  order_unassigned: { courier: true, text: () => ['طلب اتسحب منك', 'افتح طلباتك قبل ما تتحرك'] },
+  order_cancelled: { courier: true, text: () => ['طلب من طلباتك اتلغى', 'لا تسلّمه للعميل'] },
+  review_rejected: { courier: true, text: () => ['تقرير التسليم اترفض', 'افتح التطبيق وشوف السبب'] },
+  review_approved: { courier: true, quiet: true, text: () => ['تقرير التسليم اتقبل', 'تمت مراجعة تسليمك'] },
+  labels_need_reprint: { courier: true, quiet: true, text: () => ['طلب معاك محتاج بوليصة جديدة', 'اطلبها من المشرف'] },
+  remittance_received: { courier: true, quiet: true, text: () => ['الكاش اتستلم', 'التسوية تحت المراجعة'] },
+  remittance_verified: { courier: true, quiet: true, text: () => ['الكاش اتراجع', 'افتح النقدية وشوف النتيجة'] },
+  remittance_reopened: { courier: true, quiet: true, text: () => ['تسوية كاش اتفتحت من جديد', 'هتوصلك النتيجة بعد المراجعة'] },
+  remittance_resolved: { courier: true, quiet: true, text: () => ['فرق الكاش اتقفل', 'افتح النقدية وشوف التفاصيل'] },
+  remittance_cancelled: { courier: true, quiet: true, text: () => ['تسوية كاش اتلغت', 'تقدر تسجل واحدة جديدة'] },
+  courier_paid: { courier: true, text: () => ['دفعنا لك مستحقاتك', 'افتح النقدية وشوف الرصيد'] },
+  courier_late: { courier: true, text: (d) => [d.count === 1 ? 'طلب معاك من يومين' : `${d.count} طلبات معاك من يومين`, 'سجّل نتيجتها أو كلّم المشرف'] },
 });
 
 export const LEVELS = Object.freeze(['ring', 'quiet', 'bell']);
@@ -52,6 +83,19 @@ export const CHOICES = Object.freeze([
   { key: 'complaint_due', label: 'شكوى تقترب من مهلة الـ48 ساعة', section: 'complaints', need: 'edit', hint: 'قبل المهلة بـ6 ساعات، للمسؤول عنها وللمدير' },
   { key: 'bad_rating', label: 'تقييم سيئ (نجمتان أو أقل)', admin: true },
   { key: 'colleague_edit', label: 'تعديل طلب يتابعه موظف آخر', section: 'orders', need: 'edit' },
+  { key: 'review_waiting', label: 'تقرير تسليم مستني مراجعة', section: 'reviews', need: 'edit' },
+  { key: 'cash_waiting', label: 'مندوب سلّم كاش', section: 'cash', need: 'edit' },
+  { key: 'cash_difference', label: 'فرق في كاش مندوب', section: 'cash', need: 'edit' },
+  { key: 'to_pack', label: 'طلبات جاهزة للتغليف', section: 'warehouse', need: 'edit', hint: 'إشعار واحد مجمّع كل 30 دقيقة على الأكثر' },
+  { key: 'reprint', label: 'طلب محتاج بوليصة جديدة', section: 'warehouse', need: 'edit' },
+  { key: 'return_waiting', label: 'مرتجع مستني الفحص', section: 'warehouse', need: 'edit' },
+  { key: 'wrong_item', label: 'منتج غلط راح لعميل', section: 'warehouse', need: 'edit' },
+  { key: 'stock_out', label: 'مقاس نفد من الموقع', section: 'products', need: 'edit' },
+  { key: 'payment_failed', label: 'طلب فشل دفعه', section: 'orders', need: 'edit' },
+  { key: 'paid_online', label: 'دفع أونلاين وصل', admin: true },
+  { key: 'coupon_attempt', label: 'محاولة كوبون غير سليمة', admin: true },
+  { key: 'ticket', label: 'تذكرة ليك أو رد عليها', staff: true },
+  { key: 'daily_summary', label: 'ملخص اليوم', staff: true, hint: 'الساعة 9 مساءً، بأرقام الأقسام اللي معاك' },
 ]);
 export const CHOICE_KEYS = Object.freeze(CHOICES.map((c) => c.key));
 
@@ -63,6 +107,7 @@ export const LOCKED = Object.freeze([
   { label: 'المزامنة متوقفة', hint: 'كل ساعة حتى ترجع', admin: true },
   { label: 'تنبيه أمني', hint: 'مع إيميل، في أي وقت', admin: true },
   { label: 'طلب ساعتين بدون تأكيد', hint: 'لمسؤول المتابعة، ثم للمدير بعد ساعة', section: 'orders', need: 'edit' },
+  { label: 'حركة مخزون محتاجة إيدك', hint: 'كل يوم حتى تتقفل', section: 'products', need: 'edit' },
   { label: 'عميل خطر أو طلب كبير', hint: 'يرن وحده فور وصوله', section: 'orders', need: 'edit' },
 ]);
 
@@ -83,3 +128,7 @@ export const NOTICE_KEEP_MS = 90 * 24 * HOUR;
 export const MAX_DEVICES = 10;
 /** Older orders than this are an import, not news. */
 export const FRESH_ORDER_MS = 48 * HOUR;
+// phase 6
+export const LATE_WITH_COURIER_MS = 48 * HOUR;
+export const LATE_REMINDER_HOUR = 10;
+export const TO_PACK_GAP_MS = 30 * MIN;

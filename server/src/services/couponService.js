@@ -1,10 +1,10 @@
 import { NOT_TEST } from '../models/Order.js';
-import { CouponAssignment, CouponAttempt, Founder, Order, StorefrontCart, User } from '../models/index.js';
+import { CouponAssignment, CouponAttempt, Founder, Order, StorefrontCart } from '../models/index.js';
 import { COUPON_VALID_DAYS } from '../models/CouponAssignment.js';
 import { isDuplicateKeyError, notFound, unprocessable } from '../utils/errors.js';
 import { normalizePhone } from '../utils/phone.js';
 import { logger } from '../utils/logger.js';
-import { notify } from './notificationService.js';
+import { admins, tell } from './notificationService.js';
 import { FULL_VIEWER } from './visibilityService.js';
 
 /**
@@ -98,10 +98,9 @@ export async function evaluateCoupon(code, phone, { at = null } = {}) {
 
 async function notifyAdmins(attempt) {
   try {
-    const admins = await User.find({ role: 'admin', isActive: true }).select('_id').lean();
     const who = attempt.phoneNormalized || attempt.phoneTyped || 'بدون رقم';
     const message = `محاولة استخدام كوبون ${String(attempt.code).toUpperCase()} من رقم ${who}`;
-    await Promise.all(admins.map((a) => notify(a._id, 'coupon_attempt', message)));
+    await tell({ users: await admins(), type: 'coupon_attempt', message, url: '/admin/coupons' });
   } catch (err) {
     logger.warn('Coupon attempt notification failed', { error: err.message });
   }

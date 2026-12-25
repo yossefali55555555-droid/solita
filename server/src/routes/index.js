@@ -29,6 +29,8 @@ import * as rating from '../controllers/ratingController.js';
 import * as rt from '../validators/ratings.js';
 import * as followCtl from '../controllers/followUpController.js';
 import * as nt from '../validators/notifications.js';
+import * as stockV from '../validators/stock.js';
+import * as stockCtl from '../controllers/stockController.js';
 import * as fu from '../validators/followUp.js';
 import * as oe from '../validators/orderEdit.js';
 import * as editCtl from '../controllers/orderEditController.js';
@@ -51,6 +53,7 @@ export function buildRouter() {
   authRoutes.post('/notifications/read', requireAuth, auth.postNotificationsRead);
   // Notifications phase: each person's own bell, choices and devices.
   authRoutes.get('/notifications/prefs', requireAuth, auth.getNotificationPrefs);
+  authRoutes.get('/notifications/summary', requireAuth, requireRole(...STAFF_ROLES), auth.getDailySummary); // phase 6: each one's own sections
   authRoutes.patch('/notifications/prefs', requireAuth, requireRole(...STAFF_ROLES), validate({ body: nt.prefsBody }), auth.patchNotificationPrefs);
   authRoutes.post('/notifications/:id/seen', requireAuth, validate({ params: idParams }), auth.postNotificationSeen);
   authRoutes.get('/push', requireAuth, auth.getPush);
@@ -228,6 +231,14 @@ export function buildRouter() {
   a.post('/labels/print', requirePermission('warehouse', 'edit', { fields: ['customerPhone'] }), validate({ body: s.printLabelsBody }), admin.printLabels);
   a.post('/returns/scan', requirePermission('warehouse', 'edit'), validate({ body: s.scanBody }), admin.warehouseScan);
 
+  // Phase 5: the stock on EasyOrders. The warehouse says which returned shoes are fit to sell; numbers are the products section's.
+  a.get('/returns/stock-checks', requirePermission('warehouse', 'view'), stockCtl.checks);
+  a.post('/returns/:id/stock-check', requirePermission('warehouse', 'edit'), validate({ params: idParams, body: stockV.stockCheckBody }), stockCtl.check);
+  a.get('/stock', requirePermission('products', 'view'), stockCtl.list);
+  a.get('/stock/moves', requirePermission('products', 'view'), validate({ query: stockV.listMovesQuery }), stockCtl.moves);
+  a.get('/stock/products/:id', requirePermission('products', 'view'), stockCtl.one);
+  a.post('/stock/adjust', requirePermission('products', 'edit'), validate({ body: stockV.adjustStockBody }), stockCtl.adjust);
+  a.post('/stock/moves/:id/settle', requirePermission('products', 'edit'), validate({ params: idParams, body: stockV.settleMoveBody }), stockCtl.settle);
   a.get('/returns', requirePermission('warehouse', 'view'), validate({ query: s.listReturnsQuery }), admin.listReturns);
   a.post('/orders/:id/return', requirePermission('warehouse', 'edit'), validate({ params: idParams, body: s.confirmReturnBody }), colleague, admin.confirmReturn);
 

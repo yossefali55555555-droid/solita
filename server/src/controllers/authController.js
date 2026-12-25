@@ -1,3 +1,4 @@
+import { summaryFor } from '../services/dailySummaryService.js';
 import { publicUser } from '../models/index.js';
 import { getConfig } from '../config/env.js';
 import { preAuthCookieName, sessionCookieName, sessionCookieOptions } from '../middleware/auth.js';
@@ -114,6 +115,10 @@ export async function postNotificationsRead(req, res) {
 export async function postNotificationSeen(req, res) {
   await notices.markSeen(req.user, req.valid.params.id);
   res.json({ ok: true });
+}
+
+export async function getDailySummary(req, res) {
+  res.json({ rows: await summaryFor(req.user, new Date(), { withStore: true }) });
 }
 
 export async function getNotificationPrefs(req, res) {

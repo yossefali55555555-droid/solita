@@ -4,7 +4,7 @@ import { EVENTS } from '../constants/notifications.js';
 const { ObjectId } = mongoose.Schema.Types;
 
 /** Notices that only ever live inside the application (a courier's list, or the staff bell). */
-const BELL_ONLY = ['order_assigned', 'order_unassigned', 'review_rejected', 'review_approved', 'order_cancelled', 'return_confirmed', 'coupon_attempt', 'remittance_received', 'remittance_verified', 'remittance_cancelled', 'remittance_reopened', 'remittance_resolved', 'labels_need_reprint', 'rating_received'];
+const BELL_ONLY = ['return_confirmed', 'rating_received'];
 
 /** One notice of one person. The kinds in constants/notifications.js may also ring his devices. */
 const notificationSchema = new mongoose.Schema(
