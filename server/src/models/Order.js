@@ -273,6 +273,23 @@ const orderSchema = new mongoose.Schema(
       default: [],
     },
 
+    // ---- Follow-up by the staff (internal). `select: false`: only the staff screens that ask for
+    // these two fields get them; couriers, customers and EasyOrders never do. ----
+    followUp: {
+      type: new mongoose.Schema(
+        {
+          owner: { type: ObjectId, ref: 'User', default: null }, // «مسؤول المتابعة», not the courier
+          since: { type: Date, default: null },
+          by: { type: ObjectId, ref: 'User' },
+          done: { type: Boolean, default: false }, // «خلص»
+        },
+        { _id: false },
+      ),
+      default: undefined,
+      select: false,
+    },
+    tags: { type: [{ type: ObjectId, ref: 'OrderTag' }], default: undefined, select: false },
+
     // Marked as a test order by an admin: every number, list and queue ignores it.
     isTest: { type: Boolean, default: false },
     testMarkedAt: { type: Date, default: null },
@@ -299,6 +316,8 @@ orderSchema.index({ dashboardHiddenAt: 1, createdAt: -1 });
 orderSchema.index({ 'labels.printedAt': 1, deliveryStatus: 1 });
 orderSchema.index({ 'labels.needsReprint': 1, deliveryStatus: 1 });
 orderSchema.index({ 'refundDue.resolvedAt': 1, 'refundDue.at': 1 }, { sparse: true });
+orderSchema.index({ 'followUp.owner': 1, 'followUp.done': 1, createdAt: -1 });
+orderSchema.index({ tags: 1, createdAt: -1 });
 
 /** Spread into any query/$match that must ignore admin-marked test orders. */
 export const NOT_TEST = { isTest: { $ne: true } };

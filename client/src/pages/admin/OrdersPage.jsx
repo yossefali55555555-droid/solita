@@ -12,13 +12,20 @@ import { api } from '../../services/api.js';
 import { DELIVERY_STATUS_LABELS, SOURCE_STATUS_LABELS } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
 import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButtons.jsx';
+import { TagChip } from '../../features/orders/TagChip.jsx';
+import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { CustomerRiskBadge } from '../../features/orders/OrderInsights.jsx';
 
-const FILTER_KEYS = ['q', 'sourceStatus', 'deliveryStatus', 'courier', 'syncState', 'cleared', 'test', 'unconfirmed', 'couponFlagged', 'from', 'to', 'page'];
+/** Finished orders need nobody: «محدش مسكها» leaves them out, like the server. */
+const FINISHED = ['delivered', 'cancelled', 'returned'];
+
+const FILTER_KEYS = ['q', 'sourceStatus', 'deliveryStatus', 'courier', 'syncState', 'cleared', 'test', 'unconfirmed', 'couponFlagged', 'follower', 'follow', 'tags', 'from', 'to', 'page'];
 
 /** One-tap views over the same list; the detailed filters stay below. */
 const QUICK_FILTERS = [
   { label: 'الكل', params: {} },
+  { label: 'بتاعتي', params: { follower: 'me', follow: 'open' }, count: 'mine' },
+  { label: 'محدش مسكها', params: { follower: 'none' }, count: 'unclaimed' },
   { label: 'جديد', params: { deliveryStatus: 'new' } },
   { label: 'من غير مندوب', params: { courier: 'unassigned' } },
   { label: 'خرج للتوصيل', params: { deliveryStatus: 'out_for_delivery' } },
@@ -53,6 +60,11 @@ export function OrdersPage() {
     : null;
   const unconfirmedCount = useAsync(() => api.get('/admin/orders', { unconfirmed: 'true', limit: 1 }), [], { cacheKey: 'orders:unconfirmed-count' });
   const cleared = useAsync(() => api.get('/admin/orders/cleared/count'), [], { cacheKey: 'orders:cleared-count' });
+  const followCounts = useAsync(() => api.get('/admin/orders/follow-up/counts'), [], { cacheKey: 'orders:follow-counts' });
+  const tags = useAsync(() => api.get('/admin/order-tags'), [], { cacheKey: 'order-tags' });
+  const followers = useAsync(() => api.get('/admin/orders/followers'), [], { cacheKey: 'followers' });
+  const { user } = useAuth();
+  const pickedTags = filters.tags ? filters.tags.split(',') : [];
   const toast = useToast();
   const perms = usePermissions();
   const canEdit = perms.can('orders', 'edit'); // view-only accounts get no selection or bulk actions
@@ -63,6 +75,7 @@ export function OrdersPage() {
     reload({ silent: true });
     cleared.reload({ silent: true });
     unconfirmedCount.reload({ silent: true });
+    followCounts.reload({ silent: true });
   };
   const clearOrders = async (confirm) => {
     const res = await api.post('/admin/orders/clear', { confirm });
@@ -104,6 +117,9 @@ export function OrdersPage() {
   // Bulk actions that need the same dangerous grant as their single-order twins (the server checks too).
   const BULK_DANGEROUS = { mark_test: 'markTest', unmark_test: 'markTest', cancel: 'changeOrderStatus', reopen: 'changeOrderStatus', hide: 'clearOrders' };
   const BULK_LABELS = {
+    tag: 'وضع علامة',
+    untag: 'إزالة علامة',
+    follow: 'تحديد مسؤول المتابعة',
     assign: 'تعيين لمندوب',
     unassign: 'سحب التعيين',
     cancel: 'إلغاء الطلبات',
@@ -116,6 +132,8 @@ export function OrdersPage() {
     setBulkError('');
     const body = { action: bulk.action, ids: [...selected] };
     if (bulk.action === 'assign') body.courierId = bulk.courierId;
+    if (['tag', 'untag'].includes(bulk.action)) body.tagId = bulk.tagId;
+    if (bulk.action === 'follow') body.ownerId = bulk.ownerId === 'none' ? null : bulk.ownerId;
     if (bulk.action === 'cancel') {
       body.reason = bulk.reason || '';
       body.syncToEasyOrders = Boolean(bulk.syncToEasyOrders);
@@ -138,7 +156,7 @@ export function OrdersPage() {
     }
   });
   const bulkNeedsReason = bulk && ['cancel', 'reopen'].includes(bulk.action);
-  const bulkReady = bulk && (bulk.action !== 'assign' || bulk.courierId) && (!bulkNeedsReason || (bulk.reason || '').trim().length >= 3);
+  const bulkReady = bulk && (bulk.action !== 'assign' || bulk.courierId) && (!['tag', 'untag'].includes(bulk.action) || bulk.tagId) && (bulk.action !== 'follow' || bulk.ownerId) && (!bulkNeedsReason || (bulk.reason || '').trim().length >= 3);
 
   // A quick view is lit only when the filters are exactly its own (search and paging aside).
   const set = FILTER_KEYS.filter((k) => !['q', 'page'].includes(k) && filters[k]);
@@ -161,7 +179,7 @@ export function OrdersPage() {
         subtitle="طلبات المتجر المستوردة من EasyOrders"
         actions={
           <>
-            <EasyOrdersSync onChange={() => reload({ silent: true })} />
+            {perms.can('sync', 'edit') && <EasyOrdersSync onChange={() => reload({ silent: true })} />}
             {perms.danger('clearOrders') && <Button variant="danger" onClick={() => setClearOpen(true)}>مسح الطلبات من اللوحة</Button>}
           </>
         }
@@ -195,7 +213,7 @@ export function OrdersPage() {
             variant={activeQuick === f ? 'primary' : 'secondary'}
             onClick={() => setParams(f.params, { replace: true })}
           >
-            {f.label}
+            {f.label}{f.count && followCounts.data ? ` · ${followCounts.data[f.count]}` : ''}
           </Button>
         ))}
         <Button variant={filters.unconfirmed ? 'primary' : 'secondary'} onClick={() => setParams({ unconfirmed: 'true' }, { replace: true })}>
@@ -237,6 +255,19 @@ export function OrdersPage() {
               <option key={c.id} value={c.id}>{c.name}{c.isActive ? '' : ' (موقوف)'}</option>
             ))}
           </select>
+          <select className="input" aria-label="مسؤول المتابعة" value={filters.follower} onChange={(e) => update('follower', e.target.value)}>
+            <option value="">كل مسؤولي المتابعة</option>
+            <option value="me">بتاعتي</option>
+            <option value="none">محدش مسكها</option>
+            {followers.data?.items.filter((f) => f.id !== user?.id).map((f) => (
+              <option key={f.id} value={f.id}>{f.name}{f.active ? '' : ' (موقوف)'}</option>
+            ))}
+          </select>
+          <select className="input" aria-label="حالة المتابعة" value={filters.follow} onChange={(e) => update('follow', e.target.value)}>
+            <option value="">المتابعة: مفتوح وخلص</option>
+            <option value="open">مفتوح</option>
+            <option value="done">خلص</option>
+          </select>
           <select className="input" aria-label="الطلبات الممسوحة" value={filters.cleared} onChange={(e) => update('cleared', e.target.value)}>
             <option value="">بدون الطلبات الممسوحة</option>
             <option value="include">مع الطلبات الممسوحة</option>
@@ -262,6 +293,26 @@ export function OrdersPage() {
             <input className="input" type="date" value={filters.to} onChange={(e) => update('to', e.target.value)} />
           </label>
         </div>
+        {tags.data?.items.length > 0 && (
+          <div className="tags tags--filter" role="group" aria-label="العلامات">
+            <span className="muted small">العلامات:</span>
+            {tags.data.items.map((t) => {
+              const on = pickedTags.includes(t._id);
+              return (
+                <button
+                  key={t._id}
+                  type="button"
+                  className="tag tag--pick"
+                  style={{ '--tag': t.color }}
+                  aria-pressed={on}
+                  onClick={() => update('tags', (on ? pickedTags.filter((x) => x !== t._id) : [...pickedTags, t._id]).join(','))}
+                >
+                  {t.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </Card>
 
       {canEdit && selected.size > 0 && (
@@ -301,6 +352,27 @@ export function OrdersPage() {
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
+          </Field>
+        )}
+        {['tag', 'untag'].includes(bulk?.action) && (
+          <Field label="العلامة" required hint={tags.data && !tags.data.items.length ? 'لا توجد علامات بعد. المدير يضيفها من «علامات الطلبات».' : undefined}>
+            {(id) => (
+              <select id={id} className="input" value={bulk.tagId || ''} onChange={(e) => setBulk({ ...bulk, tagId: e.target.value })}>
+                <option value="">اختر العلامة</option>
+                {tags.data?.items.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
+              </select>
+            )}
+          </Field>
+        )}
+        {bulk?.action === 'follow' && (
+          <Field label="مسؤول المتابعة" required>
+            {(id) => (
+              <select id={id} className="input" value={bulk.ownerId || ''} onChange={(e) => setBulk({ ...bulk, ownerId: e.target.value })}>
+                <option value="">اختر الموظف</option>
+                {followers.data?.items.filter((f) => f.canFollow).map((f) => <option key={f.id} value={f.id}>{f.id === user?.id ? `${f.name} (أنا)` : f.name}</option>)}
+                <option value="none">بدون مسؤول</option>
+              </select>
+            )}
           </Field>
         )}
         {bulkNeedsReason && (
@@ -344,6 +416,7 @@ export function OrdersPage() {
                   <th>المحافظة</th>
                   <th>الإجمالي</th>
                   <th>الحالات</th>
+                  <th>المتابعة</th>
                   <th>المندوب</th>
                   <th>التاريخ</th>
                   <th>واتساب</th>
@@ -377,6 +450,15 @@ export function OrdersPage() {
                         <SourceStatusBadge status={o.sourceStatus} />
                         <DeliveryStatusBadge status={o.deliveryStatus} />
                         {o.sync?.state && o.sync.state !== 'none' && <OrderSyncBadge state={o.sync.state} />}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="badge-stack">
+                        <span>
+                          {o.followUp?.owner ? (o.followUp.owner._id === user?.id ? <strong>{o.followUp.owner.name}</strong> : o.followUp.owner.name) : <span className="muted">{FINISHED.includes(o.deliveryStatus) ? '—' : 'محدش مسكه'}</span>}
+                          {o.followUp?.done && <span className="muted small"> · خلص</span>}
+                        </span>
+                        {o.tags?.length > 0 && <span className="tags">{o.tags.map((t) => <TagChip key={t._id} tag={t} />)}</span>}
                       </div>
                     </td>
                     <td>{o.assignedTo?.name || <span className="muted">غير معيّن</span>}</td>

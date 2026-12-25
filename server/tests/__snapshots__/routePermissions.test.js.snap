@@ -1,0 +1,22 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`phase 2: every route x (none / view / edit / edit + grants) > refuses a moderator without permissions on every route, and ignores what the request claims 1`] = `
+[
+  "GET /couriers-brief",
+  "GET /exchange-requests",
+  "GET /exchange-requests/:id",
+  "GET /exchange-requests/:id/photos/:photoId",
+  "GET /exchanges",
+  "GET /exchanges/:id",
+  "GET /nav-counts",
+  "GET /order-tags",
+  "GET /orders",
+  "GET /orders/:id",
+  "GET /orders/:id/events",
+  "GET /orders/:id/exchanges",
+  "GET /orders/:id/ratings",
+  "GET /orders/cleared/count",
+  "GET /orders/follow-up/counts",
+  "GET /orders/followers",
+]
+`;

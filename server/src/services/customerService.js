@@ -1,5 +1,5 @@
 import { NOT_TEST } from '../models/Order.js';
-import { Order } from '../models/index.js';
+import { Order, OrderRating } from '../models/index.js';
 import { notFound } from '../utils/errors.js';
 import { escapeRegex } from '../utils/sanitize.js';
 import { normalizePhone } from '../utils/phone.js';
@@ -30,7 +30,7 @@ const countIf = (status) => ({ $sum: { $cond: [{ $eq: ['$deliveryStatus', status
  * are not even computed for a viewer who may not see them. The group key
  * stays the phone (it is what groups orders) and is encoded on the way out.
  */
-function groupStage(viewer) {
+function groupStage(viewer, ratedIds = null) {
   return {
     $group: {
       _id: KEY_EXPR,
@@ -43,6 +43,7 @@ function groupStage(viewer) {
       returned: countIf('returned'),
       failed: countIf('failed'),
       cancelled: countIf('cancelled'),
+      ...(ratedIds ? { ratedOrders: { $push: { $cond: [{ $in: ['$_id', ratedIds] }, '$_id', '$$REMOVE'] } } } : {}),
       ...(viewer.money
         ? {
             totalOrdered: { $sum: '$totalAmount' },
@@ -74,19 +75,32 @@ const SORTS = {
   returns: { returned: -1, failed: -1, lastOrderAt: -1, _id: 1 },
 };
 
-export async function listCustomers({ q, sort = 'recent' } = {}, { skip = 0, limit = 20 } = {}, viewer = FULL_VIEWER) {
+/** «قيّم» = answered for one order at least; «ما قيّمش» = received an order and has not answered for any. */
+const RATED = {
+  yes: { 'ratedOrders.0': { $exists: true } },
+  no: { delivered: { $gt: 0 }, 'ratedOrders.0': { $exists: false } },
+};
+
+export async function listCustomers({ q, sort = 'recent', rated } = {}, { skip = 0, limit = 20 } = {}, viewer = FULL_VIEWER) {
   assertCanSearch(viewer, q);
   // Sorting by spend would rank customers by figures the viewer may not see.
   const order = sort === 'spent' && !viewer.money ? 'recent' : sort;
+  const ratings = await OrderRating.find({ answeredAt: { $ne: null }, ...NOT_TEST }).select('order overall').lean();
+  const starsOf = new Map(ratings.map((r) => [String(r.order), r.overall]));
   const [result] = await Order.aggregate([
     { $match: searchMatch(q, viewer) },
     // Newest order first so $first picks the latest name/address.
     { $sort: { sourceCreatedAt: -1, createdAt: -1 } },
-    groupStage(viewer),
+    groupStage(viewer, ratings.map((r) => r.order)),
+    ...(rated ? [{ $match: RATED[rated] }] : []),
     { $sort: SORTS[order] || SORTS.recent },
     { $facet: { items: [{ $skip: skip }, { $limit: limit }], total: [{ $count: 'n' }] } },
   ]);
-  const items = (result?.items || []).map(({ _id, ...rest }) => ({ key: _id, ...rest }));
+  const items = (result?.items || []).map(({ _id, ratedOrders, ...rest }) => {
+    const stars = ratedOrders.map((o) => starsOf.get(String(o))).filter(Boolean);
+    const average = stars.length ? Math.round((stars.reduce((a, b) => a + b, 0) / stars.length) * 10) / 10 : null;
+    return { key: _id, ...rest, rated: ratedOrders.length, ratingAverage: average };
+  });
   return { items, total: result?.total?.[0]?.n || 0 };
 }
 

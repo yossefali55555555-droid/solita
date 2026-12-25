@@ -41,6 +41,7 @@ import { OrderRating } from './OrderRating.js';
 import { CustomerScore } from './CustomerScore.js';
 import { Complaint } from './Complaint.js';
 import { ComplaintMessage } from './ComplaintMessage.js';
+import { OrderTag } from './OrderTag.js';
 
 export {
   publicUser,
@@ -87,6 +88,7 @@ export {
   CustomerScore,
   Complaint,
   ComplaintMessage,
+  OrderTag,
 };
 
 export const allModels = [
@@ -133,4 +135,5 @@ export const allModels = [
   CustomerScore,
   Complaint,
   ComplaintMessage,
+  OrderTag,
 ];

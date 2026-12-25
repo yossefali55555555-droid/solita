@@ -21,18 +21,19 @@ export function CustomersPage() {
   const [search, setSearch] = useState(params.get('q') || '');
   const q = useDebouncedValue(search.trim());
   const sort = params.get('sort') || 'recent';
+  const rated = params.get('rated') || '';
   const page = params.get('page') || '1';
   const { data, error, loading, reload } = useAsync(
-    () => api.get('/admin/customers', { q, sort, page, limit: 20 }),
-    [q, sort, page],
-    { cacheKey: `customers:${JSON.stringify([q, sort, page])}` },
+    () => api.get('/admin/customers', { q, sort, rated, page, limit: 20 }),
+    [q, sort, rated, page],
+    { cacheKey: `customers:${JSON.stringify([q, sort, rated, page])}` },
   );
 
   const perms = usePermissions();
   const canExport = perms.field('export') && perms.field('customerPhone');
   const [exportOpen, setExportOpen] = useState(false);
 
-  const update = (next) => setParams({ ...(q ? { q } : {}), sort, ...next });
+  const update = (next) => setParams(Object.fromEntries(Object.entries({ q, sort, rated, ...next }).filter(([, v]) => v)));
 
   return (
     <>
@@ -53,7 +54,7 @@ export function CustomersPage() {
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
-              if (params.get('page')) setParams({ sort });
+              if (params.get('page')) update({ q: '' });
             }}
           />
           <select className="input" aria-label="الترتيب" value={sort} onChange={(e) => update({ sort: e.target.value })}>
@@ -63,7 +64,13 @@ export function CustomersPage() {
               </option>
             ))}
           </select>
+          <select className="input" aria-label="التقييم" value={rated} onChange={(e) => update({ rated: e.target.value })}>
+            <option value="">قيّم وما قيّمش</option>
+            <option value="yes">قيّم</option>
+            <option value="no">ما قيّمش</option>
+          </select>
         </div>
+        {rated === 'no' && <p className="muted small">«ما قيّمش» = استلم طلب واحد على الأقل ولسه ما قيّمش. اللي ما استلمش حاجة مش بيتحسب.</p>}
       </Card>
       <Card padded={false}>
         {loading && !data ? (
@@ -83,6 +90,7 @@ export function CustomersPage() {
                   <th>تم التسليم</th>
                   <th>مرتجع / فشل</th>
                   <th>إجمالي المُسلَّم</th>
+                  <th>التقييم</th>
                   <th>آخر طلب</th>
                 </tr>
               </thead>
@@ -106,6 +114,13 @@ export function CustomersPage() {
                       )}
                     </td>
                     <td className="nowrap">{formatMoney(c.totalDelivered)}</td>
+                    <td className="nowrap">
+                      {c.rated > 0 ? (
+                        <Badge tone={c.ratingAverage < 3 ? 'danger' : 'success'}>{c.ratingAverage} من 5</Badge>
+                      ) : (
+                        <span className="muted">{c.delivered > 0 ? 'ما قيّمش' : '—'}</span>
+                      )}
+                    </td>
                     <td className="nowrap muted">{formatDate(c.lastOrderAt)}</td>
                   </tr>
                 ))}

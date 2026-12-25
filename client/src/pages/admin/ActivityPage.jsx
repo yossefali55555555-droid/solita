@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
-import { Badge, Button, Card, PageHeader, Pagination } from '../../components/ui.jsx';
+import { Navigate } from 'react-router-dom';
+import { Button, Card, PageHeader, Pagination } from '../../components/ui.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { useAsync, useDebouncedValue } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
-import { formatDateTime } from '../../utils/format.js';
+import { ActivityRow } from '../../features/activity/ActivityRow.jsx';
+import { SEVERITY } from '../../features/activity/activityUi.js';
+import { toAsciiDigits } from '../../utils/format.js';
 
 const GROUPS = {
   auth: 'الدخول وكلمة السر',
@@ -23,7 +25,6 @@ const GROUPS = {
   export: 'التصدير',
   sync: 'المزامنة',
 };
-const SEVERITY = { normal: ['neutral', 'عادي'], danger: ['warning', 'خطر'], security: ['danger', 'أمني'] };
 const ROLE_TABS = [['', 'الكل'], ['moderator', 'المودريتورز'], ['courier', 'المناديب'], ['admin', 'الأدمن']];
 
 function formatBytes(n) {
@@ -43,8 +44,10 @@ export function ActivityPage() {
   const [to, setTo] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  const [open, setOpen] = useState(null);
+  const [order, setOrder] = useState('');
+  const [colleague, setColleague] = useState(false);
   const text = useDebouncedValue(q);
+  const orderNo = useDebouncedValue(toAsciiDigits(order.trim()));
 
   const actors = useAsync(() => api.get('/admin/activity/actors'), []);
   const { data, error, loading, reload } = useAsync(
@@ -57,10 +60,12 @@ export function ActivityPage() {
         from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
         to: to ? new Date(`${to}T23:59:59`).toISOString() : undefined,
         q: text,
+        order: orderNo,
+        colleague: colleague ? 'true' : undefined,
         page,
         limit: 30,
       }),
-    [role, actor, group, severity, from, to, text, page],
+    [role, actor, group, severity, from, to, text, orderNo, colleague, page],
   );
   if (user?.role !== 'admin') return <Navigate to="/admin" replace />;
 
@@ -94,6 +99,7 @@ export function ActivityPage() {
       </div>
       <Card>
         <div className="filters">
+          <input className="input" inputMode="numeric" placeholder="رقم الطلب" aria-label="رقم الطلب" value={order} onChange={reset(setOrder)} />
           <select className="input" aria-label="الحساب" value={actor} onChange={reset(setActor)}>
             <option value="">كل الحسابات</option>
             {people.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -110,6 +116,17 @@ export function ActivityPage() {
           <input className="input" type="date" aria-label="إلى تاريخ" value={to} onChange={reset(setTo)} />
           <input className="input filters__search" type="search" placeholder="بحث داخل النص" aria-label="بحث" value={q} onChange={reset(setQ)} />
         </div>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={colleague}
+            onChange={(e) => {
+              setColleague(e.target.checked);
+              setPage(1);
+            }}
+          />
+          <span>تعديلات على طلبات زملاء بس</span>
+        </label>
       </Card>
       <Card padded={false}>
         {loading && !data ? (
@@ -120,44 +137,14 @@ export function ActivityPage() {
           <EmptyState title="لا توجد نشاطات بهذه المواصفات" />
         ) : (
           <ul className="activity-list">
-            {data.items.map((row) => (
-              <li key={row.id} className="activity-row">
-                <div className="activity-row__main">
-                  <span className="activity-row__time muted">{formatDateTime(row.at)}</span>
-                  <span className="activity-row__text">
-                    <strong>{row.actor.name}</strong> — {row.sentence}
-                  </span>
-                  <span className="activity-row__meta">
-                    <Badge tone={SEVERITY[row.severity]?.[0]}>{SEVERITY[row.severity]?.[1]}</Badge>
-                    {row.targets.map((t, i) =>
-                      t.link ? (
-                        <Link key={i} className="link" to={t.link}>فتح {t.label || ''}</Link>
-                      ) : t.deleted ? (
-                        <Badge key={i} tone="muted" title={t.label || ''}>محذوف: {t.label}</Badge>
-                      ) : null,
-                    )}
-                    {(row.before || row.after) && (
-                      <button type="button" className="link-btn" onClick={() => setOpen(open === row.id ? null : row.id)}>
-                        {open === row.id ? 'إخفاء التفاصيل' : 'قبل وبعد'}
-                      </button>
-                    )}
-                  </span>
-                </div>
-                {open === row.id && (
-                  <div className="activity-row__diff">
-                    {row.before && <pre dir="ltr">قبل: {JSON.stringify(row.before, null, 2)}</pre>}
-                    {row.after && <pre dir="ltr">بعد: {JSON.stringify(row.after, null, 2)}</pre>}
-                  </div>
-                )}
-              </li>
-            ))}
+            {data.items.map((row) => <ActivityRow key={row.id} row={row} />)}
           </ul>
         )}
         <Pagination pagination={pagination} onPage={setPage} />
       </Card>
       {actors.data?.storage && (
         <p className="muted">
-          السجل: {actors.data.storage.rows} سطرًا، حوالي {formatBytes(actors.data.storage.dataBytes + actors.data.storage.indexBytes)} في قاعدة البيانات. الأسطر العادية تُحذف تلقائيًا بعد 90 يومًا، والخطرة والأمنية بعد سنة.
+          السجل: {actors.data.storage.rows} سطرًا، حوالي {formatBytes(actors.data.storage.dataBytes + actors.data.storage.indexBytes)} في قاعدة البيانات. أسطر الطلبات والأسطر الخطرة والأمنية تُحذف تلقائيًا بعد سنة، والباقي بعد 90 يومًا.
         </p>
       )}
     </>

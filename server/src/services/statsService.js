@@ -8,6 +8,7 @@ import { PENDING_RETURNS } from './returnService.js';
 import { cairoDayStart } from './storefrontService.js';
 import { FULL_VIEWER } from './visibilityService.js';
 import { WRONG_ITEMS_OPEN } from './partialDeliveryService.js';
+import { countUnread } from './notificationService.js';
 import { countRefundsDue, exchangeCounts } from './exchangeService.js';
 
 // Orders cleared from the dashboard are left out of the overview counts.
@@ -77,7 +78,7 @@ async function countDeclaredRemittances() {
 
 export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = {}) {
   const none = Promise.resolve(null);
-  const [missedOrders, abandonedCarts, labels, reviews, returns, cashDeclared, exchanges, complaints] = await Promise.all([
+  const [missedOrders, abandonedCarts, labels, reviews, returns, cashDeclared, exchanges, complaints, notices] = await Promise.all([
     // Missed orders nobody has contacted or dismissed yet.
     viewer.can('missedOrders') ? MissedOrder.countDocuments({ isTest: false, contactedAt: null, dismissedAt: null }) : none,
     // Abandoned carts of the last 7 days not contacted yet.
@@ -92,6 +93,7 @@ export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = 
     viewer.can('orders') || viewer.can('warehouse') || viewer.can('reviews') ? exchangeCounts() : none,
     // Feature 4: customers waiting for our answer.
     viewer.can('complaints') ? countWaitingForUs(viewer.user) : none,
+    viewer.user?._id ? countUnread(viewer.user._id) : none, // the bell
   ]);
   const counts = {};
   if (missedOrders !== null) counts.missedOrders = missedOrders;
@@ -103,6 +105,7 @@ export async function getNavCounts(viewer = FULL_VIEWER, { now = new Date() } = 
   if (returns !== null) counts.returns = returns;
   if (cashDeclared !== null) counts.cashDeclared = cashDeclared;
   if (complaints !== null) counts.complaints = complaints;
+  if (notices !== null) counts.notices = notices;
   return counts;
 }
 

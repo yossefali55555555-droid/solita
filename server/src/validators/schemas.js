@@ -70,6 +70,10 @@ export const listOrdersQuery = z.object({
   couponFlagged: z.enum(['true']).optional(),
   from: isoDate.optional(),
   to: isoDate.optional(),
+  // Follow-up: «بتاعتي», «محدش مسكها» or one employee; open / finished; any of the tags (ids, comma separated).
+  follower: z.union([objectId, z.enum(['me', 'none'])]).optional(),
+  follow: z.enum(['open', 'done']).optional(),
+  tags: z.string().max(500).transform((v) => v.split(',').filter(Boolean)).pipe(z.array(objectId).max(20)).optional(),
   // Orders cleared from the dashboard: hidden by default.
   cleared: z.enum(['hide', 'include', 'only']).optional(),
   // Admin-marked test orders: hidden by default.
@@ -110,6 +114,8 @@ export const noteBody = z.strictObject({
 export const testFlagBody = z.strictObject({ isTest: z.boolean() });
 
 export const bulkOrdersBody = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.enum(['tag', 'untag']), ids: z.array(objectId).min(1).max(100), tagId: objectId }),
+  z.strictObject({ action: z.literal('follow'), ids: z.array(objectId).min(1).max(100), ownerId: objectId.nullable() }),
   z.strictObject({ action: z.literal('mark_test'), ids: z.array(objectId).min(1).max(100) }),
   z.strictObject({ action: z.literal('unmark_test'), ids: z.array(objectId).min(1).max(100) }),
   z.strictObject({ action: z.literal('hide'), ids: z.array(objectId).min(1).max(100) }),
@@ -280,6 +286,7 @@ export const confirmReturnBody = z.strictObject({
 export const listCustomersQuery = z.object({
   q: trimmed(100).optional(),
   sort: z.enum(['recent', 'orders', 'spent', 'returns']).default('recent'),
+  rated: z.enum(['yes', 'no']).optional(),
   ...pageQuery,
 });
 

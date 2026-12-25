@@ -28,6 +28,8 @@ import { ComplaintsCard } from '../../features/complaints/ComplaintsCard.jsx';
 import { OrderExchangesCard } from '../../features/exchanges/OrderExchangesCard.jsx';
 import { OrderRatingsCard } from '../../features/ratings/OrderRatingsCard.jsx';
 import { trackingUrl } from '../../features/whatsapp/orderMessages.js';
+import { FollowUpCard } from '../../features/orders/FollowUpCard.jsx';
+import { OrderActivityCard } from '../../features/activity/OrderActivityCard.jsx';
 import { CustomerRecordCard, NotesCard, SessionCard } from '../../features/orders/OrderInsights.jsx';
 
 const CUSTOMER_EMAIL_STATE = {
@@ -461,6 +463,8 @@ export function OrderDetailPage() {
         <div className="alert alert--danger">آخر خطأ مزامنة: {order.sync.lastError}</div>
       )}
 
+      <FollowUpCard order={order} canEdit={canEdit} onChanged={refresh} />
+
       <div className="grid-2">
         <Card title="المندوب والتعيين">
           <DefinitionList
@@ -576,6 +580,7 @@ export function OrderDetailPage() {
       {order.deliveryStatus === 'delivered' && <OrderExchangesCard order={order} canEdit={canEdit} />}
       <ComplaintsCard filter={{ order: order._id }} from={{ orderId: order._id }} />
       <OrderRatingsCard order={order} template={waTemplates?.rating} canEdit={canEdit} onChanged={refresh} />
+      {perms.isAdmin && <OrderActivityCard order={order} />}
 
       <PageTabs
         label="تفاصيل الطلب"

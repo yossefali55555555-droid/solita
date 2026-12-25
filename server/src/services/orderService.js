@@ -15,6 +15,7 @@ import { attachCoupons } from './couponService.js';
 import { attachCustomerHistory } from './customerRiskService.js';
 import { blacklistEntryForOrder } from './orderMoneyService.js';
 import { addOrderNote, EasyOrdersError } from '../integrations/easyorders/client.js';
+import { FOLLOW_UP_FIELDS, FOLLOW_UP_POPULATE, applyFollowUpFilters, setFollowUp, setOrderTags } from './followUpService.js';
 import { logger } from '../utils/logger.js';
 
 const ASSIGNABLE = ['new', 'assigned', 'out_for_delivery', 'failed'];
@@ -59,6 +60,7 @@ export async function listOrders(filters, { skip, limit }, viewer = FULL_VIEWER)
   if (filters.deliveryStatus) query.deliveryStatus = filters.deliveryStatus;
   if (filters.courier === 'unassigned') query.assignedTo = null;
   else if (filters.courier) query.assignedTo = filters.courier;
+  applyFollowUpFilters(query, filters, viewer.user);
   if (filters.syncState) query['sync.state'] = filters.syncState;
   if (filters.unconfirmed) query.sourceStatus = 'pending';
   if (filters.couponFlagged) query['couponFlag.active'] = true;
@@ -73,8 +75,9 @@ export async function listOrders(filters, { skip, limit }, viewer = FULL_VIEWER)
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
-      .select(viewer.phone ? '-deliveryAttempts' : `-deliveryAttempts ${HIDE_CUSTOMER_PHONES}`)
+      .select(`-deliveryAttempts ${FOLLOW_UP_FIELDS}${viewer.phone ? '' : ` ${HIDE_CUSTOMER_PHONES}`}`)
       .populate('assignedTo', COURIER_FIELDS)
+      .populate(FOLLOW_UP_POPULATE)
       .lean(),
     Order.countDocuments(query),
   ]);
@@ -85,7 +88,7 @@ export async function listOrders(filters, { skip, limit }, viewer = FULL_VIEWER)
 }
 
 export async function getOrderForAdmin(orderId, viewer = FULL_VIEWER) {
-  const base = Order.findById(orderId);
+  const base = Order.findById(orderId).select(FOLLOW_UP_FIELDS).populate(FOLLOW_UP_POPULATE);
   if (!viewer.phone) base.select(HIDE_CUSTOMER_PHONES);
   const order = await base
     .populate('assignedTo', COURIER_FIELDS)
@@ -499,7 +502,7 @@ export async function setTestFlag(admin, orderId, isTest) {
  * function (and the same checks) as the single-order action; failures are
  * reported per order and never stop the rest.
  */
-export async function bulkAction(admin, { ids, action, courierId, reason, syncToEasyOrders }) {
+export async function bulkAction(admin, { ids, action, courierId, reason, syncToEasyOrders, tagId, ownerId }) {
   const unique = [...new Set(ids.map(String))];
   const done = [];
   const failed = [];
@@ -517,12 +520,15 @@ export async function bulkAction(admin, { ids, action, courierId, reason, syncTo
         if (r.reopen === 'pending') pending += 1;
       }
       else if (action === 'hide') await hideOrder(admin, id);
+      else if (action === 'tag') await setOrderTags(id, { add: [tagId] });
+      else if (action === 'untag') await setOrderTags(id, { remove: [tagId] });
+      else if (action === 'follow') await setFollowUp(admin, id, { owner: ownerId });
       done.push(id);
     } catch (err) {
       failed.push({ id, message: err?.message || 'تعذر تنفيذ العملية' });
     }
   }
-  return { done: done.length, pending, failed };
+  return { done: done.length, doneIds: done, pending, failed };
 }
 
 async function hideOrder(admin, orderId) {

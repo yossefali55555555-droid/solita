@@ -378,10 +378,11 @@ describe('what staff see and decide', () => {
     const couriers = await as({ couriers: 'edit' });
     const page = await couriers.get('/api/admin/ratings');
     expect(page.status).toBe(200);
-    expect(page.body.scores).toBeNull();
+    expect(page.body.scores).toHaveLength(1); // what is on the orders is open to every employee
     expect((await couriers.patch('/api/admin/ratings/settings', { customerRatings: true })).status).toBe(403);
-    const nothing = await as({ finance: 'edit' });
-    expect((await nothing.get(`/api/admin/orders/${t.order._id}/ratings`)).status).toBe(403);
+    const finance = await as({ finance: 'edit' }); // orders are open to every employee, to read only
+    expect((await finance.get(`/api/admin/orders/${t.order._id}/ratings`)).status).toBe(200);
+    expect((await finance.post(`/api/admin/orders/${t.order._id}/rating-link`)).status).toBe(403);
   });
 
   it('the ratings page counts, marks a quarrel and lists who did not rate', async () => {

@@ -82,13 +82,9 @@ describe('writing a complaint for a customer', () => {
     const c = await create(api, { orderNumber: '٨١٠٠٢' });
     expect(String((await Complaint.findById(c.id)).order)).toBe(String(order._id));
     expect((await api.post('/api/admin/complaints', { ...base, phone: PHONE, orderNumber: '999999' })).body.error.code).toBe('ORDER_NOT_FOUND');
-    // Without the orders section the number stays as typed: it must not become a way to test numbers.
+    // Orders are open to every employee, so the number links for him too; the customers section stays closed.
     const blind = await loginAs(await staff({ complaints: 'edit' }));
-    for (const orderNumber of ['81002', '999999']) {
-      const row = await Complaint.findById((await create(blind, { orderNumber })).id).lean();
-      expect(row).toMatchObject({ order: null, typedOrder: orderNumber });
-    }
-    expect((await blind.post('/api/admin/complaints', { ...base, orderId: String(order._id) })).status).toBe(403);
+    expect(String((await Complaint.findById((await create(blind, { orderNumber: '81002' })).id)).order)).toBe(String(order._id));
     expect((await blind.post('/api/admin/complaints', { ...base, customerKey: encodeCustomerKey(PHONE) })).status).toBe(403);
   });
 

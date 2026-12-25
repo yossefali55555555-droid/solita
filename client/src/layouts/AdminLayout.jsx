@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { usePermissions } from '../features/auth/permissions.js';
 import { COUNTED_SECTIONS, NAV_COUNTS_STALE, locate, phoneNav, sectionCount, tabCount, visibleNav } from '../features/nav/sections.js';
+import { BellMenu } from '../features/nav/Bell.jsx';
 import { DemoBanner, Logo } from '../components/ui.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { api } from '../services/api.js';
@@ -114,6 +115,14 @@ export function AdminLayout() {
           ))}
         </nav>
         {perms.can('orders') ? <GlobalSearch /> : <span className="appbar__spacer" />}
+        <button type="button" className="appbar__settings" onClick={() => toggle('bell')} aria-expanded={openMenu === 'bell'} aria-label="التنبيهات">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10Z" />
+            <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+          </svg>
+          {counts.notices > 0 && <span className="nav-count appbar__dot">{counts.notices}</span>}
+        </button>
+        {openMenu === 'bell' && <BellMenu onClose={close} />}
         <button
           type="button"
           className={`appbar__settings ${here.section?.key === 'system' ? 'is-active' : ''}`}

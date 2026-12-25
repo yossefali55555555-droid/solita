@@ -383,7 +383,7 @@ describe('the answer', () => {
     expect((await ask(t)).status).toBe(201);
   });
 
-  it('is for the orders section only; without the phone grant the email stays hidden', async () => {
+  it('every employee sees it (orders are open to all), only the orders section answers; without the phone grant the email stays hidden', async () => {
     const t = await setup();
     await ask(t, toSize43, { email: 'other@example.com', phone: '01000000008' });
     const r = await requestOf(t);
@@ -398,8 +398,10 @@ describe('the answer', () => {
     expect(JSON.stringify((await viewer.get('/api/admin/exchange-requests')).body)).not.toContain('other@example.com');
     expect((await viewer.post(`${url}/reject`, { reason: 'كلام' })).status).toBe(403);
     const reviews = await loginAs(await createUser('moderator', { permissions: { sections: { reviews: 'edit' } } }));
-    expect((await reviews.get(url)).status).toBe(403);
-    expect((await reviews.get(`/api/admin/order-photos/${r.photos[0]}`)).status).toBe(404);
+    const open = await reviews.get(url);
+    expect(open.status).toBe(200);
+    for (const hidden of ['other@example.com', PHONE, '01000000008']) expect(JSON.stringify(open.body)).not.toContain(hidden);
+    expect((await reviews.post(`${url}/reject`, { reason: 'كلام' })).status).toBe(403);
     expect((await (await loginAs(t.courier)).get(url)).status).toBe(403);
     expect((await t.adminApi.get(url)).body.request.email).toBe('other@example.com');
   });

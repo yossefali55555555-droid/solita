@@ -14,6 +14,8 @@ const targetSchema = new mongoose.Schema(
     type: { type: String, required: true, maxlength: 20 },
     id: { type: String, maxlength: 40 },
     label: { type: String, maxlength: 120 },
+    // What this item was before a bulk action (each order had its own value).
+    from: { type: String, maxlength: 200 },
   },
   { _id: false },
 );
@@ -34,6 +36,9 @@ const staffActivitySchema = new mongoose.Schema(
     after: { type: Mixed },
     sentence: { type: String, required: true, maxlength: 700 },
     sentenceVersion: { type: Number, default: 1 },
+    // An edit of an order that a colleague was following: whose order(s) it was.
+    onColleague: { type: Boolean, default: undefined },
+    colleagues: { type: [String], default: undefined },
     sessionId: { type: ObjectId, default: null },
     expiresAt: { type: Date, required: true },
   },
@@ -44,6 +49,7 @@ staffActivitySchema.index({ at: -1 });
 staffActivitySchema.index({ actorId: 1, at: -1 });
 staffActivitySchema.index({ group: 1, at: -1 });
 staffActivitySchema.index({ 'targets.type': 1, 'targets.id': 1, at: -1 });
+staffActivitySchema.index({ onColleague: 1, at: -1 }, { partialFilterExpression: { onColleague: true } });
 staffActivitySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const blocked = ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'findOneAndReplace', 'deleteOne', 'deleteMany', 'findOneAndDelete'];

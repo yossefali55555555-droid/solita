@@ -36,6 +36,9 @@ export const SECTIONS = Object.freeze({
 });
 export const SECTION_KEYS = Object.freeze(Object.keys(SECTIONS));
 
+/** Every employee may see every order (owner decision 2026-12-25): the lowest level is «مشاهدة», stored or not. */
+export const OPEN_SECTIONS = Object.freeze(['orders']);
+
 /**
  * Dangerous actions: a separate grant on top of "edit" on their section.
  * stepUpAlways = always needs a fresh identity confirmation (phase 3).

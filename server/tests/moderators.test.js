@@ -204,9 +204,9 @@ describe('requirePermission (used from phase 2)', () => {
     const couriersOnly = mod({ sections: { couriers: 'view' }, dangerous: [], fields: [] });
     expect(await run(requirePermission(['orders', 'couriers'], 'view'), couriersOnly)).toBeNull();
     const couponsEditor = mod({ sections: { coupons: 'edit' }, dangerous: [], fields: [{ key: 'customerPhone', until: null }] });
-    const mw = requirePermission('coupons', 'edit', { fields: ['customerPhone'], also: { orders: 'view' } });
+    const mw = requirePermission('coupons', 'edit', { fields: ['customerPhone'], also: { customers: 'view' } });
     expect((await run(mw, couponsEditor)).status).toBe(403);
-    couponsEditor.permissions.sections.orders = 'view';
+    couponsEditor.permissions.sections.customers = 'view';
     expect(await run(mw, couponsEditor)).toBeNull();
   });
 
@@ -225,12 +225,15 @@ describe('requirePermission (used from phase 2)', () => {
     expect(await run(mw, valid)).toBeNull();
   });
 
-  it('admin always passes; courier, unknown roles and anonymous are refused; no permissions = nothing', async () => {
+  it('admin always passes; courier, unknown roles and anonymous are refused; no permissions = reading orders only', async () => {
     const mw = requirePermission('orders', 'view');
     expect(await run(mw, { role: 'admin' })).toBeNull();
     expect((await run(mw, { role: 'courier', permissions: { sections: { orders: 'edit' } } })).status).toBe(403);
     expect((await run(mw, { role: 'owner' })).status).toBe(403);
     expect((await run(mw, null)).status).toBe(401);
-    expect((await run(mw, { role: 'moderator' })).status).toBe(403);
+    expect(await run(mw, { role: 'moderator' })).toBeNull(); // owner decision: every employee sees every order
+    expect(await run(mw, mod({ sections: { orders: 'none' }, dangerous: [], fields: [] }))).toBeNull();
+    expect((await run(requirePermission('orders', 'edit'), { role: 'moderator' })).status).toBe(403);
+    expect((await run(requirePermission('customers', 'view'), { role: 'moderator' })).status).toBe(403);
   });
 });

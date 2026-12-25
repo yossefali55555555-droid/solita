@@ -290,11 +290,13 @@ describe('tickets: links to an order, a courier or a customer', () => {
     expect(JSON.stringify(await Ticket.find().lean())).not.toContain(order.customer.phoneNormalized);
   });
 
-  it('a moderator without the customers section cannot read an order through a link he could not open', async () => {
+  it('a moderator cannot link a customer or a courier he could not open; orders are open to every employee', async () => {
     const { ahmed } = await setup();
     const order = await createOrder();
+    const courier = await createUser('courier');
     const s = await loginAs(await createUser('moderator'));
-    expect((await open(s, ahmed, { link: { type: 'order', ref: String(order._id) } })).status).toBe(403);
+    expect((await open(s, ahmed, { link: { type: 'courier', ref: String(courier._id) } })).status).toBe(403);
+    expect((await open(s, ahmed, { link: { type: 'order', ref: String(order._id) } })).status).toBe(201);
   });
 });
 
