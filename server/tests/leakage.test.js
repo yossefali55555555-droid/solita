@@ -322,7 +322,8 @@ describe('money figures', () => {
     const api2 = await loginAs(cashToo);
     const res2 = await api2.get('/api/admin/overview');
     expect(res2.body.stats.cash).toBeTruthy();
-    expect(res2.body.stats).not.toHaveProperty('orders');
+    expect(res2.body.stats.orders).toBeTruthy(); // orders are open to every employee
+    expect(res2.body.stats).not.toHaveProperty('sync');
   });
 });
 

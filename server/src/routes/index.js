@@ -27,6 +27,9 @@ import * as xreq from '../controllers/exchangeRequestController.js';
 import * as ex from '../validators/exchanges.js';
 import * as rating from '../controllers/ratingController.js';
 import * as rt from '../validators/ratings.js';
+import * as followCtl from '../controllers/followUpController.js';
+import * as fu from '../validators/followUp.js';
+import { colleagueGuard } from '../middleware/colleagueGuard.js';
 import { courierActivityLog } from '../services/activityRoutes.js';
 
 export function buildRouter() {
@@ -83,6 +86,8 @@ export function buildRouter() {
   a.use(requireRole(...STAFF_ROLES), requirePasswordUpToDate);
   const id = validate({ params: idParams });
 
+  const colleague = colleagueGuard(); // «الطلب ده مع (الاسم)، تكمل؟» before an edit of an order someone else follows
+
   a.get('/overview', requirePermission('dashboard', 'view'), admin.overview);
   // Tab counts: each figure is only computed for the sections the viewer may open.
   a.get('/nav-counts', requirePermission(['missedOrders', 'storefront', 'warehouse', 'reviews', 'cash', 'orders', 'complaints'], 'view'), admin.navCounts);
@@ -97,19 +102,27 @@ export function buildRouter() {
   a.get('/couriers/:id/events', requirePermission('couriers', 'view'), id, admin.courierEvents);
 
   a.get('/orders', requirePermission('orders', 'view'), validate({ query: s.listOrdersQuery }), admin.listOrders);
+  // Follow-up of orders: tags (made by the administrator, used by whoever edits orders) and the responsible person.
+  a.get('/order-tags', requirePermission('orders', 'view'), validate({ query: fu.listTagsQuery }), followCtl.listTags);
+  a.post('/order-tags', requirePermission('orders', 'edit', { adminOnlyAction: true }), validate({ body: fu.createTagBody }), followCtl.createTag);
+  a.patch('/order-tags/:id', requirePermission('orders', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: fu.updateTagBody }), followCtl.updateTag);
+  a.get('/orders/followers', requirePermission('orders', 'view'), followCtl.listFollowers);
+  a.get('/orders/follow-up/counts', requirePermission('orders', 'view'), followCtl.counts);
+  a.patch('/orders/:id/tags', requirePermission('orders', 'edit'), validate({ params: idParams, body: fu.orderTagsBody }), colleague, followCtl.setTags);
+  a.patch('/orders/:id/follow-up', requirePermission('orders', 'edit'), validate({ params: idParams, body: fu.followUpBody }), colleague, followCtl.setFollowUp);
   a.get('/orders/cleared/count', requirePermission('orders', 'view'), admin.clearedOrdersCount);
-  a.post('/orders/bulk', requirePermission('orders', 'edit'), validate({ body: s.bulkOrdersBody }), admin.bulkOrders);
-  a.post('/orders/:id/notes', requirePermission('orders', 'edit'), validate({ params: idParams, body: s.noteBody }), admin.addOrderNoteCtl);
+  a.post('/orders/bulk', requirePermission('orders', 'edit'), validate({ body: s.bulkOrdersBody }), colleague, admin.bulkOrders);
+  a.post('/orders/:id/notes', requirePermission('orders', 'edit'), validate({ params: idParams, body: s.noteBody }), colleague, admin.addOrderNoteCtl);
   a.post('/orders/:id/notes/:noteId/retry', requirePermission('orders', 'edit'), id, admin.retryOrderNoteCtl);
-  a.post('/orders/:id/test', requirePermission('orders', 'edit', { dangerous: 'markTest' }), validate({ params: idParams, body: s.testFlagBody }), admin.setOrderTest);
+  a.post('/orders/:id/test', requirePermission('orders', 'edit', { dangerous: 'markTest' }), validate({ params: idParams, body: s.testFlagBody }), colleague, admin.setOrderTest);
   a.post('/orders/clear', requirePermission('orders', 'edit', { dangerous: 'clearOrders' }), validate({ body: s.clearOrdersBody }), admin.clearOrders);
   a.post('/orders/restore-cleared', requirePermission('orders', 'edit', { dangerous: 'clearOrders', stepUp: 'recent' }), admin.restoreClearedOrders);
   a.get('/orders/:id', requirePermission('orders', 'view'), id, admin.getOrder);
-  a.patch('/orders/:id/assignment', requirePermission('orders', 'edit'), validate({ params: idParams, body: s.assignmentBody }), admin.assignOrder);
-  a.patch('/orders/:id/status', requirePermission('orders', 'edit', { dangerous: 'changeOrderStatus' }), validate({ params: idParams, body: s.adminStatusBody }), admin.changeOrderStatus);
-  a.patch('/orders/:id/stage', requirePermission('orders', 'edit', { dangerous: 'changeOrderStatus' }), validate({ params: idParams, body: s.stageBody }), admin.changeOrderStage);
-  a.post('/orders/:id/conflict/acknowledge', requirePermission('orders', 'edit'), id, admin.acknowledgeConflict);
-  a.post('/orders/:id/cancel-request/dismiss', requirePermission('orders', 'edit', { dangerous: 'changeOrderStatus' }), id, admin.dismissCancelRequestCtl);
+  a.patch('/orders/:id/assignment', requirePermission('orders', 'edit'), validate({ params: idParams, body: s.assignmentBody }), colleague, admin.assignOrder);
+  a.patch('/orders/:id/status', requirePermission('orders', 'edit', { dangerous: 'changeOrderStatus' }), validate({ params: idParams, body: s.adminStatusBody }), colleague, admin.changeOrderStatus);
+  a.patch('/orders/:id/stage', requirePermission('orders', 'edit', { dangerous: 'changeOrderStatus' }), validate({ params: idParams, body: s.stageBody }), colleague, admin.changeOrderStage);
+  a.post('/orders/:id/conflict/acknowledge', requirePermission('orders', 'edit'), id, colleague, admin.acknowledgeConflict);
+  a.post('/orders/:id/cancel-request/dismiss', requirePermission('orders', 'edit', { dangerous: 'changeOrderStatus' }), id, colleague, admin.dismissCancelRequestCtl);
   a.get('/orders/:id/events', requirePermission('orders', 'view'), id, admin.orderEvents);
 
   a.get('/delivery-reviews', requirePermission('reviews', 'view'), validate({ query: s.listReviewsQuery }), admin.listReviews);
@@ -194,7 +207,7 @@ export function buildRouter() {
   a.post('/returns/scan', requirePermission('warehouse', 'edit'), validate({ body: s.scanBody }), admin.warehouseScan);
 
   a.get('/returns', requirePermission('warehouse', 'view'), validate({ query: s.listReturnsQuery }), admin.listReturns);
-  a.post('/orders/:id/return', requirePermission('warehouse', 'edit'), validate({ params: idParams, body: s.confirmReturnBody }), admin.confirmReturn);
+  a.post('/orders/:id/return', requirePermission('warehouse', 'edit'), validate({ params: idParams, body: s.confirmReturnBody }), colleague, admin.confirmReturn);
 
   a.get('/customers', requirePermission('customers', 'view'), validate({ query: s.listCustomersQuery }), admin.listCustomers);
   a.get('/customers/export-meta', requirePermission('customers', 'view', { fields: ['export', 'customerPhone'] }), validate({ query: s.metaExportQuery }), admin.exportMetaFile);

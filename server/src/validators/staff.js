@@ -66,6 +66,9 @@ export const activityQuery = z.object({
   from: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'تاريخ غير صالح').optional(),
   to: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'تاريخ غير صالح').optional(),
   q: trimmed(80).optional(),
+  order: trimmed(60).optional(), // the number the administrator types
+  orderId: objectId.optional(), // «مين عمل إيه» on the order page
+  colleague: z.enum(['true']).optional(), // only edits of a colleague's order
   ...pageQuery,
 });
 

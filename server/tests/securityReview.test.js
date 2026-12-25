@@ -23,11 +23,11 @@ describe('accounts and sessions', () => {
   });
 
   it('removing a permission works on the very next request', async () => {
-    const mod = await createUser('moderator', { permissions: grants({ orders: 'view' }) });
+    const mod = await createUser('moderator', { permissions: grants({ customers: 'view' }) });
     const api = await loginAs(mod);
-    expect((await api.get('/api/admin/orders')).status).toBe(200);
+    expect((await api.get('/api/admin/customers')).status).toBe(200);
     await User.updateOne({ _id: mod._id }, { $set: { 'permissions.sections': {} } });
-    expect((await api.get('/api/admin/orders')).status).toBe(403);
+    expect((await api.get('/api/admin/customers')).status).toBe(403);
   });
 
   it('a moderator cannot reach the administrator account through the courier routes', async () => {

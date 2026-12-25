@@ -85,6 +85,12 @@ describe('activity log: coverage and rules', () => {
     const line = await StaffActivity.findOne({ actorId: moderator._id, action: 'auth.login' }).lean();
     expect(line.severity).toBe('normal');
     expect(Math.round((line.expiresAt - line.at) / DAY)).toBe(90);
+    // Rows about an order: a year, whatever their severity.
+    const order = await createOrder();
+    await api.post(`/api/admin/orders/${order._id}/notes`, { type: 'private', text: 'ملاحظة' });
+    const about = await StaffActivity.findOne({ 'targets.type': 'order' }).lean();
+    expect(about.severity).toBe('normal');
+    expect(Math.round((about.expiresAt - about.at) / DAY)).toBe(365);
   });
 });
 

@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import { DELIVERY_STATUS_AR } from '../constants/activity.js';
-import { BlacklistEntry, CashRemittance, Complaint, CourierVisit, CouponAssignment, CustomerScore, DeliveryReview, Exchange, ExchangeRequest, Expense, Founder, MissedOrder, Order, OrderRating, StorefrontCart, User } from '../models/index.js';
+import { FOLLOW_UP_POPULATE } from './followUpService.js';
+import { notifyColleagueEdit } from './notificationService.js';
+import { BlacklistEntry, CashRemittance, Complaint, CourierVisit, CouponAssignment, CustomerScore, DeliveryReview, Exchange, ExchangeRequest, Expense, Founder, MissedOrder, Order, OrderRating, OrderTag, StorefrontCart, User } from '../models/index.js';
 import { APPROVAL_KINDS, COMPLAINT_SOURCES } from '../constants/complaints.js';
 import { SiteSettings } from '../models/index.js';
 import { mergeWithDefaults } from '../validators/siteSettings.js';
@@ -35,7 +37,7 @@ const valid = (req) => req.valid?.body ?? req.body ?? {};
 const withReason = (text, reason) => (reason ? `${text} (السبب: ${cut(reason)})` : text);
 
 const EXPENSE_AR = { purchases: 'بضاعة', shipping: 'شحن', ads: 'إعلانات', salaries: 'رواتب', rent: 'إيجار', packaging: 'تغليف', utilities: 'مرافق', other: 'أخرى' };
-const BULK_AR = { mark_test: 'تعليم كتجريبي', unmark_test: 'إلغاء التعليم كتجريبي', hide: 'إخفاء من اللوحة', unassign: 'إلغاء الإسناد', assign: 'إسناد إلى مندوب', cancel: 'إلغاء', reopen: 'إعادة فتح' };
+const BULK_AR = { mark_test: 'تعليم كتجريبي', unmark_test: 'إلغاء التعليم كتجريبي', hide: 'إخفاء من اللوحة', unassign: 'إلغاء الإسناد', assign: 'إسناد إلى مندوب', cancel: 'إلغاء', reopen: 'إعادة فتح', tag: 'إضافة علامة', untag: 'إزالة علامة', follow: 'تحديد مسؤول المتابعة' };
 
 async function pre(model, id, select, populate) {
   const v = oid(id);
@@ -86,17 +88,95 @@ on('POST /couriers/:id/password', {
 });
 
 // ---------------------------------------------------------------- orders
+const NOBODY = 'بلا مسؤول';
+const tagNames = (o) => (o?.tags || []).map((t) => t?.name).filter(Boolean);
+const loadFollowUp = (req) => Order.findById(oid(req.params.id)).select('easyOrdersShortId easyOrdersId followUp tags').populate(FOLLOW_UP_POPULATE).lean();
+/** Each order of a bulk action had its own value before it. */
+const BULK_WAS = {
+  assign: (o) => o.assignedTo?.name || 'غير معيّن',
+  unassign: (o) => o.assignedTo?.name || 'غير معيّن',
+  cancel: (o) => st(o.deliveryStatus),
+  reopen: (o) => st(o.deliveryStatus),
+  tag: (o) => tagNames(o).join('، ') || 'بلا علامات',
+  untag: (o) => tagNames(o).join('، ') || 'بلا علامات',
+  follow: (o) => o.followUp?.owner?.name || NOBODY,
+};
+const listNumbers = (orders, max = 20) => `${orders.slice(0, max).map(num).join('، ')}${orders.length > max ? ` و${orders.length - max} غيرها` : ''}`;
 on('POST /orders/bulk', {
   action: 'order.bulk',
-  describe: ({ body, result }) => {
-    const done = result?.updated ?? result?.count ?? result?.modified ?? body.ids?.length ?? 0;
-    return { sentence: `${BULK_AR[body.action] || body.action} لـ ${done} طلب${body.reason ? ` (السبب: ${cut(body.reason)})` : ''}`, after: { action: body.action, count: done } };
+  load: (req) =>
+    Order.find({ _id: { $in: (valid(req).ids || []).filter(oid) } })
+      .select('easyOrdersShortId easyOrdersId deliveryStatus assignedTo followUp tags')
+      .populate([{ path: 'assignedTo', select: 'name' }, ...FOLLOW_UP_POPULATE])
+      .lean(),
+  describe: async ({ body, pre: orders, result }) => {
+    const ok = new Set(result?.doneIds || []);
+    const done = (orders || []).filter((o) => ok.has(String(o._id)));
+    if (!done.length) return null; // nothing was changed
+    let to = null;
+    if (body.action === 'assign') to = (await pre(User, body.courierId, 'name'))?.name;
+    else if (body.action === 'follow') to = body.ownerId ? (await pre(User, body.ownerId, 'name'))?.name : NOBODY;
+    else if (body.tagId) to = (await pre(OrderTag, body.tagId, 'name'))?.name;
+    const what = `${BULK_AR[body.action] || body.action}${to ? ` ${q(to)}` : ''}`;
+    return {
+      sentence: withReason(`${what} لـ ${done.length} طلب: ${listNumbers(done)}`, body.reason),
+      notice: what,
+      targets: done.map((o) => ({ ...orderT(o), from: BULK_WAS[body.action]?.(o) })),
+      after: { action: body.action, count: done.length, ...(to ? { to } : {}) },
+    };
+  },
+});
+on('PATCH /orders/:id/tags', {
+  action: 'order.tags_changed',
+  load: loadFollowUp,
+  describe: async ({ body, pre: p, req, result }) => {
+    const names = async (ids) => (ids?.length ? (await OrderTag.find({ _id: { $in: ids } }).select('name').lean()).map((t) => q(t.name)).join('، ') : '');
+    const [added, removed] = await Promise.all([names(body.add), names(body.remove)]);
+    const what = [added && `إضافة علامة ${added}`, removed && `إزالة علامة ${removed}`].filter(Boolean).join('، ');
+    return { sentence: `${what} (الطلب ${num(p)})`, notice: what, targets: [orderT(p, req)], before: { tags: tagNames(p) }, after: { tags: tagNames(result) } };
+  },
+});
+on('PATCH /orders/:id/follow-up', {
+  action: 'order.follow_up_changed',
+  load: loadFollowUp,
+  describe: ({ body, pre: p, req, result }) => {
+    const was = p?.followUp?.owner?.name || null;
+    const now = result?.followUp?.owner?.name || null;
+    const parts = [];
+    const before = {};
+    const after = {};
+    if (body.owner !== undefined && was !== now) {
+      if (!now) parts.push(`ترك متابعة الطلب ${num(p)}`);
+      else if (String(body.owner) === String(req.user._id)) parts.push(`استلام متابعة الطلب ${num(p)}${was ? ` من ${q(was)}` : ''}`);
+      else parts.push(`تحويل متابعة الطلب ${num(p)}${was ? ` من ${q(was)}` : ''} إلى ${q(now)}`);
+      before.owner = was || NOBODY;
+      after.owner = now || NOBODY;
+    }
+    const wasDone = Boolean(p?.followUp?.done);
+    // A new responsible person always starts open; saying so on every transfer is noise.
+    if (!parts.length && Boolean(result?.followUp?.done) !== wasDone) {
+      parts.push(`متابعة الطلب ${num(p)} من ${q(wasDone ? 'خلص' : 'مفتوح')} إلى ${q(wasDone ? 'مفتوح' : 'خلص')}`);
+      before.done = wasDone;
+      after.done = !wasDone;
+    }
+    if (!parts.length) return null; // already so
+    return { sentence: parts.join('، '), targets: [orderT(p, req)], before, after };
+  },
+});
+const tagT = (t, id) => [{ type: 'setting', id: t?._id || id, label: t?.name }];
+on('POST /order-tags', { action: 'settings.order_tag_created', describe: ({ body, result }) => ({ sentence: `إنشاء علامة طلبات ${q(body.name)}`, targets: tagT(result?.tag) }) });
+on('PATCH /order-tags/:id', {
+  action: 'settings.order_tag_updated',
+  load: (req) => pre(OrderTag, req.params.id, 'name color archivedAt'),
+  describe: ({ body, pre: p, req }) => {
+    const parts = [body.name !== undefined && body.name !== p?.name && `الاسم إلى ${q(body.name)}`, body.color !== undefined && body.color !== p?.color && 'اللون', body.archived !== undefined && (body.archived ? 'أرشفة' : 'إرجاع من الأرشيف')].filter(Boolean);
+    return { sentence: `تعديل علامة الطلبات ${q(p?.name || '؟')}: ${parts.join('، ') || 'بلا تغيير'}`, targets: tagT(p, req.params.id), before: { name: p?.name, color: p?.color }, after: { ...body } };
   },
 });
 on('POST /orders/:id/notes', {
   action: 'order.note_added',
   load: loadOrder,
-  describe: ({ body, pre: p, req }) => ({ sentence: `إضافة ملاحظة ${body.type === 'public' ? 'ظاهرة للعميل' : 'داخلية'} على الطلب ${num(p)}: ${q(cut(body.text, 80))}`, targets: [orderT(p, req)] }),
+  describe: ({ body, pre: p, req }) => ({ sentence: `إضافة ملاحظة ${body.type === 'public' ? 'ظاهرة للعميل' : 'داخلية'} على الطلب ${num(p)}: ${q(cut(body.text, 80))}`, notice: `إضافة ملاحظة ${body.type === 'public' ? 'ظاهرة للعميل' : 'داخلية'}`, targets: [orderT(p, req)] }),
 });
 on('POST /orders/:id/notes/:noteId/retry', { action: 'order.note_retried', load: loadOrder, describe: ({ pre: p, req }) => ({ sentence: `إعادة محاولة إرسال ملاحظة الطلب ${num(p)} إلى EasyOrders`, targets: [orderT(p, req)] }) });
 on('POST /orders/:id/test', {
@@ -531,10 +611,17 @@ function afterSuccess(res, task) {
   };
 }
 
+/** What a notice says was done: never the free text of a reason or a note (it may name the customer). */
+const noticeText = (out) => out.notice || out.sentence.split(' (السبب:')[0];
+
 async function writeLine(req, d, key, severityDefault, pre, result) {
   const ctx = { req, body: valid(req), pre, result };
   const out = d ? await d.describe(ctx) : { sentence: `تنفيذ إجراء (${key})` };
   const severity = d?.severity || severityDefault;
+  if (!out) return; // the request changed nothing
+  // Only the orders that were really changed count as edits of a colleague's order.
+  const changed = result?.doneIds ? new Set(result.doneIds) : null;
+  const theirs = (req.colleagueOrders || []).filter((o) => !changed || changed.has(o.id));
   try {
     await recordActivity({
       actor: req.user,
@@ -542,6 +629,7 @@ async function writeLine(req, d, key, severityDefault, pre, result) {
       severity,
       sentence: out.sentence,
       targets: out.targets || [],
+      colleagues: theirs.map((o) => o.owner.name),
       before: out.before,
       after: out.after,
       sessionId: req.authSession?._id || null,
@@ -552,6 +640,10 @@ async function writeLine(req, d, key, severityDefault, pre, result) {
     if (severity !== 'normal') {
       await raiseAlert({ type: 'activity_log_failed', severity: 'security', actor: req.user, message: `تعذّر تسجيل إجراء خطر في سجل النشاط (${key}). راجع الإجراء يدويًا.` });
     }
+  }
+  if (theirs.length) {
+    // The edit is done and logged: a notice that fails must not turn it into an error.
+    await notifyColleagueEdit({ actor: req.user, orders: theirs, what: noticeText(out) }).catch((err) => logger.warn('Could not send the colleague-edit notice', { key, error: err.message }));
   }
 }
 

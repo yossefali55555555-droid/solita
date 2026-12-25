@@ -39,14 +39,14 @@ describe('navigation tab counts', () => {
     const api = await loginAs(await moderator({ warehouse: 'view' }));
     const res = await api.get('/api/admin/nav-counts');
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body.counts).sort()).toEqual(['labels', 'returns']);
+    expect(Object.keys(res.body.counts).sort()).toEqual(['exchanges', 'labels', 'notices', 'returns']); // orders are open to every employee
 
     // Feature 2-3: the orders section has a count of its own (exchanges waiting on someone).
     const orders = await loginAs(await moderator({ orders: 'view' }));
-    expect((await orders.get('/api/admin/nav-counts')).body.counts).toEqual({ exchanges: 0 });
+    expect((await orders.get('/api/admin/nav-counts')).body.counts).toEqual({ exchanges: 0, notices: 0 });
 
-    const none = await loginAs(await moderator({ customers: 'view' }));
-    expect((await none.get('/api/admin/nav-counts')).status).toBe(403);
+    const other = await loginAs(await moderator({ customers: 'view' }));
+    expect((await other.get('/api/admin/nav-counts')).body.counts).toEqual({ exchanges: 0, notices: 0 });
   });
 
   it('is closed to couriers', async () => {

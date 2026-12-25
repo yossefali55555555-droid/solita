@@ -17,6 +17,7 @@ import { raiseAlert } from './alertService.js';
 import { complaintActions, hasWaitingApproval, loadComplaintFor, visibleTo } from './complaintAccess.js';
 import { followLink } from './complaintSettings.js';
 import { EMAIL_RE, queueComplaintEmail } from './customerEmailService.js';
+import { reopenFollowUp } from './followUpService.js';
 import { orderLabelNumber } from './labelService.js';
 import { complaintPhotos, streamOrderPhoto } from './orderPhotoService.js';
 import { hasSection, isAdmin } from './permissionService.js';
@@ -111,6 +112,8 @@ export async function openComplaint(data, text, author = null) {
       throw err;
     }
     await queueComplaintEmail(c, 'received');
+    // A complaint about our own staff stays between the customer and the administrator.
+    if (c.order && c.type !== 'service') await reopenFollowUp(c.order, author?._id || null);
     if (complaint && c.type === 'service' && !c.isTest) {
       await raiseAlert({ type: 'complaint_service', key: `complaint_service:${c._id}`, message: `شكوى من خدمة العملاء رقم ${c.number}. تظهر لك وحدك حتى تحوّلها إلى موظف.` });
     }

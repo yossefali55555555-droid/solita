@@ -5,7 +5,7 @@
  */
 import { getConfig } from '../src/config/env.js';
 import { isUsingMockDatabase } from '../src/db/connect.js';
-import { CouponAssignment, CourierVisit, DeliveryReview, Order, User } from '../src/models/index.js';
+import { CouponAssignment, CourierVisit, DeliveryReview, Order, OrderTag, User } from '../src/models/index.js';
 import { cairoDay } from '../src/utils/cairoTime.js';
 import { hashPassword } from '../src/services/passwordService.js';
 import { createForCustomer } from '../src/services/complaintService.js';
@@ -134,6 +134,23 @@ export async function seedDemoData() {
   await createForCustomer(agent, { kind: 'complaint', type: 'courier', source: 'whatsapp', orderId: String(about._id), text: 'المندوب لم يتصل قبل الوصول (تجريبي)' });
   await createForCustomer(agent, { kind: 'idea', type: 'product', source: 'instagram', phone: '01000000099', text: 'أتمنى لونًا أسود من نفس الموديل (تجريبي)' });
   await CouponAssignment.updateOne({ code: 'demo-0001' }, { $setOnInsert: { seq: 9001, eo: { value: 15, value_type: 'percentage' } } }, { upsert: true });
+
+  // Orders follow-up: two employees who edit orders, three tags, and an order with each of them.
+  const staff = [];
+  for (const [phone, name, dangerous] of [['01000000005', 'سارة (تجريبي)', ['changeOrderStatus']], ['01000000006', 'أحمد (تجريبي)', []]]) {
+    staff.push(
+      await User.findOneAndUpdate(
+        { phone },
+        { $setOnInsert: { name, phone, passwordHash, role: 'moderator', isDemo: true, permissions: { sections: { orders: 'edit', warehouse: 'edit' }, dangerous, fields: [] } } },
+        { upsert: true, returnDocument: 'after' },
+      ),
+    );
+  }
+  for (const [name, color] of [['مستني رد العميل', '#a35a00'], ['VIP', '#7c2d92'], ['مشكلة', '#b42318']]) await OrderTag.updateOne({ name }, { $setOnInsert: { color, createdBy: admin._id } }, { upsert: true });
+  const tag = await OrderTag.findOne({ name: 'مشكلة' }).select('_id').lean();
+  for (const [i, id] of ['demo-0006', 'demo-0007'].entries()) {
+    await Order.updateOne({ easyOrdersId: id }, { $set: { followUp: { owner: staff[i]._id, since: new Date(), by: staff[i]._id, done: false }, tags: i ? [] : [tag._id] } });
+  }
 
   // Both ratings on (feature 3); on the real system they start off.
   await updateRatingSettings({ customerRatings: true, courierScores: true });

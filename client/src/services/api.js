@@ -51,6 +51,16 @@ export function setStepUpHandler(fn) {
   stepUpHandler = fn;
 }
 
+/**
+ * An edit of an order that a colleague follows answers 409 COLLEAGUE_ORDER. The
+ * app asks «الطلب ده مع (الاسم)، تكمل؟» and, on yes, the request is sent again
+ * with the header that says so.
+ */
+let colleagueHandler = null;
+export function setColleagueHandler(fn) {
+  colleagueHandler = fn;
+}
+
 const listeners = new Set();
 /** Subscribe to 401 responses (session expired). */
 export function onUnauthorized(fn) {
@@ -89,7 +99,7 @@ async function change(method, path, options) {
   }
 }
 
-export async function apiRequest(method, path, { body, query, raw, retryCsrf = true, retryStepUp = true } = {}) {
+export async function apiRequest(method, path, { body, query, raw, retryCsrf = true, retryStepUp = true, colleagueConfirmed = false } = {}) {
   const url = new URL(`${BASE_URL}/api${path}`, window.location.origin);
   if (query) {
     for (const [k, v] of Object.entries(query)) {
@@ -101,6 +111,7 @@ export async function apiRequest(method, path, { body, query, raw, retryCsrf = t
   if (unsafe) {
     headers['Content-Type'] = raw ? raw.type : 'application/json'; // raw = a file (a ticket picture) sent as it is
     headers['X-CSRF-Token'] = await ensureCsrf();
+    if (colleagueConfirmed) headers['X-Colleague-Confirmed'] = '1';
   }
 
   let res;
@@ -125,11 +136,16 @@ export async function apiRequest(method, path, { body, query, raw, retryCsrf = t
       .then((r) => r.json())
       .then((d) => setCsrfToken(d.csrfToken))
       .catch(() => {});
-    return apiRequest(method, path, { body, query, raw, retryCsrf: false });
+    return apiRequest(method, path, { body, query, raw, retryCsrf: false, retryStepUp, colleagueConfirmed });
   }
   if (res.status === 403 && error.code === 'STEP_UP_REQUIRED' && retryStepUp && stepUpHandler) {
     const confirmed = await stepUpHandler(error.details || {}).catch(() => false);
-    if (confirmed) return apiRequest(method, path, { body, query, raw, retryCsrf, retryStepUp: false });
+    if (confirmed) return apiRequest(method, path, { body, query, raw, retryCsrf, retryStepUp: false, colleagueConfirmed });
+  }
+  if (res.status === 409 && error.code === 'COLLEAGUE_ORDER' && !colleagueConfirmed && colleagueHandler) {
+    const goOn = await colleagueHandler(error.details || {}).catch(() => false);
+    if (goOn) return apiRequest(method, path, { body, query, raw, retryCsrf, retryStepUp, colleagueConfirmed: true });
+    throw new ApiError(409, 'COLLEAGUE_ORDER', 'لم يتم أي تعديل.');
   }
   const signInStep = path.startsWith('/auth/login') || path.startsWith('/auth/2fa/') || path.startsWith('/auth/step-up');
   if (res.status === 401 && !signInStep) {

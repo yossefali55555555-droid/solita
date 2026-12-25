@@ -1,4 +1,7 @@
 import { OrderEvent } from '../models/index.js';
+import { REOPENS_FOLLOW_UP } from '../constants/followUp.js';
+import { logger } from '../utils/logger.js';
+import { reopenFollowUp } from './followUpService.js';
 import { sanitizeMetadata } from '../utils/sanitize.js';
 
 export const SYSTEM_ACTOR = Object.freeze({ kind: 'system' });
@@ -21,7 +24,7 @@ export async function recordEvent({
   syncOutcome,
   metadata,
 }) {
-  return OrderEvent.create({
+  const event = await OrderEvent.create({
     order,
     remittance,
     subjectUser,
@@ -33,6 +36,11 @@ export async function recordEvent({
     syncOutcome,
     metadata: metadata === undefined ? undefined : sanitizeMetadata(metadata),
   });
+  if (order && REOPENS_FOLLOW_UP.has(type)) {
+    // Never fails what the customer, the courier or the employee was doing.
+    await reopenFollowUp(order._id || order, actor?.user || null).catch((err) => logger.warn('Could not reopen the follow-up', { type, error: err.message }));
+  }
+  return event;
 }
 
 export async function listOrderEvents(orderId, { limit = 200 } = {}) {

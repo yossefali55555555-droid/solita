@@ -9,8 +9,11 @@
 export const SEVERITIES = Object.freeze(['normal', 'danger', 'security']);
 export const SEVERITY_LABELS = Object.freeze({ normal: 'عادي', danger: 'خطر', security: 'أمني' });
 
-/** Days a row is kept. Ordinary rows 90 days, dangerous and security rows a year. */
+/** Days a row is kept. Ordinary rows 90 days (rows about an order: ORDER_ROW_DAYS), dangerous and security rows a year. */
 export const RETENTION_DAYS = Object.freeze({ normal: 90, danger: 365, security: 365 });
+
+/** Rows about an order are kept a year whatever their severity (owner decision 2026-12-25). */
+export const ORDER_ROW_DAYS = 365;
 
 /** Bump when the wording of sentences changes (stored on each row). */
 export const SENTENCE_VERSION = 1;

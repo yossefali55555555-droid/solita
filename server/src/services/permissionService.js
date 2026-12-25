@@ -2,6 +2,7 @@ import {
   DANGEROUS,
   DANGEROUS_KEYS,
   FIELD_KEYS,
+  OPEN_SECTIONS,
   SECTION_KEYS,
   levelAtLeast,
 } from '../constants/permissions.js';
@@ -26,7 +27,8 @@ export function sectionLevel(user, section) {
   if (!SECTION_KEYS.includes(section)) return 'none';
   if (isAdmin(user)) return 'edit';
   if (user?.role !== 'moderator') return 'none';
-  return user.permissions?.sections?.[section] || 'none';
+  const stored = user.permissions?.sections?.[section] || 'none';
+  return stored === 'none' && OPEN_SECTIONS.includes(section) ? 'view' : stored;
 }
 
 export function hasSection(user, section, level = 'view') {
@@ -63,8 +65,8 @@ export function effectivePermissions(user, now = new Date()) {
   }
   const sections = {};
   for (const key of SECTION_KEYS) {
-    const level = user.permissions?.sections?.[key];
-    if (level) sections[key] = level;
+    const level = sectionLevel(user, key);
+    if (level !== 'none') sections[key] = level;
   }
   return {
     isAdmin: false,

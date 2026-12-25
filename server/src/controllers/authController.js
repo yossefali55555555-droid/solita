@@ -5,7 +5,7 @@ import { createCsrfToken, csrfCookieName, isValidCsrfToken, setCsrfCookie } from
 import { changeOwnPassword, completeMfaLogin, login, logout, reissueSession } from '../services/authService.js';
 import * as mfa from '../services/mfaService.js';
 import { listAlerts, markAlertsRead, unreadAlertCount } from '../services/alertService.js';
-import { listNotifications, markAllRead } from '../services/notificationService.js';
+import { STAFF_BELL_TYPE, listNotifications, markAllRead } from '../services/notificationService.js';
 import { effectivePermissions, isStaff } from '../services/permissionService.js';
 import { unreadCount as unreadTickets } from '../services/ticketService.js';
 import { recordLogin } from '../services/activityService.js';
@@ -100,11 +100,11 @@ export async function postChangePassword(req, res) {
 }
 
 export async function getNotifications(req, res) {
-  res.json(await listNotifications(req.user._id));
+  res.json(await listNotifications(req.user._id, { type: isStaff(req.user) ? STAFF_BELL_TYPE : undefined }));
 }
 
 export async function postNotificationsRead(req, res) {
-  await markAllRead(req.user._id);
+  await markAllRead(req.user._id, { type: isStaff(req.user) ? STAFF_BELL_TYPE : undefined });
   res.json({ ok: true });
 }
 

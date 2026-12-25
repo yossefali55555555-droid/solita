@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { ACTIVITY_GROUPS, RETENTION_DAYS, SENTENCE_VERSION, SEVERITIES } from '../constants/activity.js';
+import { ACTIVITY_GROUPS, ORDER_ROW_DAYS, RETENTION_DAYS, SENTENCE_VERSION, SEVERITIES } from '../constants/activity.js';
 import { Order, StaffActivity, Ticket, User } from '../models/index.js';
 import { sanitizeMetadata } from '../utils/sanitize.js';
 import { logger } from '../utils/logger.js';
@@ -14,6 +14,7 @@ import { deviceLabel } from '../utils/device.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_STATE_JSON = 1024;
 const MAX_SENTENCE = 600;
+const MAX_TARGETS = 100; // a bulk action names every order it changed
 
 const DIGIT = '[0-9٠-٩]';
 // Egyptian mobile numbers in any common spelling (01x…, 201x…, +201x…, with spaces or dashes).
@@ -68,8 +69,9 @@ export function groupOf(action) {
   return ACTIVITY_GROUPS[group] ? group : 'other';
 }
 
-export function retentionDays(severity) {
-  return RETENTION_DAYS[severity] || RETENTION_DAYS.normal;
+export function retentionDays(severity, targets = []) {
+  const days = RETENTION_DAYS[severity] || RETENTION_DAYS.normal;
+  return targets.some((t) => t.type === 'order') ? Math.max(days, ORDER_ROW_DAYS) : days;
 }
 
 /**
@@ -81,11 +83,12 @@ export function retentionDays(severity) {
  * @param {string} a.action            e.g. "order.status_changed"
  * @param {string} a.sentence          the Arabic sentence WITHOUT the actor name
  * @param {'normal'|'danger'|'security'} [a.severity]
- * @param {{type:string,id?:any,label?:string}[]} [a.targets]
+ * @param {{type:string,id?:any,label?:string,from?:string}[]} [a.targets]
+ * @param {string[]} [a.colleagues]     names, when the edit was on orders that colleagues follow
  * @param {object} [a.before]  @param {object} [a.after]  only the changed fields
  * @param {object} [a.session] a mongoose session when written inside a transaction
  */
-export async function recordActivity({ actor, action, sentence, severity = 'normal', targets = [], before, after, sessionId = null, session = null, at = new Date() }) {
+export async function recordActivity({ actor, action, sentence, severity = 'normal', targets = [], colleagues = [], before, after, sessionId = null, session = null, at = new Date() }) {
   if (!SEVERITIES.includes(severity)) severity = 'normal';
   const doc = {
     at,
@@ -95,17 +98,19 @@ export async function recordActivity({ actor, action, sentence, severity = 'norm
     action,
     group: groupOf(action),
     severity,
-    targets: targets.slice(0, 4).map((t) => ({
+    targets: targets.slice(0, MAX_TARGETS).map((t) => ({
       type: t.type,
       id: t.id === undefined || t.id === null ? undefined : String(t.id),
       label: t.label ? scrubSentence(t.label, 120) : undefined,
+      from: t.from ? scrubSentence(t.from, 200) : undefined,
     })),
+    ...(colleagues.length ? { onColleague: true, colleagues: [...new Set(colleagues)].slice(0, 20) } : {}),
     before: clampState(before),
     after: clampState(after),
     sentence: scrubSentence(sentence),
     sentenceVersion: SENTENCE_VERSION,
     sessionId: sessionId || null,
-    expiresAt: new Date(at.getTime() + retentionDays(severity) * DAY_MS),
+    expiresAt: new Date(at.getTime() + retentionDays(severity, targets) * DAY_MS),
   };
   const [row] = await StaffActivity.create([doc], session ? { session } : undefined);
   return row;
@@ -154,6 +159,7 @@ function shape(row, exist) {
     sentence: row.sentence,
     before: row.before ?? null,
     after: row.after ?? null,
+    colleagues: row.colleagues || [],
     targets: (row.targets || []).map((t) => {
       const make = LINKS[t.type];
       const pool = t.type === 'order' ? exist.order : t.type === 'ticket' ? exist.ticket : exist.user;
@@ -161,6 +167,7 @@ function shape(row, exist) {
       return {
         type: t.type,
         label: t.label || null,
+        from: t.from || null,
         link: known && pool.has(t.id) ? make(t.id) : null,
         deleted: Boolean(known && !pool.has(t.id)),
       };
@@ -168,8 +175,16 @@ function shape(row, exist) {
   };
 }
 
-/** Admin activity page. Filters: actor, role, group, severity, dates, text. */
-export async function listActivity({ actor, role, group, severity, from, to, q, page = 1, limit = 30 } = {}) {
+/** Rows of one order: by its id, or by the number the administrator typed. */
+async function orderTarget({ orderId, order }) {
+  if (orderId) return { type: 'order', id: String(orderId) };
+  const n = String(order).replace(/^#/, '');
+  const found = await Order.find({ $or: [{ easyOrdersId: n }, ...(/^\d{1,12}$/.test(n) ? [{ easyOrdersShortId: Number(n) }] : [])] }).select('_id').limit(5).lean();
+  return { type: 'order', id: { $in: found.map((o) => String(o._id)) } };
+}
+
+/** Admin activity page. Filters: actor, role, group, severity, dates, text, one order, edits of colleagues' orders. */
+export async function listActivity({ actor, role, group, severity, from, to, q, order, orderId, colleague, page = 1, limit = 30 } = {}) {
   const filter = {};
   if (actor && mongoose.isValidObjectId(actor)) filter.actorId = new mongoose.Types.ObjectId(actor);
   if (role) filter.actorRole = role;
@@ -181,6 +196,8 @@ export async function listActivity({ actor, role, group, severity, from, to, q, 
     if (to) filter.at.$lte = new Date(to);
   }
   if (q) filter.sentence = { $regex: escapeRegex(String(q).slice(0, 80)), $options: 'i' };
+  if (order || orderId) filter.targets = { $elemMatch: await orderTarget({ order, orderId }) };
+  if (colleague) filter.onColleague = true;
   const size = Math.min(Math.max(Number(limit) || 30, 1), 100);
   const skip = (Math.max(Number(page) || 1, 1) - 1) * size;
   const [rows, total] = await Promise.all([

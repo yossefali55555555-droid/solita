@@ -36,13 +36,14 @@ export function PermissionEditor({ catalog, value, onChange, disabled = false, f
           </thead>
           <tbody>
             {catalog.sections.map((section) => {
-              const level = value.sections[section.key] || 'none';
+              const level = value.sections[section.key] || (section.openToAll ? 'view' : 'none');
               const dangers = catalog.dangerous.filter((d) => d.section === section.key);
               return (
                 <tr key={section.key}>
                   <td>
                     {section.label}
                     {section.lockedByDefault && <span className="muted" title="مقفول افتراضيًا"> 🔒</span>}
+                    {section.openToAll && <div className="muted small">كل الموظفين بيشوفوا الطلبات</div>}
                   </td>
                   <td>
                     <select
@@ -52,7 +53,7 @@ export function PermissionEditor({ catalog, value, onChange, disabled = false, f
                       disabled={disabled}
                       onChange={(e) => setLevel(section.key, e.target.value)}
                     >
-                      <option value="none">بدون</option>
+                      {!section.openToAll && <option value="none">بدون</option>}
                       <option value="view">مشاهدة</option>
                       <option value="edit">تعديل</option>
                     </select>

@@ -1,5 +1,5 @@
 import { ACTIVITY_GROUPS, SEVERITY_LABELS } from '../constants/activity.js';
-import { DANGEROUS, FIELDS, LEVEL_LABELS, SECTIONS, TEMPORARY_GRANT_PRESETS } from '../constants/permissions.js';
+import { DANGEROUS, FIELDS, LEVEL_LABELS, OPEN_SECTIONS, SECTIONS, TEMPORARY_GRANT_PRESETS } from '../constants/permissions.js';
 import { CouponAssignment, Founder, MissedOrder, Order, StorefrontCart, publicUser } from '../models/index.js';
 import { sessionCookieName, sessionCookieOptions } from '../middleware/auth.js';
 import { createCsrfToken, setCsrfCookie } from '../middleware/csrf.js';
@@ -17,7 +17,7 @@ import { forbidden, notFound } from '../utils/errors.js';
 export function catalog(_req, res) {
   res.json({
     levels: LEVEL_LABELS,
-    sections: Object.entries(SECTIONS).map(([key, v]) => ({ key, label: v.label, lockedByDefault: Boolean(v.lockedByDefault) })),
+    sections: Object.entries(SECTIONS).map(([key, v]) => ({ key, label: v.label, lockedByDefault: Boolean(v.lockedByDefault), openToAll: OPEN_SECTIONS.includes(key) })),
     dangerous: Object.entries(DANGEROUS).map(([key, v]) => ({ key, label: v.label, section: v.section, stepUpAlways: Boolean(v.stepUpAlways) })),
     fields: Object.entries(FIELDS).map(([key, v]) => ({ key, label: v.label, temporary: Boolean(v.temporary) })),
     temporaryPresets: Object.keys(TEMPORARY_GRANT_PRESETS),
