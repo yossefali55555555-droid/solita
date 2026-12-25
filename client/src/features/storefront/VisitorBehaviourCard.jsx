@@ -6,7 +6,7 @@ import { formatMoney, formatNumber } from '../../utils/format.js';
 
 /** Small «سلوك الزوار» summary (last 7 days). Hidden quietly if it cannot load. */
 export function VisitorBehaviourCard({ showLink = false }) {
-  const { data, error } = useAsync(() => api.get('/admin/storefront/summary'), []);
+  const { data, error } = useAsync(() => api.get('/admin/storefront/summary'), [], { cacheKey: 'storefront-summary' });
   if (error || !data) return null;
   const c = data.carts7d;
   return (

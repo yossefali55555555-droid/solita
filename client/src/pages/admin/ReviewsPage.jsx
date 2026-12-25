@@ -58,6 +58,7 @@ export function ReviewsPage() {
   const { data, error, loading, reload } = useAsync(
     () => api.get('/admin/delivery-reviews', { status, page, limit: 20 }),
     [status, page],
+    { cacheKey: `reviews:${status}:${page}` },
   );
 
   return (

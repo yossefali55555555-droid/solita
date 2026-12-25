@@ -20,7 +20,7 @@ function ReadinessRow({ ok, label, hint }) {
 
 export function OverviewPage() {
   const perms = usePermissions();
-  const { data, error, loading, reload } = useAsync(() => api.get('/admin/overview'), []);
+  const { data, error, loading, reload } = useAsync(() => api.get('/admin/overview'), [], { cacheKey: 'overview' });
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState error={error} onRetry={reload} />;

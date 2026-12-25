@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { cacheVersion, getCached, putCached } from '../services/dataCache.js';
 
 /**
  * Run an async loader and track loading / error / data.
  * `deps` re-run the loader; `reload()` re-runs it manually and gives the new data (nothing when it failed).
+ * `cacheKey` (lists only, never the data of a form): show the last answer for this key at once while the new one loads.
  */
-export function useAsync(loader, deps = []) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
+export function useAsync(loader, deps = [], { cacheKey } = {}) {
+  const [state, setState] = useState(() => ({ data: getCached(cacheKey) ?? null, error: null, loading: true }));
   const loaderRef = useRef(loader);
+  const keyRef = useRef(cacheKey);
   useLayoutEffect(() => {
     loaderRef.current = loader;
+    keyRef.current = cacheKey;
   });
   const requestId = useRef(0);
 
   const run = useCallback(async ({ silent = false } = {}) => {
     const id = ++requestId.current;
-    if (!silent) setState((s) => ({ ...s, loading: true, error: null }));
+    const key = keyRef.current;
+    const since = cacheVersion();
+    if (!silent) setState((s) => ({ data: getCached(key) ?? s.data, loading: true, error: null }));
     try {
       const data = await loaderRef.current();
+      putCached(key, data, since);
       if (id === requestId.current) setState({ data, error: null, loading: false });
       return data;
     } catch (error) {

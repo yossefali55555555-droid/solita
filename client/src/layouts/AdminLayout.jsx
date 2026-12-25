@@ -171,7 +171,7 @@ export function AdminLayout() {
             ))}
           </nav>
         )}
-        <Outlet />
+        <Outlet context={{ navCounts }} />
       </main>
 
       {openMenu && <div className="menu-backdrop" onClick={close} aria-hidden="true" />}

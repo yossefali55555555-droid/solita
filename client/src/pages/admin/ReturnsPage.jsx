@@ -118,6 +118,7 @@ export function ReturnsPage() {
   const { data, error, loading, reload } = useAsync(
     () => api.get('/admin/returns', { status, page, limit: 20 }),
     [status, page],
+    { cacheKey: `returns:${status}:${page}` },
   );
 
   return (

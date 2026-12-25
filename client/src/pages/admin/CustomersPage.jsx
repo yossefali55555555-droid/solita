@@ -25,6 +25,7 @@ export function CustomersPage() {
   const { data, error, loading, reload } = useAsync(
     () => api.get('/admin/customers', { q, sort, page, limit: 20 }),
     [q, sort, page],
+    { cacheKey: `customers:${JSON.stringify([q, sort, page])}` },
   );
 
   const perms = usePermissions();
