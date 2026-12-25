@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { Card } from '../../components/ui.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
@@ -10,10 +10,10 @@ const quietly = (allowed, path, query) => (allowed ? api.get(path, query) : Prom
 /** «محتاجك»: the work waiting on someone, first thing on the home page. */
 export function NeedsYou({ stats }) {
   const perms = usePermissions();
-  const missed = useAsync(() => quietly(perms.can('missedOrders'), '/admin/missed-orders', { limit: 1 }), []);
-  const storefront = useAsync(() => quietly(perms.can('storefront'), '/admin/storefront/summary'), []);
-
-  const counts = useAsync(() => quietly(perms.can('complaints'), '/admin/nav-counts'), []);
+  const missed = useAsync(() => quietly(perms.can('missedOrders'), '/admin/missed-orders', { limit: 1 }), [], { cacheKey: 'missed-count' });
+  const storefront = useAsync(() => quietly(perms.can('storefront'), '/admin/storefront/summary'), [], { cacheKey: 'storefront-summary' });
+  // The layout already reads these figures for the numbers next to the tabs.
+  const counts = useOutletContext().navCounts;
 
   const { orders, sync, pendingReviews, cash, wrongItems, exchanges } = stats;
   // `count` is undefined when the user may not see that figure.

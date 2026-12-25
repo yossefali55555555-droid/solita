@@ -2,11 +2,35 @@ export function Spinner({ label = 'جاري التحميل' }) {
   return <span className="spinner" role="progressbar" aria-label={label} />;
 }
 
+// Bar widths (%) of the placeholder rows.
+const SKELETON_ROWS = [
+  [60, 90, 70, 80],
+  [75, 65, 55, 90],
+  [55, 80, 75, 60],
+  [70, 95, 50, 75],
+  [65, 70, 80, 85],
+];
+
+/** Placeholder rows while a list or a page loads; `full` = the whole screen (sign-in check), with a spinner. */
 export function LoadingState({ full = false, label = 'جاري التحميل...' }) {
+  if (full) {
+    return (
+      <div className="state state--full">
+        <Spinner />
+        <p>{label}</p>
+      </div>
+    );
+  }
   return (
-    <div className={`state ${full ? 'state--full' : ''}`}>
-      <Spinner />
-      <p>{label}</p>
+    <div className="skeletons" role="status">
+      <span className="visually-hidden">{label}</span>
+      {SKELETON_ROWS.map((widths, i) => (
+        <div key={i} className="skeletons__row" aria-hidden="true">
+          {widths.map((w, j) => (
+            <span key={j} className="skeleton" style={{ inlineSize: `${w}%` }} />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

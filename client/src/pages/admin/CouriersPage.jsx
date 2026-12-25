@@ -20,6 +20,7 @@ export function CouriersPage() {
   const { data, error, loading, reload } = useAsync(
     () => api.get('/admin/couriers', { q: debounced, active, page, limit: 20 }),
     [debounced, active, page],
+    { cacheKey: `couriers:${JSON.stringify([debounced, active, page])}` },
   );
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);

@@ -45,14 +45,14 @@ export function OrdersPage() {
     limit: 20,
   };
   const key = JSON.stringify(query);
-  const { data, error, loading, reload } = useAsync(() => api.get('/admin/orders', query), [key]);
-  const couriers = useAsync(() => api.get('/admin/couriers-brief'), []);
-  const settings = useAsync(() => api.get('/admin/wa-templates'), []);
+  const { data, error, loading, reload } = useAsync(() => api.get('/admin/orders', query), [key], { cacheKey: `orders:${key}` });
+  const couriers = useAsync(() => api.get('/admin/couriers-brief'), [], { cacheKey: 'couriers-brief' });
+  const settings = useAsync(() => api.get('/admin/wa-templates'), [], { cacheKey: 'wa-templates' });
   const templates = settings.data?.templates
     ? { coupon: settings.data.templates.couponWhatsappTemplate, confirm: settings.data.templates.confirmWhatsappTemplate }
     : null;
-  const unconfirmedCount = useAsync(() => api.get('/admin/orders', { unconfirmed: 'true', limit: 1 }), []);
-  const cleared = useAsync(() => api.get('/admin/orders/cleared/count'), []);
+  const unconfirmedCount = useAsync(() => api.get('/admin/orders', { unconfirmed: 'true', limit: 1 }), [], { cacheKey: 'orders:unconfirmed-count' });
+  const cleared = useAsync(() => api.get('/admin/orders/cleared/count'), [], { cacheKey: 'orders:cleared-count' });
   const toast = useToast();
   const perms = usePermissions();
   const canEdit = perms.can('orders', 'edit'); // view-only accounts get no selection or bulk actions
@@ -330,7 +330,7 @@ export function OrdersPage() {
         ) : !data.items.length ? (
           <EmptyState title="لا توجد طلبات مطابقة" description="جرّب تغيير معايير البحث أو الفلاتر." />
         ) : (
-          <div className="table-wrap">
+          <div className={`table-wrap ${loading ? 'is-refreshing' : ''}`} aria-busy={loading}>
             <table className="table">
               <thead>
                 <tr>
