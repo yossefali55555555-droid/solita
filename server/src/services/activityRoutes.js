@@ -323,6 +323,27 @@ const units = (n) => `${n > 0 ? 'زيادة' : 'نقص'} ${Math.abs(n)}`;
 on('POST /stock/adjust', { action: 'stock.adjusted', describe: ({ body, result }) => ({ sentence: withReason(`تعديل المخزون: ${units(body.delta)} في ${result?.move?.text || 'منتج'}`, [MANUAL_REASONS[body.reason], body.note].filter(Boolean).join('، ')), before: { units: result?.move?.before }, after: { units: result?.move?.after } }) });
 on('POST /stock/moves/:id/settle', { action: 'stock.move_settled', describe: ({ body, result }) => ({ sentence: `${body.done ? 'تأكيد إن المخزون مظبوط' : 'إعادة محاولة تعديل المخزون'}: ${result?.move?.text || 'منتج'}` }) });
 on('POST /returns/:id/stock-check', { action: 'stock.return_checked', load: loadOrder, describe: ({ pre: p, req, result }) => ({ sentence: `فحص مرتجع الطلب ${num(p)}: ${result?.good ?? 0} سليم و${result?.damaged ?? 0} تالف`, targets: [orderT(p, req)] }) });
+const PRODUCT_AR = { name: 'الاسم', price: 'السعر', sale: 'سعر العرض', sku: 'الكود', hidden: 'الظهور', addSizes: 'مقاسات جديدة' };
+const productValue = (f, v) => (f === 'hidden' ? (v ? 'مخفي' : 'ظاهر') : f === 'addSizes' ? (v || []).join('، ') : f === 'price' || f === 'sale' ? (v ? egp(v) : 'من غير') : cut(v));
+const productState = (values) => Object.fromEntries(Object.entries(values).filter(([f]) => PRODUCT_AR[f]).map(([f, v]) => [PRODUCT_AR[f], productValue(f, v)]));
+on('POST /products/images', { action: 'product.image_uploaded', describe: () => null });
+on('POST /products', {
+  action: 'product.created',
+  describe: ({ body, result }) => ({
+    sentence: `إنشاء منتج جديد مخفي: ${q(cut(body.name))}${result?.status === 'unsure' ? ' (مش مؤكد، محتاج مراجعة على ايزي اوردرز)' : ''}`,
+    severity: 'danger',
+    after: { السعر: egp(body.price), ...(body.sale ? { 'سعر العرض': egp(body.sale) } : {}), الكود: body.sku, ...(body.sizes.length ? { المقاسات: body.sizes.map((s) => `${s.size} (${s.quantity})`).join('، ') } : { الكمية: body.quantity }) },
+  }),
+});
+on('POST /products/:id/save', {
+  action: 'product.edited',
+  describe: ({ body, result }) => {
+    const { hidden, ...rest } = body.to;
+    const name = q(cut(result?.product?.name || body.to.name || body.from.name || 'منتج'));
+    const what = [hidden === undefined ? null : hidden ? 'إخفاء من الموقع' : 'إظهار على الموقع', Object.keys(rest).length ? `تعديل ${Object.keys(rest).map((f) => PRODUCT_AR[f]).join(' و')}` : null].filter(Boolean).join('، و');
+    return { sentence: `${what}: ${name}${result?.status === 'unsure' ? ' (محتاج مراجعة على ايزي اوردرز)' : ''}`, severity: rest.price !== undefined || rest.sale !== undefined || hidden !== undefined ? 'danger' : 'normal', before: productState(body.from), after: productState(body.to) };
+  },
+});
 on('PATCH /shipping-fees', { action: 'settings.shipping_fees_changed', describe: ({ body }) => ({ sentence: `تعديل أسعار الشحن (${body.fees.filter((f) => f.fee !== null).length} محافظة)`, after: Object.fromEntries(body.fees.filter((f) => f.fee !== null).map((f) => [f.government, egp(f.fee)])) }) });
 
 on('POST /blacklist/:id/remove', {

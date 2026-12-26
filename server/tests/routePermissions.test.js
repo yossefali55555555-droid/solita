@@ -78,9 +78,9 @@ describe('route permission metadata (default deny)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('maps all 172 admin routes: requirePermission everywhere, adminOnly only for init-db', () => {
+  it('maps all 178 admin routes: requirePermission everywhere, adminOnly only for init-db', () => {
     // main's 89 (85 original + export + size-guide x2 + nav-counts) + WhatsApp texts read and click log (2, phase 5) + Meta Ads export (1) + reopen a reviewed cash settlement (1) + resolve a cash difference (1) + dismiss a customer cancel request (1, phase 1a feature 1) + courier fees, balances, payouts, visit void, no-show fee, refund done, blacklist list/remove (9, phase 1a feature 2) + defect photo show/delete/delete-older (3, feature 2-2) + wrong items list/checked (2) + ratings: of an order, link, page, settings, two corrections (6, feature 3) + complaints: list, figures, handlers, create, one, message, assign, move, ask approval, tell (10, feature 4) + complaints: the customer page's switch, photo (2, feature 4-2) + follow-up: tags list/create/edit, followers, counts, an order's tags, its responsible person (7).
-    expect(staffRoutes).toHaveLength(172);
+    expect(staffRoutes).toHaveLength(178);
     for (const r of staffRoutes) {
       expect(r.meta?.unmapped, `${r.method} ${r.path}`).toBeFalsy();
       expect(r.meta?.adminOnly === true, `${r.method} ${r.path}`).toBe(r.path === '/system/init-db');

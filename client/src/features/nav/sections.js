@@ -49,6 +49,7 @@ export const NAV_SECTIONS = [
     label: 'المنتجات',
     tabs: [
       { label: 'المخزون', pages: [{ to: '/admin/stock', section: 'products' }] },
+      { label: 'المنتجات', pages: [{ to: '/admin/products', section: 'products' }] },
       { label: 'حركة المخزون', pages: [{ to: '/admin/stock-moves', section: 'products' }] },
     ],
   },

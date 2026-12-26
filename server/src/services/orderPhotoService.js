@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { MAX_MESSAGE_PHOTOS } from '../constants/complaints.js';
 import { MAX_REQUEST_PHOTOS } from '../constants/exchanges.js';
 import { BLOB_FREE_BYTES, MAX_IMAGE_BYTES } from '../constants/tickets.js';
-import { OrderPhoto, TicketImage } from '../models/index.js';
+import { OrderPhoto, ProductImage, TicketImage } from '../models/index.js';
 import { AppError, badRequest, notFound, serviceUnavailable, unprocessable } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { recordActivitySafely } from './activityService.js';
@@ -37,14 +37,14 @@ const SAFETY_BYTES = BLOB_FREE_BYTES * 0.97;
 
 const expired = (row, now = new Date()) => now - new Date(row.createdAt) > PHOTO_MAX_AGE_MS;
 
-/** Ticket pictures and defect photos share the one free store. */
+/** Ticket pictures, defect photos and product pictures share the one free store. */
 export async function usedBlobBytes() {
   const sum = (Model) => Model.aggregate([{ $group: { _id: null, bytes: { $sum: '$bytes' } } }]).then((r) => r[0]?.bytes || 0);
-  const [a, b] = await Promise.all([sum(TicketImage), sum(OrderPhoto)]);
-  return a + b;
+  const sums = await Promise.all([sum(TicketImage), sum(OrderPhoto), sum(ProductImage)]);
+  return sums.reduce((a, b) => a + b, 0);
 }
 
-function checkImage(buffer) {
+export function checkImage(buffer) {
   if (!buffer?.length) throw badRequest('لم تصل صورة', 'PHOTO_INVALID');
   if (buffer.length > MAX_IMAGE_BYTES) throw badRequest('الصورة كبيرة جدًا', 'PHOTO_INVALID');
   const kind = sniffImage(buffer);

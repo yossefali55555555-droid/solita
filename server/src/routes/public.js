@@ -1,3 +1,4 @@
+import { publicProductImage } from '../controllers/stockController.js';
 import express, { Router } from 'express';
 import cors from 'cors';
 import { getConfig } from '../config/env.js';
@@ -73,6 +74,8 @@ export function buildPublicRouter() {
   };
 
   r.get('/site-config', publicConfigRateLimiter(), pub.getSiteConfig);
+  // Phase 5: the pictures of products made in the dashboard. The store shows them, so no origin is asked for.
+  r.get('/product-images/:id', publicProductImage);
   r.get('/size-guide', publicConfigRateLimiter(), pub.getPublicSizeGuide);
   r.post(
     '/events',

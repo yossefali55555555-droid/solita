@@ -21,19 +21,27 @@ const MAX_PAGES = 5;
 
 let source = null; // test hook: async () => raw products
 let cache = null; // { at, products }
-/** Local demo: units taken from each size by the orders made in this run. */
+/** Local demo: units taken from each size by the orders made in this run, and the products as they were saved in it. */
 export const demoTaken = new Map();
+export const demoSaved = new Map();
 
 export function setCatalogSource(fn) {
   source = fn;
   cache = null;
 }
+/** A product was just saved: read the store again next time. */
+export const forgetCatalog = () => {
+  cache = null;
+};
 
-const sizeOf = (variant) => {
+export const sizeOf = (variant) => {
   const props = Array.isArray(variant.variation_props) ? variant.variation_props : [];
   const size = props.find((p) => /size|مقاس/i.test(p?.variation || ''));
   return String(size?.variation_prop || props.map((p) => p?.variation_prop).filter(Boolean).join(' / ')).slice(0, 100);
 };
+
+/** 39 before 40, also when it was added last. Sizes that are not numbers stay as they are. */
+export const sizesInOrder = (sizes) => (sizes.some((s) => Number.isNaN(Number.parseFloat(s.size))) ? sizes : [...sizes].sort((a, b) => Number.parseFloat(a.size) - Number.parseFloat(b.size)));
 
 function priceOf(row, fallback) {
   const price = toMinorOrZero(row?.price) || fallback?.price || 0;
@@ -55,15 +63,17 @@ export function normalizeProduct(p) {
     image: thumb,
     price: priceOf(p),
     available: variants.length ? variants.some((v) => available(v.quantity)) : available(p.quantity),
-    sizes: variants.map((v) => ({ variantId: String(v.id), size: sizeOf(v), price: priceOf(v, base), available: available(v.quantity) })),
+    sizes: sizesInOrder(variants.map((v) => ({ variantId: String(v.id), size: sizeOf(v), price: priceOf(v, base), available: available(v.quantity) }))),
   };
 }
+
+const DEMO_CATEGORIES = [{ id: 'demo-men', name: 'أحذية رجالي' }, { id: 'demo-brand', name: 'ماركة تجريبية', parent_id: 'demo-men' }, { id: 'demo-care', name: 'العناية بالأحذية' }];
 
 export function demoProducts() {
   const sizes = (price, out = []) =>
     [40, 41, 42, 43, 44].map((s) => ({ id: `demo-variant-${price}-${s}`, price, quantity: Math.max(0, (out.includes(s) ? 0 : 5) - (demoTaken.get(`demo-variant-${price}-${s}`) || 0)), variation_props: [{ variation: 'المقاس', variation_prop: String(s) }] }));
-  const row = (i, name, price, out) => ({ id: `demo-product-${i}`, name, price, track_stock: true, disable_orders_for_no_stock: true, variants: sizes(price, out) });
-  return [row(0, 'حذاء جلد كلاسيك (تجريبي)', 1250, [44]), row(1, 'صندل صيفي (تجريبي)', 650), row(2, 'سنيكرز رياضي (تجريبي)', 980), { ...row(3, 'فوم تنظيف (تجريبي)', 200), sku: 'ADDON-DEMO', quantity: 5 - (demoTaken.get('demo-product-3') || 0), variants: [] }];
+  const row = (i, name, price, out) => ({ id: `demo-product-${i}`, name, sku: `DEMO-${i}`, price, track_stock: true, disable_orders_for_no_stock: true, variants: sizes(price, out) });
+  return [row(0, 'حذاء جلد كلاسيك (تجريبي)', 1250, [44]), row(1, 'صندل صيفي (تجريبي)', 650), row(2, 'سنيكرز رياضي (تجريبي)', 980), { ...row(3, 'فوم تنظيف (تجريبي)', 200), sku: 'ADDON-DEMO', quantity: 5 - (demoTaken.get('demo-product-3') || 0), variants: [] }].map((p) => demoSaved.get(p.id)?.() || p).concat([...demoSaved].filter(([id]) => !id.startsWith('demo-product-')).map(([, p]) => p()));
 }
 
 async function fetchAll() {
@@ -81,7 +91,7 @@ async function fetchAll() {
   return out;
 }
 
-const rawList = () => (source ? source() : getConfig().mockMode ? demoProducts() : fetchAll());
+const rawList = () => (source ? source() : getConfig().mockMode ? demoProducts().filter((p) => !p.hidden) : fetchAll());
 
 /** Every product with the units left of each size. EasyOrders caches this list for some minutes: right for looking, never for writing. */
 export async function listStock() {
@@ -97,6 +107,40 @@ export async function listStock() {
     const sizes = product.sizes.length ? product.sizes.map((s) => ({ variantId: s.variantId, size: s.size, left: units.get(s.variantId) })) : [{ variantId: '', size: '', left: Number(p.quantity) || 0 }];
     return { id: product.id, name: product.name, image: product.image, sku: String(p.sku || ''), tracked: p.track_stock === true, sizes };
   });
+}
+
+/** The picture's address, when a page may show it. */
+export const pictureOf = (p) => (typeof p?.thumb === 'string' && (/^https:\/\//.test(p.thumb) || p.thumb.startsWith(`${getConfig().clientOrigins[0]}/`)) ? p.thumb : '');
+
+/** The store's categories, flat. A brand has the category it is in as `parentId`. */
+export async function listCategories() {
+  let raw;
+  try {
+    if (source || getConfig().mockMode) raw = DEMO_CATEGORIES;
+    else {
+      const origin = getConfig().storefrontOrigins[0];
+      const res = await fetch('https://api.easy-orders.net/api/v1/categories?limit=100', { headers: { Accept: 'application/json', Origin: origin, Referer: `${origin}/` }, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      raw = Array.isArray(body) ? body : body?.data;
+      if (!Array.isArray(raw)) throw new Error('unexpected response');
+    }
+  } catch (err) {
+    logger.warn('Could not read the store categories', { error: err.message });
+    throw serviceUnavailable('تعذر قراءة أقسام الموقع الآن، حاول بعد دقيقة', 'CATALOG_UNAVAILABLE');
+  }
+  const rows = new Map(raw.flatMap((c) => [c, ...(Array.isArray(c?.children) ? c.children : [])]).filter((c) => c?.id && c.name).map((c) => [String(c.id), { id: String(c.id), name: String(c.name), parentId: c.parent_id ? String(c.parent_id) : null }]));
+  return [...rows.values()];
+}
+
+/** The products of the store as the products page lists them. Same minutes-old list as above. */
+export async function listForEdit() {
+  try {
+    return (await rawList()).filter((p) => p?.id && p.name && Number(p.price) >= 0).map((p) => ({ id: String(p.id), name: String(p.name), sku: String(p.sku || ''), image: pictureOf(p), price: toMinorOrZero(p.price), sale: toMinorOrZero(p.sale_price) || null, hidden: p.hidden === true }));
+  } catch (err) {
+    logger.warn('Could not read the store products', { error: err.message });
+    throw serviceUnavailable('تعذر قراءة منتجات الموقع الآن، حاول بعد دقيقة', 'CATALOG_UNAVAILABLE');
+  }
 }
 
 /** The shoes to choose a replacement from. */
