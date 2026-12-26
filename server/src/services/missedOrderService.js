@@ -338,26 +338,27 @@ export async function exportMissedOrders(filters, viewer) {
   return { count: rows.length, csv: `\uFEFF${lines.join('\r\n')}\r\n` };
 }
 
-/** Apply one update to many rows at once (select several, mark them all). */
-export async function bulkUpdateMissed(admin, ids, body) {
+/** What the marks on a row change. */
+function marksOf(admin, body) {
   const set = {};
   if (body.contacted === true) Object.assign(set, { contactedAt: new Date(), contactedBy: admin._id });
   if (body.contacted === false) Object.assign(set, { contactedAt: null, contactedBy: null });
   if (body.dismissed === true) set.dismissedAt = new Date();
   if (body.dismissed === false) set.dismissedAt = null;
   if (body.isTest !== undefined) set.isTest = body.isTest;
+  return set;
+}
+
+/** Apply one update to many rows at once (select several, mark them all). */
+export async function bulkUpdateMissed(admin, ids, body) {
+  const set = marksOf(admin, body);
   const res = await MissedOrder.updateMany({ _id: { $in: ids } }, { $set: set });
   return { updated: res.modifiedCount };
 }
 
 export async function updateMissedOrder(admin, id, body, viewer = FULL_VIEWER) {
-  const set = {};
-  if (body.contacted === true) Object.assign(set, { contactedAt: new Date(), contactedBy: admin._id });
-  if (body.contacted === false) Object.assign(set, { contactedAt: null, contactedBy: null });
-  if (body.dismissed === true) set.dismissedAt = new Date();
-  if (body.dismissed === false) set.dismissedAt = null;
+  const set = marksOf(admin, body);
   if (body.note !== undefined) set.note = body.note;
-  if (body.isTest !== undefined) set.isTest = body.isTest;
   const updated = await MissedOrder.findByIdAndUpdate(id, { $set: set }, { returnDocument: 'after' }).lean();
   if (!updated) throw notFound('السجل غير موجود');
   return stripPhones(updated, viewer);

@@ -8,7 +8,8 @@ import { ProductImage } from '../models/index.js';
 import { badRequest, notFound, serviceUnavailable, unprocessable } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { IMAGES_UNAVAILABLE, blobConfigured, deleteImages, getImage, putImage } from './blobService.js';
-import { checkImage, usedBlobBytes } from './orderPhotoService.js';
+import { checkImage } from './orderPhotoService.js';
+import { usedBlobBytes } from './blobFiles.js';
 
 /**
  * Pictures of new products. EasyOrders has no upload in its API: a product only

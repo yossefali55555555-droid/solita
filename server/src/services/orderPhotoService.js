@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
-import { Readable } from 'node:stream';
 import mongoose from 'mongoose';
 import { MAX_MESSAGE_PHOTOS } from '../constants/complaints.js';
 import { MAX_REQUEST_PHOTOS } from '../constants/exchanges.js';
 import { BLOB_FREE_BYTES, MAX_IMAGE_BYTES } from '../constants/tickets.js';
-import { OrderPhoto, ProductImage, TicketImage } from '../models/index.js';
+import { OrderPhoto } from '../models/index.js';
 import { AppError, badRequest, notFound, serviceUnavailable, unprocessable } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { recordActivitySafely } from './activityService.js';
-import { IMAGES_UNAVAILABLE, blobConfigured, deleteImages, getImage, putImage } from './blobService.js';
+import { sendImage, usedBlobBytes } from './blobFiles.js';
+import { IMAGES_UNAVAILABLE, blobConfigured, deleteImages, putImage } from './blobService.js';
 import { bumpCounter } from './counterService.js';
 import { sniffImage } from './ticketImageService.js';
 
@@ -36,13 +36,6 @@ const CUSTOMER_BYTES = BLOB_FREE_BYTES * 0.8;
 const SAFETY_BYTES = BLOB_FREE_BYTES * 0.97;
 
 const expired = (row, now = new Date()) => now - new Date(row.createdAt) > PHOTO_MAX_AGE_MS;
-
-/** Ticket pictures, defect photos and product pictures share the one free store. */
-export async function usedBlobBytes() {
-  const sum = (Model) => Model.aggregate([{ $group: { _id: null, bytes: { $sum: '$bytes' } } }]).then((r) => r[0]?.bytes || 0);
-  const sums = await Promise.all([sum(TicketImage), sum(OrderPhoto), sum(ProductImage)]);
-  return sums.reduce((a, b) => a + b, 0);
-}
 
 export function checkImage(buffer) {
   if (!buffer?.length) throw badRequest('لم تصل صورة', 'PHOTO_INVALID');
@@ -141,21 +134,7 @@ export async function streamOrderPhoto(photoId, res, { request = null, complaint
   const allowed = row && (request ? String(row.request) === String(request) : complaint ? String(row.complaint) === String(complaint) : row.review);
   if (!allowed) throw notFound('الصورة غير موجودة أو حُذفت');
   if (expired(row)) throw new AppError(410, 'IMAGE_EXPIRED', 'انتهت مدة الاحتفاظ بالصورة (90 يوم) وحُذفت');
-  const file = await getImage(row.pathname);
-  if (!file) throw notFound('الصورة غير موجودة أو حُذفت');
-  res.set({
-    'Content-Type': file.contentType || row.contentType,
-    'Cache-Control': 'private, max-age=300',
-    'X-Content-Type-Options': 'nosniff',
-    'Content-Disposition': 'inline',
-    'Cross-Origin-Resource-Policy': 'same-origin',
-  });
-  const body = Readable.fromWeb(file.stream);
-  body.on('error', (err) => {
-    logger.warn('Order photo stream failed', { error: err.message });
-    res.destroy();
-  });
-  body.pipe(res);
+  await sendImage(row, res);
 }
 
 async function removeWhere(filter) {
