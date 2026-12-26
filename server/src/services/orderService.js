@@ -37,7 +37,8 @@ export const EDIT_REQUESTS_OPEN = { 'editRequest.at': { $ne: null }, 'editReques
 
 // ---------------------------------------------------------------- queries
 
-export async function listOrders(filters, { skip, limit }, viewer = FULL_VIEWER) {
+/** The orders page's filters as one query. The Excel file uses it too, so it holds what the page shows. */
+export function ordersQuery(filters, viewer) {
   assertCanSearch(viewer, filters.q);
   const query = {};
   // Cleared orders are hidden from the dashboard list unless asked for.
@@ -76,7 +77,11 @@ export async function listOrders(filters, { skip, limit }, viewer = FULL_VIEWER)
     if (filters.from) query.createdAt.$gte = filters.from;
     if (filters.to) query.createdAt.$lte = filters.to;
   }
+  return query;
+}
 
+export async function listOrders(filters, { skip, limit }, viewer = FULL_VIEWER) {
+  const query = ordersQuery(filters, viewer);
   const [items, total] = await Promise.all([
     Order.find(query)
       .sort({ createdAt: -1, _id: -1 })

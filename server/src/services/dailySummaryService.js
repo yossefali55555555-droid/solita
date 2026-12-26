@@ -5,9 +5,9 @@ import { cairoHourOn } from '../utils/cairoTime.js';
 import { QUEUE_QUERIES } from './labelService.js';
 import { hasSection } from './permissionService.js';
 import { listStockChecks } from './stockCheckService.js';
-import { stockPage } from './stockService.js';
+import { listStock } from './catalogService.js';
 
-const sizesWith = async (test) => (await stockPage()).filter((p) => p.tracked).reduce((n, p) => n + p.sizes.filter((s) => test(s.left)).length, 0);
+const sizesWith = async (test) => (await listStock()).filter((p) => p.tracked).reduce((n, p) => n + p.sizes.filter((s) => test(s.left)).length, 0);
 const outAtLastLook = async () => (await AppSetting.findOne({ key: 'stock' }).select('outOfStock').lean())?.outOfStock?.length || 0;
 
 /** «ملخص اليوم»: counts only, never money or a customer. Each line belongs to the section that may see it. */

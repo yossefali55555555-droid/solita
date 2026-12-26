@@ -155,17 +155,6 @@ export async function listMoves({ filter = 'all' } = {}, { skip, limit }) {
   return { items: items.map((m) => ({ ...view(m), order: m.order ? { _id: m.order._id, number: orderLabelNumber(m.order) } : null })), total, waiting };
 }
 
-const JUST_NOW_MS = 10 * 60_000;
-/** The stock page. EasyOrders keeps an old copy of its list for some minutes, so what we wrote just now is put on top. */
-export async function stockPage() {
-  const [products, recent] = await Promise.all([
-    listStock(),
-    StockMove.find({ status: 'done', byHand: false, after: { $ne: null }, doneAt: { $gte: new Date(Date.now() - JUST_NOW_MS) } }).sort({ doneAt: 1 }).select('productId variantId after').lean(),
-  ]);
-  const now = new Map(recent.map((m) => [`${m.productId}|${m.variantId}`, m.after]));
-  return products.map((p) => ({ ...p, sizes: p.sizes.map((s) => ({ ...s, left: now.get(`${p.id}|${s.variantId}`) ?? s.left })) }));
-}
-
 // ---------------------------------------------------------------- exchanges
 
 const taskKey = (taskId) => `exchange:${taskId}`;

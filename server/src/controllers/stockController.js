@@ -1,16 +1,16 @@
-import { liveProduct } from '../services/catalogService.js';
+import { listStock, liveProduct } from '../services/catalogService.js';
 import { listForProductsPage, productForEdit, saveProduct } from '../services/productService.js';
 import { makeProduct, newProductOptions } from '../services/productCreateService.js';
 import { streamProductImage, uploadProductImage } from '../services/productImageService.js';
 import { listStockChecks, saveStockCheck } from '../services/stockCheckService.js';
-import { adjustStock, listMoves, settleMove, stockPage } from '../services/stockService.js';
+import { adjustStock, listMoves, settleMove } from '../services/stockService.js';
 import { notFound } from '../utils/errors.js';
 import { paginated, paginationParams } from '../utils/pagination.js';
 
 // Phase 5: the stock and the products of the store.
 
 export async function list(_req, res) {
-  res.json({ items: await stockPage() });
+  res.json({ items: await listStock() });
 }
 export async function one(req, res) {
   const product = await liveProduct(req.params.id);

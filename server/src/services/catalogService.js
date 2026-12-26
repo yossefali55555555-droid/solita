@@ -76,11 +76,16 @@ export function demoProducts() {
   return [row(0, 'حذاء جلد كلاسيك (تجريبي)', 1250, [44]), row(1, 'صندل صيفي (تجريبي)', 650), row(2, 'سنيكرز رياضي (تجريبي)', 980), { ...row(3, 'فوم تنظيف (تجريبي)', 200), sku: 'ADDON-DEMO', quantity: 5 - (demoTaken.get('demo-product-3') || 0), variants: [] }].map((p) => demoSaved.get(p.id)?.() || p).concat([...demoSaved].filter(([id]) => !id.startsWith('demo-product-')).map(([, p]) => p()));
 }
 
-async function fetchAll() {
+/**
+ * EasyOrders answers this list from its own copy, some minutes old, and keeps one
+ * copy per address (measured 2026-12-26, header X-Easy). With `now` the address
+ * is new, so the numbers are read again: still one request.
+ */
+async function fetchAll({ now = false } = {}) {
   const origin = getConfig().storefrontOrigins[0];
   const out = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const url = `${URL_BASE}?limit=100&page=${page}&sort=position,desc&fields=${FIELDS}&join=${JOIN}`;
+    const url = `${URL_BASE}?limit=100&page=${page}&sort=position,desc&fields=${FIELDS}&join=${JOIN}${now ? `&_=${Date.now()}` : ''}`;
     const res = await fetch(url, { headers: { Accept: 'application/json', Origin: origin, Referer: `${origin}/` }, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
@@ -91,13 +96,13 @@ async function fetchAll() {
   return out;
 }
 
-const rawList = () => (source ? source() : getConfig().mockMode ? demoProducts().filter((p) => !p.hidden) : fetchAll());
+const rawList = (options) => (source ? source() : getConfig().mockMode ? demoProducts().filter((p) => !p.hidden) : fetchAll(options));
 
-/** Every product with the units left of each size. EasyOrders caches this list for some minutes: right for looking, never for writing. */
+/** Every product with the units left of each size, read now. For looking: a write reads its own product again first. */
 export async function listStock() {
   let raw;
   try {
-    raw = await rawList();
+    raw = await rawList({ now: true });
   } catch (err) {
     logger.warn('Could not read the store stock', { error: err.message });
     throw serviceUnavailable('تعذر قراءة المخزون من الموقع الآن، حاول بعد دقيقة', 'CATALOG_UNAVAILABLE');
