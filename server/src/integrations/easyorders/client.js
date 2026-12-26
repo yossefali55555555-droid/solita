@@ -200,12 +200,13 @@ export async function getProduct(productId) {
   return product;
 }
 
-/** Products the store does not show (permission products:read). The store's public list leaves them out. */
+/** Products the store does not show (permission products:read). The store's public list leaves them out.
+ * Measured 2026-12-26: the filter works, but every row of a list says `hidden: false`, so the filter is what counts. */
 export async function listHiddenProducts() {
   const { data } = await request('GET', '/api/v1/external-apps/products?limit=100&page=1&filter=hidden||eq||true&join=Variations.Props,Variants.VariationProps');
   const rows = Array.isArray(data) ? data : data?.data;
   if (!Array.isArray(rows)) throw new EasyOrdersError('invalid_response', 'EasyOrders returned a product list we cannot read');
-  return rows.filter((p) => p?.id && p.hidden === true);
+  return rows.filter((p) => p?.id).map((p) => ({ ...p, hidden: true }));
 }
 
 /** A product by the last part of its link, or null. */

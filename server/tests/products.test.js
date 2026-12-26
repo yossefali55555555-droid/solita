@@ -38,7 +38,7 @@ beforeEach(() => {
       return { status: 201, body: { id: 'p-new' } };
     }
     const id = call.url.match(/\/products\/([^/?]+)$/)?.[1];
-    if (call.method === 'GET') return !id ? { body: { data: Object.values(store) } } : store[id] ? { body: store[id] } : { status: 400, body: { message: 'record not found' } };
+    if (call.method === 'GET') return !id ? { body: { data: Object.values(store).filter((p) => p.hidden).map((p) => ({ ...p, hidden: false })) } } : store[id] ? { body: store[id] } : { status: 400, body: { message: 'record not found' } };
     const answer = onSave?.(call);
     if (answer) return answer;
     store[id] = { ...call.body, variants: call.body.variants.map((v, i) => ({ id: `new-${i}`, ...v })) };

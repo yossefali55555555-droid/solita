@@ -74,7 +74,7 @@ function products(method, path, data, query) {
   const list = demoProducts().map(whole);
   if (method === 'GET' && !rest[0]) {
     const slug = /^slug\|\|eq\|\|(.+)$/.exec(query.get('filter'))?.[1];
-    return reply(200, { data: list.filter((p) => (slug ? p.slug === slug : p.hidden)) });
+    return reply(200, { data: list.filter((p) => (slug ? p.slug === slug : p.hidden)).map((p) => ({ ...p, hidden: false })) }); // a list always says false (measured)
   }
   if (method === 'POST') return makeProduct(list, data);
   if (method === 'GET') {
