@@ -144,16 +144,20 @@ export async function markAlertsRead() {
  * again if the email fails.
  */
 export async function sendDailyDigest(now = new Date()) {
-  const pending = await SecurityAlert.find({ digestedAt: null, lastAt: { $lte: now } }).sort({ lastAt: 1 }).limit(200).lean();
+  let pending = await SecurityAlert.find({ digestedAt: null, lastAt: { $lte: now } }).sort({ lastAt: 1 }).limit(200).lean();
   const ticketLines = await ticketDigestLines(now).catch(() => []);
   if (!pending.length && !ticketLines.length) return { sent: false, reason: 'NOTHING_NEW', count: 0 };
   const to = await adminAlertEmail();
   if (!to) return { sent: false, reason: 'NO_VERIFIED_EMAIL', count: pending.length };
   // The ticket block goes out once a day, whatever the number of cron runs.
   const withTickets = ticketLines.length > 0 && (await claimTicketDigest(now));
-  if (!pending.length && !withTickets) return { sent: false, reason: 'NOTHING_NEW', count: 0 };
   const ids = pending.map((a) => a._id);
-  if (ids.length) await SecurityAlert.updateMany({ _id: { $in: ids }, digestedAt: null }, { $set: { digestedAt: now } });
+  if (ids.length) {
+    await SecurityAlert.updateMany({ _id: { $in: ids }, digestedAt: null }, { $set: { digestedAt: now } });
+    // Only what this run took: another run at the same moment has the rest.
+    pending = await SecurityAlert.find({ _id: { $in: ids }, digestedAt: now }).sort({ lastAt: 1 }).lean();
+  }
+  if (!pending.length && !withTickets) return { sent: false, reason: 'NOTHING_NEW', count: 0 };
   const sections = [];
   if (pending.length) {
     const lines = pending.map((a) => {

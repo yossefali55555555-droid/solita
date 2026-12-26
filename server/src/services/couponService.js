@@ -260,15 +260,25 @@ export async function assignManually(id, { phone, name }, user = null, viewer = 
   const row = await CouponAssignment.findById(id);
   if (!row) throw notFound('الكود غير موجود');
   if (row.phoneNormalized) throw unprocessable('هذا الكود مخصص لعميل بالفعل');
-  if (await CouponAssignment.exists({ phoneNormalized: p })) {
-    // Without the phone grant the message must not confirm that the number is a known customer.
-    throw unprocessable(viewer.phone ? 'هذا العميل لديه كود بالفعل' : 'تعذّر تخصيص الكود لهذا الرقم');
-  }
+  // Without the phone grant the message must not confirm that the number is a known customer.
+  const hasCode = () => unprocessable(viewer.phone ? 'هذا العميل لديه كود بالفعل' : 'تعذّر تخصيص الكود لهذا الرقم');
+  if (await CouponAssignment.exists({ phoneNormalized: p })) throw hasCode();
   const assignedAt = new Date();
-  remember(row, 'assign', user);
-  Object.assign(row, { phoneNormalized: p, customerName: name || '', assignedAt, expiresAt: expiryFrom(assignedAt), assignedVia: 'manual' });
-  await row.save();
-  return row.toObject();
+  try {
+    // Only while it is still free: a delivery may have just given it to another customer.
+    const given = await CouponAssignment.findOneAndUpdate(
+      { _id: id, phoneNormalized: null },
+      {
+        $set: { phoneNormalized: p, customerName: name || '', assignedAt, expiresAt: expiryFrom(assignedAt), assignedVia: 'manual' },
+        $push: { history: { $each: [{ at: assignedAt, by: user?._id || null, action: 'assign', before: snapshot(row) }], $slice: -HISTORY_LIMIT } },
+      },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!given) throw unprocessable('هذا الكود مخصص لعميل بالفعل');
+    return given;
+  } catch (err) {
+    throw isDuplicateKeyError(err) ? hasCode() : err;
+  }
 }
 
 export async function releaseCoupon(id, user = null) {

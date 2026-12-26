@@ -16,7 +16,9 @@ export async function runComplaintUpkeep(now = new Date()) {
     .limit(BATCH)
     .lean();
   for (const c of late.filter((x) => isLate(x, now))) {
-    const claimed = await Complaint.updateOne({ _id: c._id, lateAlertedAt: null }, { $set: { lateAlertedAt: now } });
+    // Still as it was read: someone may have answered a moment ago.
+    const same = { status: c.status, replyDue: c.replyDue ?? null, solveDue: c.solveDue ?? null };
+    const claimed = await Complaint.updateOne({ _id: c._id, lateAlertedAt: null, ...same }, { $set: { lateAlertedAt: now } });
     const why = c.replyDue && c.replyDue < now ? 'العميل ينتظر ردًا منذ أكثر من 24 ساعة' : 'لم تُحل خلال 3 أيام عمل';
     if (claimed.modifiedCount) await raiseAlert({ type: 'complaint_late', key: `complaint_late:${c._id}`, message: `الشكوى رقم ${c.number} متأخرة: ${why}.` });
   }

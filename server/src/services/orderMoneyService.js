@@ -143,11 +143,15 @@ export async function resolveRefund(admin, orderId, { note }) {
   const order = await Order.findById(orderId).select('refundDue easyOrdersShortId easyOrdersId').lean();
   if (!order) throw notFound('الطلب غير موجود');
   if (!order.refundDue?.at) throw unprocessable('لا يوجد مبلغ مطلوب رده لهذا الطلب', 'NO_REFUND_DUE');
+  const open = { _id: orderId, 'refundDue.at': { $ne: null }, 'refundDue.resolvedAt': null };
   const res = await Order.updateOne(
-    { _id: orderId, 'refundDue.at': { $ne: null }, 'refundDue.resolvedAt': null },
+    { ...open, 'refundDue.amount': order.refundDue.amount, 'refundDue.reason': order.refundDue.reason },
     { $set: { 'refundDue.resolvedAt': new Date(), 'refundDue.resolvedBy': admin._id, 'refundDue.note': note }, ...(order.refundDue.reason === 'edited_paid' ? { $inc: { prepaidAmount: -order.refundDue.amount } } : {}) },
   );
-  if (!res.modifiedCount) throw conflict('سُجّل الرد على هذا الطلب بالفعل', 'ALREADY_RESOLVED');
+  if (!res.modifiedCount) {
+    if (await Order.exists(open)) throw conflict('تغيّر المبلغ المطلوب رده. حدّث الصفحة وراجعه', 'REFUND_CHANGED');
+    throw conflict('سُجّل الرد على هذا الطلب بالفعل', 'ALREADY_RESOLVED');
+  }
   await closeMatter({ key: `refund_due:${order._id}` });
   await recordEvent({ order: order._id, type: 'refund_done', actor: userActor(admin), reason: note, metadata: { amount: order.refundDue.amount } });
   return { order: await Order.findById(orderId).lean() };

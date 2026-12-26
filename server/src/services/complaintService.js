@@ -82,6 +82,7 @@ export function markReplied(c, user, now) {
   c.firstReplyAt ||= now;
   c.replyDue = null;
   c.lateAlertedAt = null;
+  c.markModified('lateAlertedAt'); // written even when it was empty as we read it: an alert may have just gone out
   if (!c.assignee) c.assignee = user._id;
   if (c.kind === 'complaint' && c.status === 'received') c.status = 'reviewing';
 }
