@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Badge, Button, Card, DefinitionList, Field, Modal, PageHeader } from '../../components/ui.jsx';
+import { Badge, Button, Card, DefinitionList, Field, PageHeader } from '../../components/ui.jsx';
 import { ErrorState, LoadingState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
@@ -8,6 +8,7 @@ import { ExchangeKindBadge, PairLines, RequestStatusBadge } from '../../features
 import { PlanBox } from '../../features/exchanges/NewExchangeModal.jsx';
 import { FEE_REASONS, KIND_LABELS, moneySentence, REASON_LABELS } from '../../features/exchanges/exchangeUi.js';
 import { requestContext } from '../../features/exchanges/exchangeMessages.js';
+import { ReasonModal } from '../../features/exchanges/ReasonModal.jsx';
 import { MessagesCard } from '../../features/exchanges/MessagesCard.jsx';
 import { refreshNavCounts } from '../../features/nav/sections.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
@@ -31,27 +32,6 @@ function Photos({ request }) {
         })}
       </div>
     </Card>
-  );
-}
-
-function RejectModal({ busy, onClose, onConfirm }) {
-  const [reason, setReason] = useState('');
-  return (
-    <Modal
-      open
-      title="رفض طلب العميل"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>رجوع</Button>
-          <Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={() => onConfirm(reason.trim())}>ارفض الطلب</Button>
-        </>
-      }
-    >
-      <Field label="السبب" required hint="العميل هيقراه في الإيميل وفي صفحة طلبه، فاكتبه بالفصحى">
-        {(id) => <textarea id={id} className="input" rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />}
-      </Field>
-    </Modal>
   );
 }
 
@@ -132,7 +112,7 @@ function AnswerCard({ request, onAnswered }) {
         <Button variant="success" loading={approving} disabled={!plan || sending} onClick={approve}>وافق وسجّل {KIND_LABELS[request.kind]}</Button>
         <Button variant="danger" disabled={approving} onClick={() => setRejecting(true)}>ارفض</Button>
       </div>
-      {rejecting && <RejectModal busy={sending} onClose={() => setRejecting(false)} onConfirm={reject} />}
+      {rejecting && <ReasonModal title="رفض طلب العميل" label="السبب" hint="العميل هيقراه في الإيميل وفي صفحة طلبه، فاكتبه بالفصحى" rows={3} confirmLabel="ارفض الطلب" busy={sending} onClose={() => setRejecting(false)} onConfirm={reject} />}
     </Card>
   );
 }

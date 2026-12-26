@@ -4,11 +4,12 @@ import { Button, Card, ConfirmDialog, Field, Modal, PageHeader, Pagination, Stat
 import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
 import { ConfirmWordModal } from '../../components/ConfirmWordModal.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { MoneyInput } from '../../components/MoneyInput.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { EXPENSE_CATEGORY_LABELS, label } from '../../utils/labels.js';
-import { formatDate, formatDateTime, formatMoney, formatNumber, isValidMoneyInput, minorToInput, toAsciiDigits } from '../../utils/format.js';
+import { formatDate, formatDateTime, formatMoney, formatNumber, isValidMoneyInput, minorToInput } from '../../utils/format.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const dayString = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -33,20 +34,6 @@ function toQuery({ from, to }) {
     from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
     to: to ? new Date(`${to}T23:59:59.999`).toISOString() : undefined,
   };
-}
-
-function MoneyInput({ id, value, onChange }) {
-  return (
-    <input
-      id={id}
-      className="input"
-      dir="ltr"
-      inputMode="decimal"
-      placeholder="0.00"
-      value={value}
-      onChange={(e) => onChange(toAsciiDigits(e.target.value).replace(/[^\d.]/g, ''))}
-    />
-  );
 }
 
 const EMPTY_FORM = () => ({ date: dayString(new Date()), amount: '', category: '', description: '', invoiceNumber: '', vendor: '' });

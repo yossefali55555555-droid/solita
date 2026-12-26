@@ -1,5 +1,4 @@
 import {
-  CHANNELS,
   CUSTOMER_FIELDS,
   EDITABLE_DELIVERY,
   EDIT_FIELDS,
@@ -20,7 +19,7 @@ import { queueEditEmail } from './customerEmailService.js';
 import { attachCustomerHistory } from './customerRiskService.js';
 import { labelSignature, orderLabelNumber } from './labelService.js';
 import { closeMatter, tell } from './notificationService.js';
-import { hasDangerous, hasField, isAdmin } from './permissionService.js';
+import { hasDangerous, isAdmin } from './permissionService.js';
 import { feeFor } from './shippingFeeService.js';
 import { refreshCodExpectation } from './sourceOrderService.js';
 import { enqueueStatusSync, processOperation } from './syncService.js';
@@ -477,6 +476,3 @@ export async function customerCheck(phone) {
   const { blacklisted, level, previous, delivered, refused } = probe.customerHistory;
   return { blacklisted, level, previous, delivered, refused, open: open.map((o) => ({ id: o._id, number: orderLabelNumber(o), total: o.totalAmount, at: o.createdAt })) };
 }
-
-export const channelLabel = (c) => CHANNELS[c] || '';
-export const seesContact = (user) => hasField(user, 'customerPhone');

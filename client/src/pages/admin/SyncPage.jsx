@@ -2,9 +2,10 @@ import { PageTabs } from '../../components/PageTabs.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, PageHeader, Pagination } from '../../components/ui.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
 import { SyncOperationBadge } from '../../components/StatusBadges.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { listState } from '../../components/listState.jsx';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { usePermissions } from '../../features/auth/permissions.js';
@@ -114,13 +115,7 @@ export function SyncPage() {
         tabs={[
           { key: 'status', label: 'تحديثات الحالة', content: <>
       <Card title="تحديثات الحالة المرسلة إلى EasyOrders" padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا توجد أخطاء مزامنة" description="كل التحديثات المرسلة تم تأكيدها من EasyOrders." />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا توجد أخطاء مزامنة" description="كل التحديثات المرسلة تم تأكيدها من EasyOrders." /> }) ?? (
           <div className="table-wrap">
             <table className="table">
               <thead>

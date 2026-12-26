@@ -98,16 +98,10 @@ function isCancelled(order) {
   return order.deliveryStatus === 'cancelled' || order.sourceStatus === 'canceled';
 }
 
-/** Data the client needs to draw one label per parcel. */
-export function labelOf(order) {
+/** Whom the parcel goes to, as the label prints it (orders and exchanges). */
+export function recipientOf(order) {
   const c = order.customer || {};
-  const total = order.labels?.total || order.parcels?.length || 0;
-  const amount = labelAmount(order);
   return {
-    orderId: order._id,
-    number: orderLabelNumber(order),
-    total,
-    parcels: (order.parcels || []).map((p) => ({ n: p.n, code: parcelCode(order, p.n, total), content: p.content })),
     customer: c.name || '',
     phone: c.phone || '',
     altPhone: c.alternativePhone && c.alternativePhone !== c.phone ? c.alternativePhone : '',
@@ -115,6 +109,19 @@ export function labelOf(order) {
     area: c.area || '',
     address: c.address || '',
     note: c.notes || '',
+  };
+}
+
+/** Data the client needs to draw one label per parcel. */
+export function labelOf(order) {
+  const total = order.labels?.total || order.parcels?.length || 0;
+  const amount = labelAmount(order);
+  return {
+    orderId: order._id,
+    number: orderLabelNumber(order),
+    total,
+    parcels: (order.parcels || []).map((p) => ({ n: p.n, code: parcelCode(order, p.n, total), content: p.content })),
+    ...recipientOf(order),
     amount,
     prepaid: amount === 0,
     printedAt: order.labels?.printedAt || null,

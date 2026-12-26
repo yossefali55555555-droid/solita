@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, PageHeader } from '../../components/ui.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { listState } from '../../components/listState.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDate, formatDateTime, formatNumber, orderNumber } from '../../utils/format.js';
@@ -169,13 +170,7 @@ export function CouponsPage() {
         tabs={[
           { key: 'codes', label: 'الأكواد', content: <>
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا توجد أكواد بعد" description="استورد الكوبونات من EasyOrders من الأعلى." />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا توجد أكواد بعد" description="استورد الكوبونات من EasyOrders من الأعلى." /> }) ?? (
           <div className="table-wrap">
             <table className="table">
               <thead>

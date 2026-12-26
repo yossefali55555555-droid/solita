@@ -1,6 +1,8 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Card, PageHeader, Pagination } from '../../components/ui.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState, ErrorState } from '../../components/States.jsx';
+import { StatusTabs } from '../../components/StatusTabs.jsx';
+import { listState } from '../../components/listState.jsx';
 import {
   DeliveryStatusBadge,
   DemoBadge,
@@ -67,29 +69,10 @@ export function ReviewsPage() {
         title="طلبات التسليم بانتظار المراجعة"
         subtitle="لا تتحول حالة الطلب في EasyOrders إلى 'تم التسليم' إلا بعد موافقة المشرف"
       />
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={status === t.value}
-            className={`tab ${status === t.value ? 'tab--active' : ''}`}
-            onClick={() => setParams({ status: t.value })}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <StatusTabs tabs={TABS} value={status} onSelect={(next) => setParams({ status: next })} />
       {status === 'pending' && <ExchangeReports />}
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title={status === 'pending' ? 'لا توجد تقارير تسليم بانتظار المراجعة' : 'لا توجد سجلات'} />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title={status === 'pending' ? 'لا توجد تقارير تسليم بانتظار المراجعة' : 'لا توجد سجلات'} /> }) ?? (
           <div className="table-wrap">
             <table className="table">
               <thead>

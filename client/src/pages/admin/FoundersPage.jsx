@@ -2,8 +2,9 @@ import { Link } from 'react-router-dom';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { useState } from 'react';
 import { Badge, Button, Card, PageHeader } from '../../components/ui.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { listState } from '../../components/listState.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDate, formatNumber, orderNumber } from '../../utils/format.js';
@@ -117,13 +118,7 @@ export function FoundersPage() {
         </Card>
       ) : null}
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا يوجد مؤسسون بعد" description="يظهر أول مؤسس عند الموافقة على أول تسليم." />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا يوجد مؤسسون بعد" description="يظهر أول مؤسس عند الموافقة على أول تسليم." /> }) ?? (
           <div className="table-wrap">
             <table className="table">
               <thead>

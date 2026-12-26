@@ -1,11 +1,10 @@
 import crypto from 'node:crypto';
 import { Session, User } from '../models/index.js';
-import { ACCOUNT_STATUSES } from '../constants/statuses.js';
-import { AppError, badRequest, forbidden, notFound, unauthorized } from '../utils/errors.js';
+import { AppError, forbidden, unauthorized } from '../utils/errors.js';
 import { normalizePhone } from '../utils/phone.js';
 import { sha256 } from '../utils/sanitize.js';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './passwordService.js';
-import { recordEvent, SYSTEM_ACTOR, userActor } from './auditService.js';
+import { recordEvent, userActor } from './auditService.js';
 import { actorLabel, raiseAlert } from './alertService.js';
 import { recordActivitySafely } from './activityService.js';
 import { bumpCounter, clearCounter, readCounter } from './counterService.js';
@@ -180,35 +179,6 @@ export async function logout(token) {
 
 export async function revokeAllSessions(userId) {
   await Session.deleteMany({ user: userId });
-}
-
-/**
- * Disable / re-enable a moderator account. Disabling deletes all of its
- * sessions at once (resolveSession also refuses non-active accounts, so a
- * request racing the delete is rejected too). The administrator can never
- * be disabled from the API.
- */
-export async function setAccountStatus(actor, userId, status) {
-  if (!ACCOUNT_STATUSES.includes(status)) throw badRequest('حالة الحساب غير صالحة');
-  const user = await User.findById(userId);
-  if (!user) throw notFound('الحساب غير موجود');
-  if (user.role === 'admin') throw forbidden('لا يمكن إيقاف حساب الأدمن', 'ADMIN_PROTECTED');
-  if (user.role !== 'moderator') throw notFound('الحساب غير موجود');
-  const previous = user.status || 'active';
-  user.status = status;
-  user.isActive = status === 'active';
-  await user.save();
-  if (status !== 'active') await revokeAllSessions(user._id);
-  if (previous !== status) {
-    await recordEvent({
-      subjectUser: user._id,
-      type: status === 'disabled' ? 'account_disabled' : status === 'active' ? 'account_enabled' : 'account_invited',
-      actor: actor ? userActor(actor) : SYSTEM_ACTOR,
-      previous: { status: previous },
-      next: { status },
-    });
-  }
-  return user;
 }
 
 export async function changeOwnPassword(user, { currentPassword, newPassword }) {

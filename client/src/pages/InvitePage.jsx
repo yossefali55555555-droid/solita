@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { Button, Field, Logo } from '../components/ui.jsx';
+import { Button, Field } from '../components/ui.jsx';
+import { AuthCard } from '../components/AuthCard.jsx';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { homeFor } from '../features/auth/RequireRole.jsx';
 import { api, setCsrfToken } from '../services/api.js';
@@ -44,28 +45,22 @@ export function InvitePage() {
   };
 
   return (
-    <div className="auth-page">
-      <form className="auth-card" onSubmit={submit} noValidate>
-        <div className="auth-card__brand">
-          <Logo size={150} />
-        </div>
-        <h1 className="auth-card__title">تفعيل الحساب</h1>
-        {!token ? (
-          <p className="form-error" role="alert">لينك الدعوة غير صالح. اطلب من المشرف لينكًا جديدًا.</p>
-        ) : (
-          <>
-            <p className="auth-card__subtitle">اختر كلمة مرور لحسابك. اللينك يعمل مرة واحدة فقط.</p>
-            <Field label="كلمة المرور" hint="10 أحرف على الأقل، حروف وأرقام">
-              {(id) => <input id={id} className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
-            </Field>
-            <Field label="تأكيد كلمة المرور">
-              {(id) => <input id={id} className="input" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
-            </Field>
-            {error && <p className="form-error" role="alert">{error}</p>}
-            <Button type="submit" loading={pending} className="btn--block">تفعيل الحساب والدخول</Button>
-          </>
-        )}
-      </form>
-    </div>
+    <AuthCard title="تفعيل الحساب" onSubmit={submit}>
+      {!token ? (
+        <p className="form-error" role="alert">لينك الدعوة غير صالح. اطلب من المشرف لينكًا جديدًا.</p>
+      ) : (
+        <>
+          <p className="auth-card__subtitle">اختر كلمة مرور لحسابك. اللينك يعمل مرة واحدة فقط.</p>
+          <Field label="كلمة المرور" hint="10 أحرف على الأقل، حروف وأرقام">
+            {(id) => <input id={id} className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
+          </Field>
+          <Field label="تأكيد كلمة المرور">
+            {(id) => <input id={id} className="input" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
+          </Field>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <Button type="submit" loading={pending} className="btn--block">تفعيل الحساب والدخول</Button>
+        </>
+      )}
+    </AuthCard>
   );
 }

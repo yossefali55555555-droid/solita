@@ -4,7 +4,7 @@ import { badRequest, conflict, forbidden, isDuplicateKeyError, notFound, unproce
 import { recordEvent, SYSTEM_ACTOR, userActor } from './auditService.js';
 import { recordVisit } from './courierLedgerService.js';
 import { exchangeOptions, loadOrderForExchange, planExchange } from './exchangePlanService.js';
-import { MAX_PRINT_BATCH, orderLabelNumber } from './labelService.js';
+import { MAX_PRINT_BATCH, orderLabelNumber, recipientOf } from './labelService.js';
 import { closeMatter, notify } from './notificationService.js';
 import { askForScore, assertNothingToRate, visitTip } from './customerScoreService.js';
 import { REFUNDS_OPEN, sendRefundAlert } from './orderMoneyService.js';
@@ -204,7 +204,6 @@ const PRINTABLE = ['open', 'out', 'failed'];
 export const EXCHANGE_PRINT_PENDING = { status: { $in: ['open', 'failed'] }, 'labels.printedAt': null, ...NOT_TEST_X };
 
 function exchangeLabel(x, order) {
-  const c = order.customer || {};
   const pairs = new Map(x.pairs.map((p) => [p.n, p]));
   const first = x.parcels.find((p) => p.type === 'E');
   return {
@@ -213,13 +212,7 @@ function exchangeLabel(x, order) {
     kind: x.kind,
     number: orderLabelNumber(order),
     total: x.parcels.length,
-    customer: c.name || '',
-    phone: c.phone || '',
-    altPhone: c.alternativePhone && c.alternativePhone !== c.phone ? c.alternativePhone : '',
-    city: c.government || '',
-    area: c.area || '',
-    address: c.address || '',
-    note: c.notes || '',
+    ...recipientOf(order),
     printedAt: x.labels?.printedAt || null,
     parcels: x.parcels.map((p) => ({
       type: p.type,

@@ -26,7 +26,3 @@ export function normalizePhone(value) {
 }
 
 export const EGYPT_MOBILE_REGEX = /^01[0125]\d{8}$/;
-
-export function isValidEgyptianMobile(value) {
-  return EGYPT_MOBILE_REGEX.test(normalizePhone(value));
-}

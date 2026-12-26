@@ -4,7 +4,8 @@ import { Badge, Button, Card, PageHeader, Pagination } from '../../components/ui
 import { usePermissions } from '../../features/auth/permissions.js';
 import { MetaExportModal } from '../../features/customers/MetaExportModal.jsx';
 import { BlacklistCard } from '../../features/customers/BlacklistCard.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
+import { listState } from '../../components/listState.jsx';
 import { useAsync, useDebouncedValue } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDate, formatMoney, formatNumber } from '../../utils/format.js';
@@ -73,13 +74,7 @@ export function CustomersPage() {
         {rated === 'no' && <p className="muted small">«ما قيّمش» = استلم طلب واحد على الأقل ولسه ما قيّمش. اللي ما استلمش حاجة مش بيتحسب.</p>}
       </Card>
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا يوجد عملاء مطابقون" />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا يوجد عملاء مطابقون" /> }) ?? (
           <div className="table-wrap">
             <table className="table">
               <thead>

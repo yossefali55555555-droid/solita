@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, PageHeader, Pagination } from '../../components/ui.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { listState } from '../../components/listState.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDateTime, formatMoney, formatNumber, orderNumber } from '../../utils/format.js';
@@ -123,13 +124,7 @@ export function AbandonedCartsPage() {
         </div>
       </Card>
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا توجد سلات مطابقة" description="ستظهر السلات هنا بعد ربط الموقع بالنظام." />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا توجد سلات مطابقة" description="ستظهر السلات هنا بعد ربط الموقع بالنظام." /> }) ?? (
           <div className="table-wrap">
             <table className="table">
               <thead>

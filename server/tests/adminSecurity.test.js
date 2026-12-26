@@ -40,9 +40,10 @@ async function enableMfa(admin) {
   const api = await loginAs(admin);
   const setup = await api.post('/api/auth/security/2fa/setup');
   expect(setup.status).toBe(200);
-  const confirm = await api.post('/api/auth/security/2fa/confirm', { code: codeNow(setup.body.secret) });
+  const code = codeNow(setup.body.secret);
+  const confirm = await api.post('/api/auth/security/2fa/confirm', { code });
   expect(confirm.status).toBe(200);
-  return { api, secret: setup.body.secret, codes: confirm.body.recoveryCodes };
+  return { api, code, secret: setup.body.secret, codes: confirm.body.recoveryCodes };
 }
 
 /** Stage one only: returns the client holding the pre-auth cookie. */
@@ -114,7 +115,7 @@ describe('admin 2FA', () => {
 
   it('setup → confirm → every sign-in needs a code; replayed codes are refused', async () => {
     const admin = await adminUser();
-    const { secret, codes } = await enableMfa(admin);
+    const { secret, code, codes } = await enableMfa(admin);
     expect(codes).toHaveLength(10);
     expect(new Set(codes).size).toBe(10);
     const sec = await AccountSecurity.findOne({ user: admin._id }).lean();
@@ -124,8 +125,8 @@ describe('admin 2FA', () => {
     const { api, res } = await startLogin(admin);
     expect(res.body).toEqual({ mfaRequired: true, expiresAt: expect.any(String) });
     expect((await api.get('/api/auth/me')).status).toBe(401);
-    // The confirmation used the current step: the same code is refused.
-    const replay = await api.post('/api/auth/2fa/verify', { code: codeNow(secret) });
+    // The confirmation used this code: it is refused, also when the clock has moved to the next one meanwhile.
+    const replay = await api.post('/api/auth/2fa/verify', { code });
     expect(replay.body.error.code).toBe('MFA_CODE_REUSED');
     const ok = await api.post('/api/auth/2fa/verify', { code: codeNow(secret, 1) });
     expect(ok.status).toBe(200);

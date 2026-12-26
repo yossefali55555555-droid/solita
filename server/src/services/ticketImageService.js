@@ -1,12 +1,12 @@
 import crypto from 'node:crypto';
-import { Readable } from 'node:stream';
 import mongoose from 'mongoose';
 import { BLOB_FREE_BYTES, IMAGE_MAX_AGE_MS, MAX_IMAGES_PER_MESSAGE, MAX_IMAGE_BYTES, ORPHAN_IMAGE_MS } from '../constants/tickets.js';
-import { OrderPhoto, ProductImage, Ticket, TicketImage } from '../models/index.js';
+import { Ticket, TicketImage } from '../models/index.js';
 import { AppError, badRequest, conflict, forbidden, notFound, serviceUnavailable, unprocessable } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { recordActivitySafely } from './activityService.js';
-import { IMAGES_UNAVAILABLE, blobConfigured, deleteImages, getImage, putImage } from './blobService.js';
+import { sendImage, usedBlobBytes } from './blobFiles.js';
+import { IMAGES_UNAVAILABLE, blobConfigured, deleteImages, putImage } from './blobService.js';
 import { actionsFor, loadTicketFor } from './ticketAccess.js';
 
 /**
@@ -59,7 +59,7 @@ export async function uploadImage(actor, ticketId, buffer) {
     TicketImage.countDocuments({ ticket: ticket._id, uploader: actor._id, message: null }),
     TicketImage.countDocuments({ uploader: actor._id, message: null }),
     TicketImage.countDocuments({ ticket: ticket._id }),
-    usedBytes(),
+    usedBlobBytes(),
   ]);
   if (pending >= MAX_PENDING_PER_USER || pendingAll >= MAX_PENDING_TOTAL) throw unprocessable('أرسل الرسالة الحالية أولًا قبل رفع المزيد من الصور');
   if (total >= MAX_IMAGES_PER_TICKET) throw unprocessable('وصلت التذكرة إلى الحد الأقصى من الصور');
@@ -100,22 +100,7 @@ export async function streamImage(actor, ticketId, imageId, res) {
   if (!row || !row.message) throw notFound('الصورة غير موجودة أو حُذفت');
   // 30 days at most, whether or not the sweep has run yet.
   if (expired(row)) throw new AppError(410, 'IMAGE_EXPIRED', 'انتهت مدة الاحتفاظ بالصورة وحُذفت');
-  const file = await getImage(row.pathname);
-  if (!file) throw notFound('الصورة غير موجودة أو حُذفت');
-  res.set({
-    'Content-Type': file.contentType || row.contentType,
-    'Cache-Control': 'private, max-age=300',
-    'X-Content-Type-Options': 'nosniff',
-    'Content-Disposition': 'inline',
-    'Cross-Origin-Resource-Policy': 'same-origin',
-  });
-  const body = Readable.fromWeb(file.stream);
-  // A broken download must end this one request, never crash the function.
-  body.on('error', (err) => {
-    logger.warn('Ticket picture stream failed', { error: err.message });
-    res.destroy();
-  });
-  body.pipe(res);
+  await sendImage(row, res);
 }
 
 // ---------------------------------------------------------------- delete
@@ -161,13 +146,6 @@ export async function deleteImagesByHand(actor, ticketId) {
 }
 
 // ---------------------------------------------------------------- storage page (administrator)
-
-async function usedBytes() {
-  // Feature 2-2: defect photos (and, since phase 5, product pictures) share the same free store.
-  const sum = (Model) => Model.aggregate([{ $group: { _id: null, bytes: { $sum: '$bytes' } } }]).then((r) => r[0]?.bytes || 0);
-  const sums = await Promise.all([sum(TicketImage), sum(OrderPhoto), sum(ProductImage)]);
-  return sums.reduce((a, b) => a + b, 0);
-}
 
 export async function storageSummary(now = new Date()) {
   const cut = (days) => new Date(now - days * 24 * 60 * 60 * 1000);

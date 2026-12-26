@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Button, Card, PageHeader, Pagination } from '../../components/ui.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
+import { listState } from '../../components/listState.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { useAsync, useDebouncedValue } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
@@ -129,13 +130,7 @@ export function ActivityPage() {
         </label>
       </Card>
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا توجد نشاطات بهذه المواصفات" />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا توجد نشاطات بهذه المواصفات" /> }) ?? (
           <ul className="activity-list">
             {data.items.map((row) => <ActivityRow key={row.id} row={row} />)}
           </ul>

@@ -2,8 +2,8 @@ import { PageTabs } from '../../components/PageTabs.jsx';
 import { useState } from 'react';
 import { Button, Card, Field, PageHeader } from '../../components/ui.jsx';
 import { ErrorState, LoadingState } from '../../components/States.jsx';
-import { useToast } from '../../components/Toast.jsx';
-import { useAction, useAsync } from '../../hooks/useAsync.js';
+import { useAsync } from '../../hooks/useAsync.js';
+import { useSaveForm } from '../../hooks/useSaveForm.js';
 import { api } from '../../services/api.js';
 import { formatDateTime } from '../../utils/format.js';
 import { usePermissions } from '../../features/auth/permissions.js';
@@ -129,7 +129,6 @@ function Toggle({ checked, onChange, children }) {
 }
 
 export function SiteSettingsPage() {
-  const toast = useToast();
   const perms = usePermissions();
   const { data, error, loading, reload } = useAsync(() => api.get('/admin/site-settings'), []);
   // The draft belongs to the loaded data; a reload (after saving) starts a fresh draft.
@@ -137,19 +136,8 @@ export function SiteSettingsPage() {
   const form = data ? (draft.base === data ? draft.value : data.settings) : null;
   const setForm = (fn) =>
     setDraft((d) => ({ base: data, value: fn(d.base === data ? d.value : data.settings) }));
-  const [issues, setIssues] = useState([]);
 
-  const [save, saving] = useAction(async () => {
-    setIssues([]);
-    try {
-      await api.patch('/admin/site-settings', form);
-      toast.success('تم حفظ إعدادات الموقع. ستظهر على الموقع خلال دقيقة تقريبًا.');
-      reload({ silent: true });
-    } catch (err) {
-      setIssues(err.details || []);
-      toast.error(err.message);
-    }
-  });
+  const { save, saving, issues } = useSaveForm('/admin/site-settings', form, { success: 'تم حفظ إعدادات الموقع. ستظهر على الموقع خلال دقيقة تقريبًا.', reload });
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState error={error} onRetry={reload} />;

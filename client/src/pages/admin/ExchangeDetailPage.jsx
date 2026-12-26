@@ -12,30 +12,10 @@ import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
 import { exchangeContext } from '../../features/exchanges/exchangeMessages.js';
+import { ReasonModal } from '../../features/exchanges/ReasonModal.jsx';
 import { MessagesCard } from '../../features/exchanges/MessagesCard.jsx';
 import { ExchangeKindBadge, ExchangeStatusBadge, PairLines } from '../../features/exchanges/ExchangeBits.jsx';
 import { CONDITION_LABELS, courierMoney, differenceText, FAILURE_LABELS, KIND_LABELS, moneySentence, OUTCOME_LABELS, REASON_LABELS, shoeText } from '../../features/exchanges/exchangeUi.js';
-
-function ReasonModal({ title, label, confirmLabel, busy, onClose, onConfirm }) {
-  const [reason, setReason] = useState('');
-  return (
-    <Modal
-      open
-      title={title}
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>رجوع</Button>
-          <Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={() => onConfirm(reason.trim())}>{confirmLabel}</Button>
-        </>
-      }
-    >
-      <Field label={label} required>
-        {(id) => <textarea id={id} className="input" rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />}
-      </Field>
-    </Modal>
-  );
-}
 
 function AssignCard({ x, act, busy }) {
   const couriers = useAsync(() => api.get('/admin/couriers-brief'), []);
