@@ -85,6 +85,20 @@ async function onRoad(order) {
 }
 
 describe('a manual order', () => {
+  it('tells the administrator when a teammate writes one, and not about his own', async () => {
+    const who = await staff();
+    const res = await who.post('/api/admin/orders', newOrder());
+    expect(res.status).toBeLessThan(300);
+    const notices = await Notification.find({ type: 'manual_order' }).lean();
+    expect(notices).toHaveLength(1);
+    expect(String(notices[0].user)).toBe(String(admin._id));
+    expect(notices[0].push.title).toContain('طلب يدوي جديد');
+    expect(notices[0].push.silent).toBe(false);
+
+    await written({ confirmWarnings: true });
+    expect(await Notification.countDocuments({ type: 'manual_order' })).toBe(1);
+  });
+
   it('is created in EasyOrders, stored at once with its source, and pressing twice makes one', async () => {
     const body = newOrder({ customer: { ...newOrder().customer, notes: 'الدور التالت', alternativePhone: '01022223333' } });
     const first = await api.post('/api/admin/orders', body);

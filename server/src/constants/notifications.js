@@ -32,6 +32,7 @@ export const EVENTS = Object.freeze({
   // ---- always
   customer_cancelled: { always: true, text: (d) => [`العميل ألغى الطلب ${d.number}`, 'ألغاه من صفحة التتبع'] },
   risky_order: { always: true, text: (d) => [`طلب من عميل خطر: ${d.number}`, 'راجع سجل العميل قبل التأكيد'] },
+  manual_order: { always: true, text: (d) => [`طلب يدوي جديد رقم ${d.number}`, 'كتبه واحد من الفريق'] },
   big_order: { always: true, text: (d) => [`طلب كبير رقم ${d.number}`, 'قيمته وصلت الحد المحدد'] },
   edit_failed: { always: true, text: (d) => [d.number ? `تعديل الطلب ${d.number} لم يكتمل` : 'الطلب الجديد لم يُحفظ', 'افتحه وحاول مرة أخرى'] },
   sync_gap: { always: true, text: () => ['المزامنة التلقائية كانت متوقفة', 'راجع صفحة المزامنة وخدمة الـ cron'] },
