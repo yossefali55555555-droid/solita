@@ -29,6 +29,9 @@ export function formatDateTime(value) {
   return Number.isNaN(d.getTime()) ? '—' : dateTimeFormatter.format(d);
 }
 
+/** The hour alone: «2:41 م». */
+export const formatTime = (value) => new Date(value).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+
 export function formatDate(value) {
   if (!value) return '—';
   const d = new Date(value);

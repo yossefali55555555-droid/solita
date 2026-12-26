@@ -12,6 +12,7 @@ import { initDatabase } from '../db/initDatabase.js';
 import * as returns from '../services/returnService.js';
 import * as customers from '../services/customerService.js';
 import { exportForMeta } from '../services/metaExportService.js';
+import { exportOrders } from '../services/orderExportService.js';
 import { recordActivity } from '../services/activityService.js';
 import { actorLabel, raiseAlert } from '../services/alertService.js';
 import * as finance from '../services/financeService.js';
@@ -104,6 +105,37 @@ export async function courierEvents(req, res) {
 }
 
 // ---------- Orders ----------
+/** The orders page as an Excel file (phase 7). Needs the export grant (route), and the phone grant when customers are in it. */
+export async function exportOrdersFile(req, res) {
+  const { customers, ...filters } = req.valid.query;
+  if (customers && !req.viewer.phone) throw forbidden('بيانات العملاء غير متاحة لحسابك. صدّر الملف من غيرها.');
+  const { count, file } = await exportOrders(filters, { customers }, req.viewer);
+  await recordActivity({
+    actor: req.user,
+    action: 'export.orders',
+    severity: 'danger',
+    sentence: `تصدير الطلبات إلى إكسل (${count} طلب${customers ? '، ومعه بيانات العملاء' : ''})`,
+    targets: [{ type: 'other', label: 'الطلبات' }],
+    after: { rows: count, customers, filters: { ...filters, q: filters.q ? 'بحث' : undefined } }, // the search may be a phone
+    sessionId: req.authSession?._id || null,
+  });
+  if (req.user.role !== 'admin') {
+    await raiseAlert({
+      type: 'staff_export',
+      key: `staff_export:${req.user._id}:${Date.now()}`,
+      actor: req.user,
+      message: `${actorLabel(req.user)} صدّر الطلبات إلى إكسل (${count} طلب)${customers ? ' ومعه أرقام العملاء' : ' من غير بيانات العملاء'}.`,
+    });
+  }
+  res.set({
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': 'attachment; filename="solita-orders.xlsx"',
+    'Cache-Control': 'no-store',
+    'X-Row-Count': String(count),
+  });
+  res.send(file);
+}
+
 export async function listOrders(req, res) {
   const page = paginationParams(req.valid.query);
   const { items, total } = await orders.listOrders(req.valid.query, page, req.viewer);

@@ -6,6 +6,7 @@ import { Button, Card, Field, Modal, PageHeader } from '../../components/ui.jsx'
 import { usePermissions } from '../../features/auth/permissions.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
+import { formatTime } from '../../utils/format.js';
 
 const SHOWS = [
   ['all', 'الكل', () => true],
@@ -19,7 +20,7 @@ export function StockPage() {
   const canEdit = usePermissions().can('products', 'edit');
   const [params, setParams] = useSearchParams();
   const show = SHOWS.some(([k]) => k === params.get('show')) ? params.get('show') : 'all';
-  const { data, error, reload } = useAsync(() => api.get('/admin/stock'), []);
+  const { data, error, loading, reload } = useAsync(async () => ({ ...(await api.get('/admin/stock')), readAt: new Date() }), []);
   const [chosen, setChosen] = useState(null);
   if (error && !data) return <ErrorState error={error} onRetry={reload} />;
   if (!data) return <LoadingState />;
@@ -30,7 +31,8 @@ export function StockPage() {
   const untracked = data.items.filter((p) => !p.tracked);
   return (
     <>
-      <PageHeader title="المخزون" subtitle={`الأرقام من ايزي اوردرز، وممكن تتأخر كام دقيقة.${canEdit ? ' دوس على المقاس عشان تعدّله.' : ''}`} actions={<Link className="btn btn--secondary" to="/admin/stock-moves">حركة المخزون</Link>} />
+      <PageHeader title="المخزون" subtitle={`الأرقام من ايزي اوردرز، اتقرت ${formatTime(data.readAt)}.${canEdit ? ' دوس على المقاس عشان تعدّله.' : ''}`} actions={<><Button variant="secondary" loading={loading} onClick={() => reload()}>حدّث الأرقام</Button><Link className="btn btn--secondary" to="/admin/stock-moves">حركة المخزون</Link></>} />
+      {error && <div className="alert alert--danger" role="alert">{error.message} الأرقام اللي قدامك من آخر قراية.</div>}
       <div className="stock-filter" role="group" aria-label="عرض">
         {SHOWS.map(([key, label, test]) => (
           <button key={key} type="button" aria-pressed={show === key} onClick={() => setParams(key === 'all' ? {} : { show: key }, { replace: true })}>

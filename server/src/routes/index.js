@@ -121,6 +121,7 @@ export function buildRouter() {
   a.get('/order-tags', requirePermission('orders', 'view'), validate({ query: fu.listTagsQuery }), followCtl.listTags);
   a.post('/order-tags', requirePermission('orders', 'edit', { adminOnlyAction: true }), validate({ body: fu.createTagBody }), followCtl.createTag);
   a.patch('/order-tags/:id', requirePermission('orders', 'edit', { adminOnlyAction: true }), validate({ params: idParams, body: fu.updateTagBody }), followCtl.updateTag);
+  a.get('/orders/export', requirePermission('orders', 'view', { fields: ['export'] }), validate({ query: s.exportOrdersQuery }), admin.exportOrdersFile);
   a.get('/orders/followers', requirePermission('orders', 'view'), followCtl.listFollowers);
   a.get('/orders/follow-up/counts', requirePermission('orders', 'view'), followCtl.counts);
   a.patch('/orders/:id/tags', requirePermission('orders', 'edit'), validate({ params: idParams, body: fu.orderTagsBody }), colleague, followCtl.setTags);

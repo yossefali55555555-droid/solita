@@ -16,6 +16,7 @@ import { withParam } from '../../utils/params.js';
 import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButtons.jsx';
 import { ChannelBadge } from '../../features/orders/OrderEditBits.jsx';
 import { CHANNELS } from '../../features/orders/orderEdit.js';
+import { OrderExportModal } from '../../features/orders/OrderExportModal.jsx';
 import { TagChip } from '../../features/orders/TagChip.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { CustomerRiskBadge } from '../../features/orders/OrderInsights.jsx';
@@ -73,6 +74,7 @@ export function OrdersPage() {
   const perms = usePermissions();
   const canEdit = perms.can('orders', 'edit'); // view-only accounts get no selection or bulk actions
   const [clearOpen, setClearOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
 
   const refresh = () => {
@@ -179,6 +181,7 @@ export function OrdersPage() {
           <>
             {canEdit && perms.field('customerPhone') && <Link className="btn btn--primary" to="/admin/orders/new">طلب جديد</Link>}
             {perms.can('sync', 'edit') && <EasyOrdersSync onChange={() => reload({ silent: true })} />}
+            {perms.field('export') && <Button variant="secondary" disabled={!data} onClick={() => setExporting(true)}>تصدير إكسل</Button>}
             {perms.danger('clearOrders') && <Button variant="danger" onClick={() => setClearOpen(true)}>مسح الطلبات من اللوحة</Button>}
           </>
         }
@@ -194,6 +197,7 @@ export function OrdersPage() {
           </span>
         </div>
       )}
+      {exporting && <OrderExportModal query={query} total={data?.pagination?.total ?? 0} canSeeCustomers={perms.field('customerPhone')} onClose={() => setExporting(false)} />}
       <ConfirmWordModal
         open={clearOpen}
         title="مسح الطلبات من اللوحة"

@@ -85,6 +85,9 @@ export const listOrdersQuery = z.object({
   ...pageQuery,
 });
 
+/** The same filters; `customers=true` puts names, phones and addresses in the file. */
+export const exportOrdersQuery = listOrdersQuery.omit({ page: true, limit: true }).extend({ customers: z.enum(['true', 'false']).default('false').transform((v) => v === 'true') });
+
 export const assignmentBody = z.strictObject({
   courierId: objectId.nullable(),
   note: trimmed(500).optional(),

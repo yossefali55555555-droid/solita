@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppSetting, Exchange, Notification, Order, StaffActivity, StockMove } from '../src/models/index.js';
 import { setCatalogSource } from '../src/services/catalogService.js';
 import { summaryFor, summaryLine } from '../src/services/dailySummaryService.js';
@@ -227,4 +227,18 @@ it('an exchange line follows its own move', async () => {
   await runStockUpkeep();
   expect(store['v-2']).toBe(0);
   expect((await Exchange.findById(x.insertedId).lean()).stockTasks[0].doneAt).toBeTruthy();
+});
+
+it('the stock page asks EasyOrders for a new read each time, not for its saved copy', async () => {
+  setCatalogSource(null);
+  const net = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ data: [product()] }));
+  const api = await admin();
+  expect((await api.get('/api/admin/stock')).status).toBe(200);
+  await new Promise((r) => setTimeout(r, 5));
+  await api.get('/api/admin/stock');
+  const reads = net.mock.calls.map(([url]) => new URL(url).searchParams.get('_'));
+  net.mockRestore();
+  expect(reads).toHaveLength(2);
+  expect(reads[0]).toMatch(/^\d+$/);
+  expect(reads[1]).not.toBe(reads[0]);
 });
