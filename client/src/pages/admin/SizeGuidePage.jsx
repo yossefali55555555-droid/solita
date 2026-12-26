@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Button, Card, Field, PageHeader } from '../../components/ui.jsx';
 import { ErrorState, LoadingState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
-import { useAction, useAsync } from '../../hooks/useAsync.js';
+import { useAsync } from '../../hooks/useAsync.js';
+import { useSaveForm } from '../../hooks/useSaveForm.js';
 import { api } from '../../services/api.js';
 import { usePermissions } from '../../features/auth/permissions.js';
 
@@ -43,7 +44,6 @@ export function SizeGuidePage() {
   const { data, error, loading, reload } = useAsync(() => api.get('/admin/size-guide'), []);
   const [draft, setDraft] = useState({ base: null, value: null });
   const [newSize, setNewSize] = useState('');
-  const [issues, setIssues] = useState([]);
   const form = data ? (draft.base === data ? draft.value : data.guide) : null;
   const update = (fn) =>
     setDraft((d) => {
@@ -52,17 +52,7 @@ export function SizeGuidePage() {
       return { base: data, value: next };
     });
 
-  const [save, saving] = useAction(async () => {
-    setIssues([]);
-    try {
-      await api.patch('/admin/size-guide', form);
-      toast.success('تم الحفظ. التغيير يظهر على الموقع خلال دقيقة تقريبًا.');
-      reload({ silent: true });
-    } catch (err) {
-      setIssues(err.details || []);
-      toast.error(err.message);
-    }
-  });
+  const { save, saving, issues } = useSaveForm('/admin/size-guide', form, { success: 'تم الحفظ. التغيير يظهر على الموقع خلال دقيقة تقريبًا.', reload });
 
   if (loading && !data) return <LoadingState />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
