@@ -38,8 +38,6 @@ export const ACTIVITY_GROUPS = Object.freeze({
   other: 'أخرى',
 });
 
-export const ACTIVITY_TARGET_TYPES = Object.freeze(['order', 'customer', 'courier', 'user', 'coupon', 'expense', 'remittance', 'cart', 'missed', 'founder', 'template', 'setting', 'review', 'ticket', 'complaint', 'other']);
-
 export const DELIVERY_STATUS_AR = Object.freeze({
   new: 'جديد',
   assigned: 'مُسند',
@@ -52,5 +50,3 @@ export const DELIVERY_STATUS_AR = Object.freeze({
 });
 
 export const ACCOUNT_STATUS_AR = Object.freeze({ active: 'مفعّل', invited: 'مدعو', disabled: 'موقوف' });
-
-export const SECTION_LEVEL_AR = Object.freeze({ none: 'بدون', view: 'مشاهدة', edit: 'تعديل' });

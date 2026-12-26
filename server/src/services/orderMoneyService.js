@@ -171,14 +171,6 @@ export async function blacklistFromRefusal(order, courier) {
   }
 }
 
-/** Set of blacklisted phones among `phones`. */
-export async function blacklistedPhones(phones) {
-  const list = [...new Set(phones.filter(Boolean))];
-  if (!list.length) return new Set();
-  const rows = await BlacklistEntry.find({ active: true, phoneNormalized: { $in: list } }).select('phoneNormalized').lean();
-  return new Set(rows.map((r) => r.phoneNormalized));
-}
-
 /** The active entry for an order's phone (order page), without the phone itself. */
 export async function blacklistEntryForOrder(order) {
   const phone = order.customer?.phoneNormalized;

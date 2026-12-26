@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import mongoose from 'mongoose';
 import { Session, User } from '../src/models/index.js';
-import { setAccountStatus } from '../src/services/authService.js';
 import { requirePermission } from '../src/middleware/permissions.js';
 import { effectivePermissions } from '../src/services/permissionService.js';
-import { permissionsInput, staffRoleInput } from '../src/validators/permissions.js';
+import { normalizePermissions } from '../src/services/permissionEditor.js';
+import { setStatus } from '../src/services/staffService.js';
+import { createStaffBody, permissionsInput } from '../src/validators/staff.js';
 import { ONE_ADMIN_INDEX } from '../src/db/migrations/moderatorsPhase1.js';
 import { client, createUser, loginAs, PASSWORD } from './helpers.js';
 
@@ -41,7 +42,7 @@ describe('moderator accounts: sessions and status', () => {
     const laptop = await loginAs(moderator);
     expect(await Session.countDocuments({ user: moderator._id })).toBe(2);
 
-    await setAccountStatus(admin, moderator._id, 'disabled');
+    await setStatus(admin, moderator._id, 'disabled');
     expect(await Session.countDocuments({ user: moderator._id })).toBe(0);
     expect((await phone.get('/api/auth/me')).status).toBe(401);
     expect((await laptop.get('/api/auth/me')).status).toBe(401);
@@ -50,7 +51,7 @@ describe('moderator accounts: sessions and status', () => {
     expect(again.status).toBe(403);
     expect(again.body.error.code).toBe('ACCOUNT_INACTIVE');
 
-    await setAccountStatus(admin, moderator._id, 'active');
+    await setStatus(admin, moderator._id, 'active');
     expect((await loginAs(moderator).then((api) => api.get('/api/auth/me'))).status).toBe(200);
   });
 
@@ -71,10 +72,10 @@ describe('moderator accounts: sessions and status', () => {
 
   it('the administrator can never be disabled through the service', async () => {
     const admin = await createUser('admin');
-    await expect(setAccountStatus(admin, admin._id, 'disabled')).rejects.toMatchObject({ code: 'ADMIN_PROTECTED' });
+    await expect(setStatus(admin, admin._id, 'disabled')).rejects.toMatchObject({ code: 'ADMIN_PROTECTED' });
     const courier = await createUser('courier');
-    await expect(setAccountStatus(admin, courier._id, 'disabled')).rejects.toMatchObject({ status: 404 });
-    await expect(setAccountStatus(admin, courier._id, 'gone')).rejects.toMatchObject({ status: 400 });
+    await expect(setStatus(admin, courier._id, 'disabled')).rejects.toMatchObject({ status: 404 });
+    await expect(setStatus(admin, courier._id, 'gone')).rejects.toMatchObject({ status: 400 });
   });
 });
 
@@ -161,18 +162,20 @@ describe('one administrator only', () => {
   });
 
   it('the account validators never accept the admin role or unknown permission keys', () => {
-    expect(staffRoleInput.safeParse('admin').success).toBe(false);
-    expect(staffRoleInput.safeParse('courier').success).toBe(false);
-    expect(staffRoleInput.safeParse('moderator').success).toBe(true);
+    // A new account is always a moderator: the request has no role field at all.
+    const account = { name: 'حساب جديد', phone: '01011111111' };
+    expect(createStaffBody.safeParse(account).success).toBe(true);
+    for (const role of ['admin', 'courier', 'moderator']) expect(createStaffBody.safeParse({ ...account, role }).success).toBe(false);
 
     expect(permissionsInput.safeParse({ sections: { orders: 'edit' } }).success).toBe(true);
     expect(permissionsInput.safeParse({ sections: { accounts: 'edit' } }).success).toBe(false);
     expect(permissionsInput.safeParse({ sections: { orders: 'owner' } }).success).toBe(false);
     expect(permissionsInput.safeParse({ dangerous: ['dropDatabase'] }).success).toBe(false);
     expect(permissionsInput.safeParse({ fields: [{ key: 'partners' }] }).success).toBe(false);
-    expect(permissionsInput.safeParse({ fields: [{ key: 'customerPhone' }, { key: 'customerPhone' }] }).success).toBe(false);
     expect(permissionsInput.safeParse({ role: 'admin' }).success).toBe(false);
-    expect(permissionsInput.parse({ sections: { orders: 'none', cash: 'view' } }).sections).toEqual({ cash: 'view' });
+    const saved = normalizePermissions(permissionsInput.parse({ sections: { orders: 'none', cash: 'view' }, fields: [{ key: 'customerPhone' }, { key: 'customerPhone' }] }));
+    expect(saved.sections).toEqual({ cash: 'view' });
+    expect(saved.fields).toHaveLength(1);
   });
 
   it('the model rejects unknown permission keys', async () => {
