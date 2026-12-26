@@ -8,7 +8,7 @@ import { fromMinor } from '../utils/money.js';
 import { SYSTEM_ACTOR, recordEvent } from './auditService.js';
 import { queueEditEmail } from './customerEmailService.js';
 import { orderLabelNumber } from './labelService.js';
-import { closeMatter, stopCourier, tell } from './notificationService.js';
+import { admins, closeMatter, stopCourier, tell } from './notificationService.js';
 import { customerCheck, egp, itemsText, linesTotal, openEdit, outcome, paidAmount, pushStatus, resolveLines, revIs, settleEditedMoney, shippingFor, tellsCustomer } from './orderEditService.js';
 import { isAdmin } from './permissionService.js';
 import { refreshCodExpectation, upsertOrderFromSource } from './sourceOrderService.js';
@@ -240,8 +240,17 @@ async function run(editId, user = null) {
   const finished = await OrderEdit.updateOne({ _id: edit._id, state: 'running' }, { $set: { state: 'done', lockedUntil: null }, $unset: { plan: 1, error: 1 } });
   if (finished.modifiedCount) {
     await recordEvent({ order: fresh._id, type: old ? 'order_replaced' : 'order_written', actor: actorOf(edit), metadata: { edit: edit._id, ...(old ? { instead: orderLabelNumber(old) } : {}) } });
+    if (edit.kind === 'create') await tellManualOrder(fresh, edit);
   }
   return load(editId);
+}
+
+/** The administrator hears of an order a teammate wrote; nobody hears of his own. */
+async function tellManualOrder(order, edit) {
+  const users = (await admins()).filter((a) => String(a._id) !== String(edit.by));
+  if (!users.length) return;
+  const number = orderLabelNumber(order);
+  await tell({ users, type: 'manual_order', data: { number }, message: `${edit.byName || 'موظف'} كتب طلب يدوي رقم ${number}`, key: `manual_order:${order._id}`, order: order._id, url: `/admin/orders/${order._id}`, silent: Boolean(order.isTest) });
 }
 
 const actorOf = (edit) => (edit.by ? { kind: 'user', user: edit.by, name: edit.byName } : SYSTEM_ACTOR);
