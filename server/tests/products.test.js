@@ -12,6 +12,7 @@ import { adminUser, createUser, enableEasyOrdersApi, loginAs, mockEasyOrders } f
 let store;
 let calls;
 let onCreate; // the same, for a new product
+let listFails; // EasyOrders refuses the list of hidden products
 let onSave; // (call) => a response instead of saving, or undefined to save
 const make = (over = {}) => ({
   id: 'p-1', name: 'حذاء أبيض', price: 600, slug: 'white', sku: 'W-1', thumb: 'https://files.example.com/x.webp', images: ['https://files.example.com/x.webp'], hidden: false, expense: 335, description: '<p>وصف</p>',
@@ -26,6 +27,7 @@ beforeEach(() => {
   store = { 'p-1': make(), 'p-2': make({ id: 'p-2', name: 'حذاء أسود', sku: 'B-1', slug: 'black' }), 'p-3': make({ id: 'p-3', name: 'حذاء قديم', sku: 'OLD', slug: 'old', hidden: true }) };
   onSave = null;
   onCreate = null;
+  listFails = false;
   enableEasyOrdersApi();
   setCatalogSource(async () => Object.values(store).filter((p) => !p.hidden));
   calls = mockEasyOrders((call) => {
@@ -38,6 +40,7 @@ beforeEach(() => {
       return { status: 201, body: { id: 'p-new' } };
     }
     const id = call.url.match(/\/products\/([^/?]+)$/)?.[1];
+    if (call.method === 'GET' && !id && listFails) return { status: 403, body: { message: 'permission denied' } };
     if (call.method === 'GET') return !id ? { body: { data: Object.values(store).filter((p) => p.hidden).map((p) => ({ ...p, hidden: false })) } } : store[id] ? { body: store[id] } : { status: 400, body: { message: 'record not found' } };
     const answer = onSave?.(call);
     if (answer) return answer;
@@ -99,12 +102,21 @@ describe('saving a product', () => {
     expect((await save(api, { hidden: false }, { hidden: true })).body.status).toBe('done');
     expect(store['p-1'].hidden).toBe(true);
     await ProductEdit.updateMany({}, { $set: { doneAt: new Date(Date.now() - 86_400_000) } });
-    const real = store;
-    store = { 'p-2': real['p-2'] };
-    expect((await api.get('/api/admin/products')).body.items.find((p) => p.id === 'p-1').hidden).toBe(true);
-    store = real;
+    listFails = true;
+    const res = await api.get('/api/admin/products');
+    expect(res.body.hiddenKnown).toBe(false);
+    expect(res.body.items.find((p) => p.id === 'p-1').hidden).toBe(true);
+    listFails = false;
     await save(api, { hidden: true }, { hidden: false });
     expect((await api.get('/api/admin/products')).body.items.find((p) => p.id === 'p-1').hidden).toBe(false);
+  });
+
+  it('does not keep listing a hidden product that was deleted on EasyOrders', async () => {
+    const api = await admin();
+    await save(api, { hidden: false }, { hidden: true });
+    await ProductEdit.updateMany({}, { $set: { doneAt: new Date(Date.now() - 86_400_000) } });
+    delete store['p-1'];
+    expect((await api.get('/api/admin/products')).body.items.map((p) => p.id)).toEqual(['p-2', 'p-3']);
   });
 
   it('adds a size, empty and with its own code, in its place', async () => {

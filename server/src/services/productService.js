@@ -61,7 +61,8 @@ const JUST_NOW_MS = 10 * 60_000;
 /**
  * The list. The store's own list leaves hidden products out and is some minutes
  * old, so the hidden ones are asked for with the key, and what was saved here is
- * put on top: just now for every product, any time for the ones hidden from here.
+ * put on top: just now for every product, and for the ones hidden from here only
+ * when EasyOrders did not answer (otherwise a deleted product would stay listed).
  */
 export async function listForProductsPage() {
   const [shown, hidden, edits] = await Promise.all([
@@ -78,7 +79,7 @@ export async function listForProductsPage() {
   for (const e of edits) {
     if (seen.has(e.productId)) continue;
     seen.add(e.productId);
-    if (e.doneAt > Date.now() - JUST_NOW_MS || (e.result.hidden && !rows.has(e.productId))) rows.set(e.productId, e.result);
+    if (e.doneAt > Date.now() - JUST_NOW_MS || (hidden === null && e.result.hidden && !rows.has(e.productId))) rows.set(e.productId, e.result);
   }
   return { items: [...rows.values()], hiddenKnown: hidden !== null };
 }
