@@ -31,6 +31,7 @@ import * as followCtl from '../controllers/followUpController.js';
 import * as nt from '../validators/notifications.js';
 import * as stockV from '../validators/stock.js';
 import * as stockCtl from '../controllers/stockController.js';
+import { createProductBody, productParams, saveProductBody } from '../validators/products.js';
 import * as fu from '../validators/followUp.js';
 import * as oe from '../validators/orderEdit.js';
 import * as editCtl from '../controllers/orderEditController.js';
@@ -239,6 +240,12 @@ export function buildRouter() {
   a.get('/stock/products/:id', requirePermission('products', 'view'), stockCtl.one);
   a.post('/stock/adjust', requirePermission('products', 'edit'), validate({ body: stockV.adjustStockBody }), stockCtl.adjust);
   a.post('/stock/moves/:id/settle', requirePermission('products', 'edit'), validate({ params: idParams, body: stockV.settleMoveBody }), stockCtl.settle);
+  a.get('/products', requirePermission('products', 'view'), stockCtl.products);
+  a.get('/products/options', requirePermission('products', 'edit'), stockCtl.productOptions);
+  a.post('/products/images', requirePermission('products', 'edit'), express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '420kb' }), stockCtl.productImage);
+  a.post('/products', requirePermission('products', 'edit'), validate({ body: createProductBody }), stockCtl.createOne);
+  a.get('/products/:id', requirePermission('products', 'view'), validate({ params: productParams }), stockCtl.product);
+  a.post('/products/:id/save', requirePermission('products', 'edit'), validate({ params: productParams, body: saveProductBody }), stockCtl.saveOne);
   a.get('/returns', requirePermission('warehouse', 'view'), validate({ query: s.listReturnsQuery }), admin.listReturns);
   a.post('/orders/:id/return', requirePermission('warehouse', 'edit'), validate({ params: idParams, body: s.confirmReturnBody }), colleague, admin.confirmReturn);
 

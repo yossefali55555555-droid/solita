@@ -46,6 +46,8 @@ import { OrderTag } from './OrderTag.js';
 import { PushSubscription } from './PushSubscription.js';
 import { NotificationPref } from './NotificationPref.js';
 import { StockMove } from './StockMove.js';
+import { ProductEdit } from './ProductEdit.js';
+import { ProductImage } from './ProductImage.js';
 
 export {
   publicUser,
@@ -97,6 +99,8 @@ export {
   PushSubscription,
   NotificationPref,
   StockMove,
+  ProductEdit,
+  ProductImage,
 };
 
 export const allModels = [
@@ -148,4 +152,6 @@ export const allModels = [
   PushSubscription,
   NotificationPref,
   StockMove,
+  ProductEdit,
+  ProductImage,
 ];

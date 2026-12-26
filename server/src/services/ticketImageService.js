@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import mongoose from 'mongoose';
 import { BLOB_FREE_BYTES, IMAGE_MAX_AGE_MS, MAX_IMAGES_PER_MESSAGE, MAX_IMAGE_BYTES, ORPHAN_IMAGE_MS } from '../constants/tickets.js';
-import { OrderPhoto, Ticket, TicketImage } from '../models/index.js';
+import { OrderPhoto, ProductImage, Ticket, TicketImage } from '../models/index.js';
 import { AppError, badRequest, conflict, forbidden, notFound, serviceUnavailable, unprocessable } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { recordActivitySafely } from './activityService.js';
@@ -163,10 +163,10 @@ export async function deleteImagesByHand(actor, ticketId) {
 // ---------------------------------------------------------------- storage page (administrator)
 
 async function usedBytes() {
-  // Feature 2-2: defect photos share the same free store.
+  // Feature 2-2: defect photos (and, since phase 5, product pictures) share the same free store.
   const sum = (Model) => Model.aggregate([{ $group: { _id: null, bytes: { $sum: '$bytes' } } }]).then((r) => r[0]?.bytes || 0);
-  const [a, b] = await Promise.all([sum(TicketImage), sum(OrderPhoto)]);
-  return a + b;
+  const sums = await Promise.all([sum(TicketImage), sum(OrderPhoto), sum(ProductImage)]);
+  return sums.reduce((a, b) => a + b, 0);
 }
 
 export async function storageSummary(now = new Date()) {

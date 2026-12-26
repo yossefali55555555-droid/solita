@@ -6,6 +6,7 @@ import { inBackground } from '../utils/background.js';
 import { logger } from '../utils/logger.js';
 import { listStock } from './catalogService.js';
 import { orderLabelNumber } from './labelService.js';
+import { isSaving } from './productService.js';
 
 /**
  * Stock changes on EasyOrders. Each one is saved first under a unique `key`,
@@ -72,6 +73,9 @@ export async function writeMove(id, now = new Date()) {
   }
   if (!move) return StockMove.findById(id).lean();
   const later = (err) => settle(id, move.tries >= MAX_TRIES ? { status: 'hand', problem: 'REFUSED' } : { status: 'pending', dueAt: new Date(now.getTime() + Math.max(RETRY_MS, err.retryAfterMs || 0)) });
+
+  // The product is being saved with the units it had a moment ago: wait, or this change is lost.
+  if (await isSaving(move.productId)) return settle(id, { status: 'pending', dueAt: new Date(now.getTime() + 60_000) });
 
   let plan;
   try {

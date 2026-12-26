@@ -200,6 +200,34 @@ export async function getProduct(productId) {
   return product;
 }
 
+/** Products the store does not show (permission products:read). The store's public list leaves them out.
+ * Measured 2026-12-26: the filter works, but every row of a list says `hidden: false`, so the filter is what counts. */
+export async function listHiddenProducts() {
+  const { data } = await request('GET', '/api/v1/external-apps/products?limit=100&page=1&filter=hidden||eq||true&join=Variations.Props,Variants.VariationProps');
+  const rows = Array.isArray(data) ? data : data?.data;
+  if (!Array.isArray(rows)) throw new EasyOrdersError('invalid_response', 'EasyOrders returned a product list we cannot read');
+  return rows.filter((p) => p?.id).map((p) => ({ ...p, hidden: true }));
+}
+
+/** A product by the last part of its link, or null. */
+export async function findProductBySlug(slug) {
+  const { data } = await request('GET', `/api/v1/external-apps/products?limit=5&page=1&filter=slug||eq||${encodeURIComponent(slug)}`);
+  const rows = Array.isArray(data) ? data : data?.data;
+  if (!Array.isArray(rows)) throw new EasyOrdersError('invalid_response', 'EasyOrders returned a product list we cannot read');
+  return rows.find((p) => p?.id && p.slug === slug) || null;
+}
+
+/** Make a product; gives its id, or null when the answer has none (permission products:create). A repeat makes a second one. */
+export async function createProduct(product) {
+  const { data } = await request('POST', '/api/v1/external-apps/products', product);
+  return (data?.data ?? data)?.id || null;
+}
+
+/** Save a product. EasyOrders wants all of it, exactly as `getProduct` gave it, with the changes in it (permission products:update). */
+export async function updateProduct(productId, product) {
+  await request('PATCH', productPath(productId), product);
+}
+
 /** Set the stock of one size, or of a product without sizes (permission products:update). `quantity` replaces the number there. */
 export async function setStock({ productCode, variantCode, sku, quantity }) {
   await request('PATCH', variantCode ? productPath('variants', productCode, variantCode, 'quantity') : productPath('sku', sku, 'quantity'), { quantity });
