@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Card, PageHeader, Pagination } from '../../components/ui.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
 import { DeliveryStatusBadge, DemoBadge, OrderSyncBadge, SourceStatusBadge } from '../../components/StatusBadges.jsx';
 import { ConfirmReturnModal } from '../../components/ConfirmReturnModal.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -12,6 +12,8 @@ import { useAction } from '../../hooks/useAsync.js';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { QrScanner } from '../../features/labels/QrScanner.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { StatusTabs } from '../../components/StatusTabs.jsx';
+import { listState } from '../../components/listState.jsx';
 import { ExchangeKindBadge, PairLines } from '../../features/exchanges/ExchangeBits.jsx';
 import { StockCheckCard } from '../../features/stock/StockCheckCard.jsx';
 import { WrongItemsCard } from '../../features/cash/WrongItemsCard.jsx';
@@ -139,28 +141,9 @@ export function ReturnsPage() {
       <InspectionCard version={scans} />
       <StockCheckCard version={scans} canEdit={canEdit} />
       <WrongItemsCard canEdit={canEdit} />
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={status === t.value}
-            className={`tab ${status === t.value ? 'tab--active' : ''}`}
-            onClick={() => setParams({ status: t.value })}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <StatusTabs tabs={TABS} value={status} onSelect={(next) => setParams({ status: next })} />
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title={status === 'pending' ? 'لا توجد طلبات مرفوضة بانتظار المراجعة' : 'لا توجد مرتجعات'} />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title={status === 'pending' ? 'لا توجد طلبات مرفوضة بانتظار المراجعة' : 'لا توجد مرتجعات'} /> }) ?? (
           <div className="table-wrap">
             <table className="table">
               <thead>

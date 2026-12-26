@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, Modal, PageHeader, Pagination } from '../../components/ui.jsx';
 import { useToast } from '../../components/Toast.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
+import { listState } from '../../components/listState.jsx';
 import { useAction, useAsync, useDebouncedValue } from '../../hooks/useAsync.js';
 import { api, downloadFile } from '../../services/api.js';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { formatDateTime } from '../../utils/format.js';
+import { withParam } from '../../utils/params.js';
 import { logWhatsAppClick, whatsappLink } from '../../features/whatsapp/whatsapp.js';
 import { fileToImportText } from '../../utils/spreadsheet.js';
 
@@ -146,11 +148,7 @@ export function MissedOrdersPage() {
   }, []);
 
   const update = (k, v) => {
-    const next = new URLSearchParams(params);
-    if (v) next.set(k, v);
-    else next.delete(k);
-    if (k !== 'page') next.delete('page');
-    setParams(next, { replace: true });
+    setParams(withParam(params, k, v), { replace: true });
     setSelected(new Set());
   };
   const status = filters.status || 'open';
@@ -271,13 +269,7 @@ export function MissedOrdersPage() {
       )}
 
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا توجد طلبات مفقودة هنا" description="استورد ملف التصدير من EasyOrders، أو غيّر الفلاتر." />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا توجد طلبات مفقودة هنا" description="استورد ملف التصدير من EasyOrders، أو غيّر الفلاتر." /> }) ?? (
           <div className="table-wrap">
             <table className="table">
               <thead>

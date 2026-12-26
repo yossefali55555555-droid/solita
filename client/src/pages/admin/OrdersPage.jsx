@@ -4,13 +4,15 @@ import { Badge, Button, Card, ConfirmDialog, Field, PageHeader, Pagination } fro
 import { ConfirmWordModal } from '../../components/ConfirmWordModal.jsx';
 import { useToast } from '../../components/Toast.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
+import { listState } from '../../components/listState.jsx';
 import { EasyOrdersSync } from '../../components/EasyOrdersSync.jsx';
 import { DeliveryStatusBadge, DemoBadge, OrderSyncBadge, SourceStatusBadge } from '../../components/StatusBadges.jsx';
 import { useAction, useAsync, useDebouncedValue } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { DELIVERY_STATUS_LABELS, SOURCE_STATUS_LABELS } from '../../utils/labels.js';
 import { formatDateTime, formatMoney, orderNumber } from '../../utils/format.js';
+import { withParam } from '../../utils/params.js';
 import { OrderWhatsAppButtons } from '../../features/whatsapp/OrderWhatsAppButtons.jsx';
 import { ChannelBadge } from '../../features/orders/OrderEditBits.jsx';
 import { CHANNELS } from '../../features/orders/orderEdit.js';
@@ -166,13 +168,7 @@ export function OrdersPage() {
     (f) => set.length === Object.keys(f.params).length && set.every((k) => f.params[k] === filters[k]),
   );
 
-  const update = (k, v) => {
-    const next = new URLSearchParams(params);
-    if (v) next.set(k, v);
-    else next.delete(k);
-    if (k !== 'page') next.delete('page');
-    setParams(next, { replace: true });
-  };
+  const update = (k, v) => setParams(withParam(params, k, v), { replace: true });
 
   return (
     <>
@@ -406,13 +402,7 @@ export function OrdersPage() {
       </ConfirmDialog>
 
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا توجد طلبات مطابقة" description="جرّب تغيير معايير البحث أو الفلاتر." />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا توجد طلبات مطابقة" description="جرّب تغيير معايير البحث أو الفلاتر." /> }) ?? (
           <div className={`table-wrap ${loading ? 'is-refreshing' : ''}`} aria-busy={loading}>
             <table className="table">
               <thead>

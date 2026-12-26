@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, Field, Modal, PageHeader, Pagination } from '../../components/ui.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { listState } from '../../components/listState.jsx';
 import { useAuth } from '../../features/auth/AuthContext.jsx';
 import { ImagePicker } from '../../features/tickets/ImagePicker.jsx';
 import { StatusBadge, TicketFlags } from '../../features/tickets/ticketUi.jsx';
@@ -105,13 +106,7 @@ export function TicketsPage() {
         </div>
       </Card>
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا توجد تذاكر هنا" />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا توجد تذاكر هنا" /> }) ?? (
           <ul className="ticket-list">
             {data.items.map((t) => (
               <li key={t.id} className={`ticket-row ${t.unread ? 'is-unread' : ''}`}>

@@ -7,27 +7,15 @@ import { RemittanceStatusBadge } from '../../components/StatusBadges.jsx';
 import { ConfirmWordModal } from '../../components/ConfirmWordModal.jsx';
 import { Timeline } from '../../components/Timeline.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { MoneyInput } from '../../components/MoneyInput.jsx';
 import { usePermissions } from '../../features/auth/permissions.js';
 import { useAction, useAsync } from '../../hooks/useAsync.js';
 import { refreshNavCounts } from '../../features/nav/sections.js';
 import { api } from '../../services/api.js';
 import { CourierBalancesTab, RefundsTab } from '../../features/cash/CourierBalancesTab.jsx';
 import { DELIVERY_STATUS_LABELS, REMITTANCE_STATUS_LABELS, RESOLUTION_LABELS } from '../../utils/labels.js';
-import { formatDateTime, formatMoney, isValidMoneyInput, minorToInput, toAsciiDigits, orderNumber } from '../../utils/format.js';
-
-function MoneyInput({ id, value, onChange }) {
-  return (
-    <input
-      id={id}
-      className="input"
-      dir="ltr"
-      inputMode="decimal"
-      placeholder="0.00"
-      value={value}
-      onChange={(e) => onChange(toAsciiDigits(e.target.value).replace(/[^\d.]/g, ''))}
-    />
-  );
-}
+import { formatDateTime, formatMoney, isValidMoneyInput, minorToInput, orderNumber } from '../../utils/format.js';
+import { withParam } from '../../utils/params.js';
 
 function CreateRemittanceModal({ open, onClose, onCreated, couriers }) {
   const toast = useToast();
@@ -312,13 +300,7 @@ export function CashPage() {
   const [resetOpen, setResetOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
 
-  const update = (k, v) => {
-    const next = new URLSearchParams(params);
-    if (v) next.set(k, v);
-    else next.delete(k);
-    if (k !== 'page') next.delete('page');
-    setParams(next, { replace: true });
-  };
+  const update = (k, v) => setParams(withParam(params, k, v), { replace: true });
   const refresh = () => {
     overview.reload({ silent: true });
     list.reload({ silent: true });

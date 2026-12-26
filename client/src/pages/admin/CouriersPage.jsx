@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, Field, Modal, PageHeader, Pagination } from '../../components/ui.jsx';
-import { EmptyState, ErrorState, LoadingState } from '../../components/States.jsx';
+import { EmptyState } from '../../components/States.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import { listState } from '../../components/listState.jsx';
 import { useAction, useAsync, useDebouncedValue } from '../../hooks/useAsync.js';
 import { api } from '../../services/api.js';
 import { usePermissions } from '../../features/auth/permissions.js';
@@ -64,13 +65,7 @@ export function CouriersPage() {
         </div>
       </Card>
       <Card padded={false}>
-        {loading && !data ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState error={error} onRetry={reload} />
-        ) : !data.items.length ? (
-          <EmptyState title="لا يوجد مندوبون" description="أضف أول مندوب للبدء في توزيع الطلبات." />
-        ) : (
+        {listState({ data, error, loading, reload, empty: <EmptyState title="لا يوجد مندوبون" description="أضف أول مندوب للبدء في توزيع الطلبات." /> }) ?? (
           <div className="table-wrap">
             <table className="table">
               <thead>
